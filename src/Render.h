@@ -36,6 +36,7 @@ public:
 private:
     enum class PriceFilter
     {
+        Favourites,
         All,
         Gear,
         Craft,
@@ -127,7 +128,7 @@ private:
     bool mini_prices_incomplete = false;
     std::string minis_error;
 
-    PriceFilter price_filter = PriceFilter::All; // active filter for the Prices tab tables
+    std::optional<PriceFilter> price_filter; // active filter for the Prices tab tables, chosen when the tab is first shown
 
     std::optional<std::future<std::string>> delivery_future;
     long long delivery_coins = 0;

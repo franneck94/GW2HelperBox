@@ -16,14 +16,18 @@ All notable changes to this project will be documented in this file.
 - Builds are also copied to the addons directory of a second game installation if it exists, `D:/GW2_2` by default (`GW2_SECOND_INSTALL_PATH` in CMake).
 - Moved the total price of all open weapon collections into the "Weapons" section of the Collections tab.
 - The "Locked - No Price Data" heading in the Collections tab is only shown if there are such collections.
+- The Collections tab now has prices for the Abaddon's, Aetherized, Cavalier, Shifting Sands, War God's and Winter's weapon collections and for the missing hammers of the Merciless and Spectral collections. Skins that were only shown as a number have their name.
+- Restoring a skipped collection checks it again and loads its prices.
 - The addon window has its own look now: dark colors with golden accents, rounded corners and more space between the elements. Other addons are not affected.
 - Gold, silver and copper have their own colors in the Prices, Orders and Calculators tabs.
 - The outdated orders in the Orders tab have red headings and the up to date ones green headings.
 - The calculators are shown as cards of the same width, and the last row of the Krait materials is no longer cut off.
 - The tables in the Prices tab always fill the width of the window and are directly below each other, without gaps after short tables.
+- Added favourites to the Prices tab: click the star of a table to add it. If there are favourites, only they are shown at first, otherwise all tables.
 - The tables in the Characters tab fill the width of the window, the name column takes a quarter of it.
 - The Krait calculators show the total crafting cost and the profit for the chosen amount, based on the prices and the ecto rate of the Prices tab.
-- The Settings tab is sorted by the tabs the settings are used in, settings for several tabs are in the "General" section. It lists all added API keys, which can be hidden with a checkbox.
+- The Settings tab is sorted by the tabs the settings are used in, settings for several tabs are in the "General" section. It lists all added API keys, which are shown as "*" unless you tick "Show API Keys".
+- Added a theme and a font size to the Settings tab. Both only change this addon. "Nexus Style" uses the look you set in Nexus.
 - The result of the profit calculator is colored correctly for amounts without silver and copper.
 - Moved the skill cast list and its comparison with RTAPI from the Memory Reader tab to debug builds of GW2 RotaHelper.
 

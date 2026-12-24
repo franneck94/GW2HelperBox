@@ -1,15 +1,20 @@
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 
 #include "Settings.h"
 #include "Shared.h"
+#include "Theme.h"
 
 const char *SHOW_WINDOW = "ShowWindow";
+const char *THEME_NAME = "Theme";
+const char *FONT_SIZE_PERCENT = "FontSizePercent";
 const char *FORGE_VERSION = "ForgeVersion";
 const char *BACKEND_VERSION = "BackendVersion";
 const char *CLICKER_VERSION = "ClickerVersion";
 const char *ECTO_RATE = "EctoRate";
 const char *API_KEY = "APIKey";
+const char *SHOW_API_KEYS = "ShowAPIKeys";
 const char *SCRIPTS_IN_BACKGROUND = "ScriptsInBackground";
 const char *SHOW_OUTDATED_ORDERS = "ShowOutdatedOrders";
 const char *HIDE_NOTIFICATIONS_IN_COMBAT = "HideNotificationsInCombat";
@@ -24,6 +29,7 @@ const char *SQUAD_NOTES_ID = "SquadNotesId";
 const char *NOTIFIED_OUTDATED_ORDER_IDS = "NotifiedOutdatedOrderIds";
 const char *CUSTOM_ITEMS = "CustomItems";
 const char *WATCHLIST_PRICE_ALERTS = "WatchlistPriceAlerts";
+const char *FAVOURITE_PRICES = "FavouritePrices";
 const char *FINISHED_COLLECTIONS = "FinishedCollections";
 const char *SKIPPED_COLLECTIONS = "SkippedCollections";
 const char *SECONDARY_API_KEYS = "SecondaryAPIKeys";
@@ -62,6 +68,10 @@ namespace Settings
         /* Widget */
         if (!Settings[SHOW_WINDOW].is_null())
             Settings[SHOW_WINDOW].get_to<bool>(ShowWindow);
+        if (!Settings[THEME_NAME].is_null())
+            Settings[THEME_NAME].get_to<std::string>(ThemeName);
+        if (!Settings[FONT_SIZE_PERCENT].is_null())
+            FontSizePercent = std::clamp(Settings[FONT_SIZE_PERCENT].get<int>(), Theme::MIN_FONT_SIZE_PERCENT, Theme::MAX_FONT_SIZE_PERCENT);
         if (!Settings[FORGE_VERSION].is_null())
             Settings[FORGE_VERSION].get_to<std::string>(ForgeVersion);
         if (!Settings[BACKEND_VERSION].is_null())
@@ -72,6 +82,8 @@ namespace Settings
             Settings[ECTO_RATE].get_to<float>(EctoRate);
         if (!Settings[API_KEY].is_null())
             Settings[API_KEY].get_to<std::string>(APIKey);
+        if (!Settings[SHOW_API_KEYS].is_null())
+            Settings[SHOW_API_KEYS].get_to<bool>(ShowAPIKeys);
         if (!Settings[SCRIPTS_IN_BACKGROUND].is_null())
             Settings[SCRIPTS_IN_BACKGROUND].get_to<bool>(ScriptsInBackground);
         if (!Settings[SHOW_OUTDATED_ORDERS].is_null())
@@ -110,6 +122,8 @@ namespace Settings
         if (!Settings[WATCHLIST_PRICE_ALERTS].is_null())
             Settings[WATCHLIST_PRICE_ALERTS].get_to<std::vector<WatchlistPriceAlert>>(WatchlistPriceAlerts);
 
+        if (!Settings[FAVOURITE_PRICES].is_null())
+            Settings[FAVOURITE_PRICES].get_to<std::set<std::string>>(FavouritePrices);
         if (!Settings[FINISHED_COLLECTIONS].is_null())
             Settings[FINISHED_COLLECTIONS].get_to<std::set<std::string>>(FinishedCollections);
         if (!Settings[SKIPPED_COLLECTIONS].is_null())
@@ -130,11 +144,14 @@ namespace Settings
         Settings::Mutex.lock();
         {
             Settings[SHOW_WINDOW] = ShowWindow;
+            Settings[THEME_NAME] = ThemeName;
+            Settings[FONT_SIZE_PERCENT] = FontSizePercent;
             Settings[FORGE_VERSION] = ForgeVersion;
             Settings[BACKEND_VERSION] = BackendVersion;
             Settings[CLICKER_VERSION] = ClickerVersion;
             Settings[ECTO_RATE] = EctoRate;
             Settings[API_KEY] = APIKey;
+            Settings[SHOW_API_KEYS] = ShowAPIKeys;
             Settings[SCRIPTS_IN_BACKGROUND] = ScriptsInBackground;
             Settings[SHOW_OUTDATED_ORDERS] = ShowOutdatedOrders;
             Settings[HIDE_NOTIFICATIONS_IN_COMBAT] = HideNotificationsInCombat;
@@ -149,6 +166,7 @@ namespace Settings
             Settings[NOTIFIED_OUTDATED_ORDER_IDS] = NotifiedOutdatedOrderIds;
             Settings[CUSTOM_ITEMS] = CustomItems;
             Settings[WATCHLIST_PRICE_ALERTS] = WatchlistPriceAlerts;
+            Settings[FAVOURITE_PRICES] = FavouritePrices;
             Settings[FINISHED_COLLECTIONS] = FinishedCollections;
             Settings[SKIPPED_COLLECTIONS] = SkippedCollections;
             Settings[SECONDARY_API_KEYS] = SecondaryAPIKeys;
@@ -171,11 +189,14 @@ namespace Settings
     }
 
     bool ShowWindow = true;
+    std::string ThemeName = Theme::DEFAULT_NAME;
+    int FontSizePercent = 100;
     std::string ForgeVersion = "0.1.0";
     std::string BackendVersion = "0.1.0";
     std::string ClickerVersion = "0.1.0";
     float EctoRate = 0.90f;
     std::string APIKey;
+    bool ShowAPIKeys = false;
     bool ScriptsInBackground = true;
     bool ShowOutdatedOrders = true;
     bool HideNotificationsInCombat = true;
@@ -190,6 +211,7 @@ namespace Settings
     std::set<long long> NotifiedOutdatedOrderIds;
     std::vector<CustomItem> CustomItems;
     std::vector<WatchlistPriceAlert> WatchlistPriceAlerts;
+    std::set<std::string> FavouritePrices;
     std::set<std::string> FinishedCollections;
     std::set<std::string> SkippedCollections;
     std::vector<SecondaryAccount> SecondaryAPIKeys;

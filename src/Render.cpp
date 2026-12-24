@@ -348,7 +348,7 @@ namespace
         };
 
         ImGui::Spacing();
-        ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "Today's Raid Bounties (UTC reset)");
+        ImGui::TextColored(Theme::AccentColor(), "Today's Raid Bounties (UTC reset)");
         constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
         if (ImGui::BeginTable("CurrentDailyRaidBountiesTable", 4, flags))
         {
@@ -535,12 +535,51 @@ namespace
         ImGui::TextColored(Theme::COPPER_COLOR, "%d", price.copper);
     }
 
+    void render_appearance_settings()
+    {
+        const auto begin_combo = [](const char *label, const std::string &preview)
+        {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(label);
+            ImGui::SameLine(Theme::Scaled(90.0f));
+            ImGui::SetNextItemWidth(Theme::Scaled(160.0f));
+            return ImGui::BeginCombo((std::string("##") + label).c_str(), preview.c_str());
+        };
+
+        if (begin_combo("Theme", Settings::ThemeName))
+        {
+            for (const auto *name : Theme::Names())
+            {
+                if (ImGui::Selectable(name, Settings::ThemeName == name))
+                {
+                    Settings::ThemeName = name;
+                    Settings::Save(Globals::SettingsPath);
+                }
+            }
+            ImGui::EndCombo();
+        }
+
+        const auto percent_text = [](const int percent)
+        { return std::to_string(percent) + "%"; };
+        if (begin_combo("Font Size", percent_text(Settings::FontSizePercent)))
+        {
+            for (auto percent = Theme::MIN_FONT_SIZE_PERCENT; percent <= Theme::MAX_FONT_SIZE_PERCENT; percent += 10)
+            {
+                if (ImGui::Selectable(percent_text(percent).c_str(), Settings::FontSizePercent == percent))
+                {
+                    Settings::FontSizePercent = percent;
+                    Settings::Save(Globals::SettingsPath);
+                }
+            }
+            ImGui::EndCombo();
+        }
+    }
+
     void render_api_keys()
     {
         static char main_key[256] = {};
         static char new_label[64] = {};
         static char new_key[256] = {};
-        static auto hide_keys = false;
         static auto initialized = false;
         if (!initialized)
         {
@@ -548,13 +587,13 @@ namespace
             initialized = true;
         }
 
-        const auto key_flags = hide_keys ? ImGuiInputTextFlags_Password : ImGuiInputTextFlags_None;
+        const auto key_flags = Settings::ShowAPIKeys ? ImGuiInputTextFlags_None : ImGuiInputTextFlags_Password;
         ImGui::TextDisabled("API keys: \"Main\" is used in all tabs, the others in Completions and Characters.");
 
         const ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
         if (ImGui::BeginTable("APIKeysTable", 3, flags))
         {
-            ImGui::TableSetupColumn("Account", ImGuiTableColumnFlags_WidthFixed, 150.0f);
+            ImGui::TableSetupColumn("Account", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(150.0f));
             ImGui::TableSetupColumn("API Key", ImGuiTableColumnFlags_WidthStretch);
             ImGui::TableSetupColumn("##Action", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("Remove").x + ImGui::GetStyle().FramePadding.x * 2.0f);
             ImGui::TableHeadersRow();
@@ -618,7 +657,8 @@ namespace
             }
         }
 
-        ImGui::Checkbox("Hide API Keys", &hide_keys);
+        if (ImGui::Checkbox("Show API Keys", &Settings::ShowAPIKeys))
+            Settings::Save(Globals::SettingsPath);
     }
 
     Price copper_to_price(int copper)
@@ -868,17 +908,17 @@ namespace
         ImGui::PushID(id);
 
         auto changed = false;
-        ImGui::SetNextItemWidth(58.0f);
+        ImGui::SetNextItemWidth(Theme::Scaled(58.0f));
         changed |= ImGui::InputInt("##Gold", &price.gold, 0, 0, ImGuiInputTextFlags_CharsDecimal);
         ImGui::SameLine();
         ImGui::TextUnformatted("g");
         ImGui::SameLine();
-        ImGui::SetNextItemWidth(42.0f);
+        ImGui::SetNextItemWidth(Theme::Scaled(42.0f));
         changed |= ImGui::InputInt("##Silver", &price.silver, 0, 0, ImGuiInputTextFlags_CharsDecimal);
         ImGui::SameLine();
         ImGui::TextUnformatted("s");
         ImGui::SameLine();
-        ImGui::SetNextItemWidth(42.0f);
+        ImGui::SetNextItemWidth(Theme::Scaled(42.0f));
         changed |= ImGui::InputInt("##Copper", &price.copper, 0, 0, ImGuiInputTextFlags_CharsDecimal);
         ImGui::SameLine();
         ImGui::TextUnformatted("c");
@@ -902,11 +942,11 @@ namespace
             return;
 
         ImGui::TableSetupColumn("Item", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn("Qty", ImGuiTableColumnFlags_WidthFixed, 50.0f);
-        ImGui::TableSetupColumn("My Price", ImGuiTableColumnFlags_WidthFixed, 110.0f);
-        ImGui::TableSetupColumn("Curr Price", ImGuiTableColumnFlags_WidthFixed, 110.0f);
+        ImGui::TableSetupColumn("Qty", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(50.0f));
+        ImGui::TableSetupColumn("My Price", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(110.0f));
+        ImGui::TableSetupColumn("Curr Price", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(110.0f));
         if (show_difference)
-            ImGui::TableSetupColumn("Diff", ImGuiTableColumnFlags_WidthFixed, 110.0f);
+            ImGui::TableSetupColumn("Diff", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(110.0f));
         ImGui::TableHeadersRow();
 
         if (orders.empty())
@@ -984,8 +1024,8 @@ namespace
             return;
 
         ImGui::TableSetupColumn("Material", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn("Total Ordered", ImGuiTableColumnFlags_WidthFixed, 110.0f);
-        ImGui::TableSetupColumn("Stacks", ImGuiTableColumnFlags_WidthFixed, 70.0f);
+        ImGui::TableSetupColumn("Total Ordered", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(110.0f));
+        ImGui::TableSetupColumn("Stacks", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(70.0f));
         ImGui::TableHeadersRow();
 
         if (totals.empty())
@@ -1236,6 +1276,7 @@ void Render::render_tables_for_commands(const std::set<std::string> &commands, T
         const auto category_it = API::COMMAND_CATEGORY.find(command);
         const auto category = category_it != API::COMMAND_CATEGORY.end() ? category_it->second : API::PriceCategory::Other;
         const auto matches_filter = price_filter == PriceFilter::All ||
+                                    (price_filter == PriceFilter::Favourites && Settings::FavouritePrices.contains(command)) ||
                                     (price_filter == PriceFilter::Gear && category == API::PriceCategory::Gear) ||
                                     (price_filter == PriceFilter::Craft && category == API::PriceCategory::Craft) ||
                                     (price_filter == PriceFilter::Runes && category == API::PriceCategory::Rune) ||
@@ -1255,9 +1296,12 @@ void Render::table_child()
 {
     const auto window_width = ImGui::GetWindowContentRegionWidth();
 
-    constexpr auto filter_width = 160.0f;
-    const char *filter_labels[] = {"All", "Gear", "Craft", "Runes", "Forges", "Sigils", "Relics"};
-    auto filter_index = static_cast<int>(price_filter);
+    const auto filter_width = Theme::Scaled(160.0f);
+    if (!price_filter.has_value())
+        price_filter = Settings::FavouritePrices.empty() ? PriceFilter::All : PriceFilter::Favourites;
+
+    const char *filter_labels[] = {"Favourites", "All", "Gear", "Craft", "Runes", "Forges", "Sigils", "Relics"};
+    auto filter_index = static_cast<int>(*price_filter);
     ImGui::SetCursorPosX(max(0.0f, (window_width - filter_width) * 0.5f));
     ImGui::SetNextItemWidth(filter_width);
     if (ImGui::Combo("##PriceFilter", &filter_index, filter_labels, IM_ARRAYSIZE(filter_labels)))
@@ -1266,6 +1310,9 @@ void Render::table_child()
     ImGui::Spacing();
 
     ImGui::BeginChild("ScrollableContent", ImVec2(window_width, -1.0), false, ImGuiWindowFlags_AlwaysAutoResize);
+
+    if (price_filter == PriceFilter::Favourites && Settings::FavouritePrices.empty())
+        ImGui::TextDisabled("No favourites yet. Click the star of a table to add it here.");
 
     auto layout = Theme::ColumnLayout{};
     render_tables_for_commands(API::CRAFT_COMMANDS, layout);
@@ -1279,7 +1326,7 @@ void Render::table_child()
     ImGui::Spacing();
     ImGui::Separator();
     ImGui::Spacing();
-    ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "Watchlist");
+    ImGui::TextColored(Theme::AccentColor(), "Watchlist");
     watchlist_child();
 
     ImGui::EndChild();
@@ -1379,7 +1426,7 @@ void Render::weekly_child()
 
     ImGui::TextUnformatted("Account");
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(200.0f);
+    ImGui::SetNextItemWidth(Theme::Scaled(200.0f));
     const auto all_raid_wings_complete = weekly_loaded && weekly_error.empty() &&
                                          std::any_of(raid_wings.begin(), raid_wings.end(), raid_wing_has_counted_events) &&
                                          std::all_of(raid_wings.begin(), raid_wings.end(), [&](const RaidWing &wing)
@@ -1655,7 +1702,7 @@ void Render::weekly_child()
                                   const char *id_prefix)
     {
         ImGui::Spacing();
-        ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "%s", heading);
+        ImGui::TextColored(Theme::AccentColor(), "%s", heading);
         ImGui::Separator();
 
         for (const auto &[group_id, entries] : defs)
@@ -1703,10 +1750,10 @@ void Render::weekly_child()
         if (!wizard_vault_weekly.empty() && ImGui::BeginTable("WizardVaultWeeklyTable", 5, vault_flags))
         {
             ImGui::TableSetupColumn("Objective", ImGuiTableColumnFlags_WidthStretch);
-            ImGui::TableSetupColumn("Track", ImGuiTableColumnFlags_WidthFixed, 55.0f);
-            ImGui::TableSetupColumn("Progress", ImGuiTableColumnFlags_WidthFixed, 75.0f);
-            ImGui::TableSetupColumn("AA", ImGuiTableColumnFlags_WidthFixed, 40.0f);
-            ImGui::TableSetupColumn("State", ImGuiTableColumnFlags_WidthFixed, 75.0f);
+            ImGui::TableSetupColumn("Track", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(55.0f));
+            ImGui::TableSetupColumn("Progress", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(75.0f));
+            ImGui::TableSetupColumn("AA", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(40.0f));
+            ImGui::TableSetupColumn("State", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(75.0f));
             ImGui::TableHeadersRow();
 
             for (const auto &objective : wizard_vault_weekly)
@@ -1769,7 +1816,7 @@ void Render::weekly_child()
     };
 
     ImGui::Spacing();
-    ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "Strike Raid Encounters (weekly reset)");
+    ImGui::TextColored(Theme::AccentColor(), "Strike Raid Encounters (weekly reset)");
     ImGui::Separator();
     if (!weekly_strikes_error.empty())
         ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "%s", weekly_strikes_error.c_str());
@@ -1779,7 +1826,7 @@ void Render::weekly_child()
     render_strike_category("Others", OTHER_STRIKE_ENCOUNTERS);
 
     ImGui::Spacing();
-    ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "Raids (weekly reset)");
+    ImGui::TextColored(Theme::AccentColor(), "Raids (weekly reset)");
     ImGui::Separator();
     const auto event_is_daily = [&](const RaidEvent &event)
     {
@@ -1841,7 +1888,7 @@ void Render::weekly_child()
 
         const auto header = "World Bosses (daily reset) (" + std::to_string(killed_count) + "/" +
                             std::to_string(world_bosses.size()) + ")###worldbosses";
-        ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "World Bosses (daily reset)");
+        ImGui::TextColored(Theme::AccentColor(), "World Bosses (daily reset)");
         ImGui::Separator();
         if (ImGui::CollapsingHeader(header.c_str()))
             for (const auto &boss : world_bosses)
@@ -1866,7 +1913,7 @@ void Render::characters_child()
 
     ImGui::TextUnformatted("Account");
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(200.0f);
+    ImGui::SetNextItemWidth(Theme::Scaled(200.0f));
     if (ImGui::BeginCombo("##CharactersAccount", accounts[characters_account_index].first.c_str()))
     {
         for (auto account_index = 0; account_index < static_cast<int>(accounts.size()); ++account_index)
@@ -2025,7 +2072,7 @@ void Render::characters_child()
     };
 
     ImGui::Spacing();
-    ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "%zu characters | %lldh played | %lld deaths | %.2f deaths/h",
+    ImGui::TextColored(Theme::AccentColor(), "%zu characters | %lldh played | %lld deaths | %.2f deaths/h",
                        characters.size(), total_age / 3600, total_deaths, deaths_per_hour(total_deaths, total_age));
 
     if (missing_inventory_scope)
@@ -2054,7 +2101,7 @@ void Render::characters_child()
     const ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg |
                                   ImGuiTableFlags_Sortable | ImGuiTableFlags_ScrollY |
                                   (is_narrow ? ImGuiTableFlags_ScrollX : ImGuiTableFlags_None);
-    if (ImGui::BeginTable(is_narrow ? "CharactersTable" : "WideCharactersTable", 9, flags, ImVec2(0.0f, 400.0f)))
+    if (ImGui::BeginTable(is_narrow ? "CharactersTable" : "WideCharactersTable", 9, flags, ImVec2(0.0f, Theme::Scaled(400.0f))))
     {
         ImGui::TableSetupScrollFreeze(0, 1);
         ImGui::TableSetupColumn("Name", column_flags | ImGuiTableColumnFlags_DefaultSort, column_widths[0], 0);
@@ -2148,7 +2195,7 @@ void Render::characters_child()
     }
 
     ImGui::Spacing();
-    ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "Crafting");
+    ImGui::TextColored(Theme::AccentColor(), "Crafting");
     ImGui::Separator();
 
     for (const auto &info : characters)
@@ -2157,7 +2204,7 @@ void Render::characters_child()
             continue;
 
         ImGui::TextUnformatted(info.name.c_str());
-        ImGui::SameLine(180.0f);
+        ImGui::SameLine(Theme::Scaled(180.0f));
         for (auto craft_index = 0; craft_index < static_cast<int>(info.crafting.size()); ++craft_index)
         {
             const auto &craft = info.crafting[craft_index];
@@ -2219,7 +2266,7 @@ void Render::render_infinite_gathering_tools()
     update_infinite_gathering_tools();
 
     ImGui::Spacing();
-    ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "Infinite Gathering Tools");
+    ImGui::TextColored(Theme::AccentColor(), "Infinite Gathering Tools");
     ImGui::Separator();
 
     if (std::ranges::none_of(characters, &CharacterInfo::has_equipment))
@@ -2411,7 +2458,7 @@ void Render::render_squad_notes_sharing()
     ImGui::SameLine();
     ImGui::TextUnformatted("Your name");
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(160.0f);
+    ImGui::SetNextItemWidth(Theme::Scaled(160.0f));
     const auto account_name = own_account_name();
     if (ImGui::InputTextWithHint("##OwnSquadNotesName", account_name.empty() ? "Account or nickname" : account_name.c_str(), own_name, sizeof(own_name)))
         Settings::SquadNotesName = own_name;
@@ -2428,7 +2475,7 @@ void Render::render_squad_notes_sharing()
     {
         ImGui::TextUnformatted("Whose notes are these?");
         ImGui::SameLine();
-        ImGui::SetNextItemWidth(160.0f);
+        ImGui::SetNextItemWidth(Theme::Scaled(160.0f));
         /* a new ID per file, because ImGui would keep the undo history of the previous name */
         ImGui::PushID(unnamed_notes_generation);
         ImGui::InputTextWithHint("##UnnamedNotesName", "Account or nickname", unnamed_notes_name, sizeof(unnamed_notes_name));
@@ -2588,7 +2635,7 @@ void Render::squad_notes_child()
     }
 
     const auto reported_count = rtapi_available ? static_cast<int>(rtapi->GroupMemberCount) : 0;
-    ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "%s | %zu tracked / %d reported members",
+    ImGui::TextColored(Theme::AccentColor(), "%s | %zu tracked / %d reported members",
                        group_label, squad.size(), reported_count);
 
     /* RTAPI only announces members that join after the addon subscribed, so members who were
@@ -2599,9 +2646,9 @@ void Render::squad_notes_child()
     ImGui::Spacing();
 
     constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY;
-    constexpr auto min_table_height = 120.0f;
+    const auto min_table_height = Theme::Scaled(120.0f);
     const auto tables_height = ImGui::GetContentRegionAvail().y - squad_notes_controls_height;
-    const auto squad_table_height = show_all_account_notes ? (std::min)(tables_height / 2.0f, 260.0f) : tables_height;
+    const auto squad_table_height = show_all_account_notes ? (std::min)(tables_height / 2.0f, Theme::Scaled(260.0f)) : tables_height;
     if (squad.empty())
     {
         ImGui::TextDisabled("Nobody in the squad right now.");
@@ -2684,10 +2731,10 @@ void Render::squad_notes_child()
 
     ImGui::TextUnformatted("Search");
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(200.0f);
+    ImGui::SetNextItemWidth(Theme::Scaled(200.0f));
     ImGui::InputText("##AccountNoteFilter", account_filter, sizeof(account_filter));
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(160.0f);
+    ImGui::SetNextItemWidth(Theme::Scaled(160.0f));
     ImGui::InputTextWithHint("##NewAccountNote", "Account.1234", new_account, sizeof(new_account));
     ImGui::SameLine();
     if (ImGui::Button("Add##AccountNote") && new_account[0] != '\0')
@@ -2954,7 +3001,7 @@ void Render::render_minis()
         ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "Some prices could not be loaded. Account bound minis may be listed as tradeable.");
 
     ImGui::Indent();
-    ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "All tradeable minis  Order: %s | Insta: %s | Diff: %s",
+    ImGui::TextColored(Theme::AccentColor(), "All tradeable minis  Order: %s | Insta: %s | Diff: %s",
                        coins_str(total_buy_order).c_str(), coins_str(total_instant_buy).c_str(),
                        signed_coins_str(total_instant_buy - total_buy_order).c_str());
     ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), "Tradeable (%zu)", tradeable_count);
@@ -2974,7 +3021,7 @@ void Render::render_minis()
 
         constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY;
         ImGui::PushID(id);
-        if (ImGui::BeginTable("NameTable", 1, flags, ImVec2(0.0f, 300.0f)))
+        if (ImGui::BeginTable("NameTable", 1, flags, ImVec2(0.0f, Theme::Scaled(300.0f))))
         {
             ImGui::TableSetupScrollFreeze(0, 1);
             ImGui::TableSetupColumn("Mini", ImGuiTableColumnFlags_WidthStretch);
@@ -3082,9 +3129,9 @@ void Render::render_locked_collection(const LockedCollection &entry, const bool 
     if (ImGui::BeginTable(("NeededItems##" + entry.name).c_str(), 4, flags))
     {
         ImGui::TableSetupColumn("Item", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn("Buy Order", ImGuiTableColumnFlags_WidthFixed, 120.0f);
-        ImGui::TableSetupColumn("Instant Buy", ImGuiTableColumnFlags_WidthFixed, 120.0f);
-        ImGui::TableSetupColumn("Diff", ImGuiTableColumnFlags_WidthFixed, 120.0f);
+        ImGui::TableSetupColumn("Buy Order", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(120.0f));
+        ImGui::TableSetupColumn("Instant Buy", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(120.0f));
+        ImGui::TableSetupColumn("Diff", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(120.0f));
         ImGui::TableHeadersRow();
 
         for (const auto &row : rows)
@@ -3123,21 +3170,21 @@ void Render::render_locked_collection(const LockedCollection &entry, const bool 
 
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
-        ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "Total");
+        ImGui::TextColored(Theme::AccentColor(), "Total");
         ImGui::TableNextColumn();
         {
             const auto value = collection_price_to_string(static_cast<int>(entry.total_buy_order));
-            ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "%s", value.c_str());
+            ImGui::TextColored(Theme::AccentColor(), "%s", value.c_str());
         }
         ImGui::TableNextColumn();
         {
             const auto value = collection_price_to_string(static_cast<int>(entry.total_instant_buy));
-            ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "%s", value.c_str());
+            ImGui::TextColored(Theme::AccentColor(), "%s", value.c_str());
         }
         ImGui::TableNextColumn();
         {
             const auto diff = entry.total_instant_buy - entry.total_buy_order;
-            ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "%s", signed_coins_str(diff).c_str());
+            ImGui::TextColored(Theme::AccentColor(), "%s", signed_coins_str(diff).c_str());
         }
 
         end_table_with_pinned_header();
@@ -3363,7 +3410,7 @@ void Render::collections_child()
 
     ImGui::TextUnformatted("Sort:");
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(130.0f);
+    ImGui::SetNextItemWidth(Theme::Scaled(130.0f));
     constexpr std::array sort_options = {
         std::pair{CollectionSort::InstantBuy, "Insta buy"},
         std::pair{CollectionSort::BuyOrder, "Order"},
@@ -3387,7 +3434,7 @@ void Render::collections_child()
         ImGui::EndCombo();
     }
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(100.0f);
+    ImGui::SetNextItemWidth(Theme::Scaled(100.0f));
     const char *direction_labels[] = {"Ascending", "Descending"};
     auto direction_index = collections_sort_ascending ? 0 : 1;
     if (ImGui::Combo("##CollectionsSortDirection", &direction_index, direction_labels, IM_ARRAYSIZE(direction_labels)))
@@ -3401,7 +3448,7 @@ void Render::collections_child()
     {
         ImGui::Indent();
 
-        ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "All open weapon collections  Order: %s | Insta: %s | Diff: %s",
+        ImGui::TextColored(Theme::AccentColor(), "All open weapon collections  Order: %s | Insta: %s | Diff: %s",
                            coins_str(grand_total_buy_order).c_str(), coins_str(grand_total_instant_buy).c_str(),
                            signed_coins_str(grand_total_diff).c_str());
         ImGui::Spacing();
@@ -3446,6 +3493,10 @@ void Render::collections_child()
                 {
                     Settings::SkippedCollections.erase(collection->first);
                     Settings::Save(Globals::SettingsPath);
+                    /* skipped collections are left out of the skin check and the price requests */
+                    account_skins_requested = false;
+                    collection_prices_requested = false;
+                    collection_prices_loaded = false;
                 }
             }
         }
@@ -3603,7 +3654,7 @@ void Render::delivery_child()
         return;
 
     ImGui::TableSetupColumn("Item", ImGuiTableColumnFlags_WidthStretch);
-    ImGui::TableSetupColumn("Count", ImGuiTableColumnFlags_WidthFixed, 80.0f);
+    ImGui::TableSetupColumn("Count", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(80.0f));
     ImGui::TableHeadersRow();
 
     if (delivery_items.empty())
@@ -3637,12 +3688,12 @@ void Render::watchlist_child()
 
     ImGui::TextUnformatted("Add Item ID");
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(120.0f);
+    ImGui::SetNextItemWidth(Theme::Scaled(120.0f));
     const auto id_submitted = ImGui::InputText("##WatchlistItemId", item_id_input, sizeof(item_id_input), ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_EnterReturnsTrue);
     ImGui::SameLine();
     ImGui::TextUnformatted("Name");
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(160.0f);
+    ImGui::SetNextItemWidth(Theme::Scaled(160.0f));
     const auto name_submitted = ImGui::InputText("##WatchlistItemName", item_name_input, sizeof(item_name_input), ImGuiInputTextFlags_EnterReturnsTrue);
     ImGui::SameLine();
     if (ImGui::Button("Add##Watchlist") || id_submitted || name_submitted)
@@ -3953,8 +4004,8 @@ Texture_t *Render::get_item_icon_texture(int item_id)
 float Render::render_squad_note_notifications()
 {
     static constexpr auto NOTIFICATION_SECONDS = 3.0f;
-    static constexpr auto NOTIFICATION_WIDTH = 260.0f;
-    static constexpr auto NOTIFICATION_MAX_HEIGHT = 320.0f;
+    const auto NOTIFICATION_WIDTH = Theme::Scaled(260.0f);
+    const auto NOTIFICATION_MAX_HEIGHT = Theme::Scaled(320.0f);
     static constexpr auto NOTIFICATION_SPACING = 8.0f;
 
     const auto offset_y = 10.0f;
@@ -4036,7 +4087,7 @@ void Render::render_outdated_order_notifications(float offset_y)
         return;
 
     static constexpr auto NOTIFICATION_DURATION = std::chrono::seconds(10);
-    static constexpr auto NOTIFICATION_WIDTH = 260.0f;
+    const auto NOTIFICATION_WIDTH = Theme::Scaled(260.0f);
     static constexpr auto NOTIFICATION_SPACING = 8.0f;
 
     const auto now = std::chrono::steady_clock::now();
@@ -4073,7 +4124,7 @@ void Render::render_outdated_order_notifications(float offset_y)
             const auto *icon_texture = get_item_icon_texture(it->item_id);
             if (icon_texture != nullptr && icon_texture->Resource != nullptr)
             {
-                ImGui::Image((ImTextureID)icon_texture->Resource, ImVec2(32.0f, 32.0f));
+                ImGui::Image((ImTextureID)icon_texture->Resource, ImVec2(Theme::Scaled(32.0f), Theme::Scaled(32.0f)));
                 ImGui::SameLine();
             }
 
@@ -4123,7 +4174,7 @@ void Render::render_watchlist_price_alert_notifications()
         return;
 
     static constexpr auto NOTIFICATION_DURATION = std::chrono::seconds(10);
-    static constexpr auto NOTIFICATION_WIDTH = 280.0f;
+    const auto NOTIFICATION_WIDTH = Theme::Scaled(280.0f);
     static constexpr auto NOTIFICATION_SPACING = 8.0f;
 
     const auto now = std::chrono::steady_clock::now();
@@ -4161,7 +4212,7 @@ void Render::render_watchlist_price_alert_notifications()
             const auto *icon_texture = get_item_icon_texture(it->item_id);
             if (icon_texture != nullptr && icon_texture->Resource != nullptr)
             {
-                ImGui::Image((ImTextureID)icon_texture->Resource, ImVec2(32.0f, 32.0f));
+                ImGui::Image((ImTextureID)icon_texture->Resource, ImVec2(Theme::Scaled(32.0f), Theme::Scaled(32.0f)));
                 ImGui::SameLine();
             }
 
@@ -4197,7 +4248,7 @@ void Render::calculators_child()
 
     const auto available_width = ImGui::GetContentRegionAvail().x;
     const auto item_spacing = ImGui::GetStyle().ItemSpacing.x;
-    const auto side_by_side = available_width >= 688.0f;
+    const auto side_by_side = available_width >= Theme::Scaled(688.0f);
     const auto child_width = side_by_side ? (available_width - item_spacing) * 0.5f : available_width;
 
     RenderUI::render_profit_calculator(child_width);
@@ -4219,7 +4270,7 @@ void Render::settings_child()
     };
 
     const auto available_width = ImGui::GetContentRegionAvail().x;
-    const auto side_by_side = available_width >= 688.0f;
+    const auto side_by_side = available_width >= Theme::Scaled(688.0f);
     const auto card_width = side_by_side ? (available_width - ImGui::GetStyle().ItemSpacing.x) * 0.5f : available_width;
     const auto card_size = ImVec2(card_width, Theme::CardHeight(0, 3));
 
@@ -4227,9 +4278,10 @@ void Render::settings_child()
     const auto &style = ImGui::GetStyle();
     const auto api_keys_table_height = ImGui::GetTextLineHeight() + style.CellPadding.y * 2.0f +
                                        (ImGui::GetFrameHeight() + style.CellPadding.y * 2.0f) * static_cast<float>(Settings::SecondaryAPIKeys.size() + 2);
-    Theme::BeginCard("General", ImVec2(available_width, Theme::CardHeight(1, 3, api_keys_table_height + style.ItemSpacing.y * 3.0f)));
+    Theme::BeginCard("General", ImVec2(available_width, Theme::CardHeight(1, 5, api_keys_table_height + style.ItemSpacing.y * 3.0f)));
     render_api_keys();
     ImGui::Spacing();
+    render_appearance_settings();
     checkbox("Hide Notifications While In Combat", Settings::HideNotificationsInCombat);
     if (ImGui::Button("Open Settings Folder"))
     {
@@ -4243,7 +4295,7 @@ void Render::settings_child()
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted("Ecto Rate for Salvaging");
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(120.0f);
+    ImGui::SetNextItemWidth(Theme::Scaled(120.0f));
     if (ImGui::InputFloat("##EctoRate", &Settings::EctoRate, 0.01f, 1.0f, "%.2f"))
     {
         Settings::EctoRate = std::clamp(Settings::EctoRate, 0.0f, 1.0f);
@@ -4288,16 +4340,19 @@ void Render::settings_child()
 
 void Render::render()
 {
+    const auto font_scale = Theme::FontScale{Settings::FontSizePercent};
+
     update_outdated_order_notifications();
     update_watchlist_price_alerts();
     render_outdated_order_notifications(render_squad_note_notifications());
     render_watchlist_price_alert_notifications();
     apply_picked_squad_notes_path();
     update_squad_notes_sync();
+
     if (!show_window)
         return;
 
-    const auto theme = Theme::Scope{};
+    const auto theme = Theme::Scope{Settings::ThemeName};
     if (ImGui::Begin("GW2 HelperBox++", &show_window))
     {
         /* ImGui would keep the mouse wheel on the list it started in for 2 seconds, even when another one is under the mouse by now */

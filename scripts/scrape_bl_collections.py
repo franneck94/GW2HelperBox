@@ -7,7 +7,9 @@ Pipeline
 2. Read every weapon collection from the Black Lion Collections wiki page,
     follow each collection's weapon-skin links, and extract the skin ID from the
     skin page's ``gamelink`` element.
-3. Write the collection names and ``(skin_id, skin_name)`` pairs to
+3. Take missing skin names from the API and look for missing items among everything
+    on the trading post, as some wiki pages do not match the usual format.
+4. Write the collection names and ``(skin_id, skin_name)`` pairs to
     ``src/CollectionSkinIDs.h``.
 
 Run this on a network that can reach ``wiki.guildwars2.com`` and
@@ -228,6 +230,42 @@ def fetch_wiki_collections(
     return collections, skin_names, skin_to_item
 
 
+def add_missing_data(
+    session: requests.Session,
+    collections: dict[str, list[int]],
+    skin_names: dict[int, str],
+    skin_to_item: dict[int, int],
+) -> None:
+    """Fill in skin names and tradeable items that the wiki pages did not give."""
+    skin_ids = {skin_id for ids in collections.values() for skin_id in ids}
+
+    unnamed = sorted(skin_ids - skin_names.keys())
+    for start in range(0, len(unnamed), 200):
+        chunk = ",".join(str(skin_id) for skin_id in unnamed[start : start + 200])
+        for skin in get_json(session, f"{GW2_API}/skins", {"ids": chunk}):
+            skin_names[skin["id"]] = skin["name"]
+
+    unmapped = skin_ids - skin_to_item.keys()
+    if not unmapped:
+        return
+
+    tradeable = get_json(session, f"{GW2_API}/commerce/prices", {})
+    print(f"API: looking for {len(unmapped)} skins in {len(tradeable)} tradeable items")
+    weapons: dict[int, int] = {}
+    for start in range(0, len(tradeable), 200):
+        chunk = ",".join(str(item_id) for item_id in tradeable[start : start + 200])
+        for item in get_json(session, f"{GW2_API}/items", {"ids": chunk}):
+            for skin_id in unmapped.intersection(item.get("details", {}).get("skins", [])):
+                skin_to_item.setdefault(skin_id, item["id"])
+            if item["type"] == "Weapon" and item.get("default_skin") in unmapped:
+                weapons.setdefault(item["default_skin"], item["id"])
+
+    # an item that only unlocks the skin is better than a weapon that has it
+    for skin_id, item_id in weapons.items():
+        skin_to_item.setdefault(skin_id, item_id)
+    print(f"API: {len(unmapped - skin_to_item.keys())} skins are not tradeable")
+
+
 def write_header(
     output: Path,
     matched: dict[str, list[int]],
@@ -296,6 +334,7 @@ def main() -> int:
     wiki_collections, skin_names, skin_to_item = fetch_wiki_collections(session)
     for collection_name, skin_ids in wiki_collections.items():
         api_collections.setdefault(collection_name, skin_ids)
+    add_missing_data(session, api_collections, skin_names, skin_to_item)
 
     write_header(args.output, api_collections, skin_names, skin_to_item)
     return 0

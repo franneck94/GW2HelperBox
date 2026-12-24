@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <vector>
 
 #include "imgui.h"
@@ -14,11 +15,31 @@ namespace Theme
     inline const auto OUTDATED_SECTION_COLOR = ImVec4(0.42f, 0.19f, 0.18f, 1.0f);
     inline const auto CURRENT_SECTION_COLOR = ImVec4(0.16f, 0.34f, 0.26f, 1.0f);
 
+    inline constexpr auto DEFAULT_NAME = "Gold";
+    inline constexpr auto MIN_FONT_SIZE_PERCENT = 70;
+    inline constexpr auto MAX_FONT_SIZE_PERCENT = 200;
+
+    std::vector<const char *> Names();
+    /* The color of headings in the active theme. */
+    const ImVec4 &AccentColor();
+    /* A size in pixels, adapted to the font size of the addon. */
+    float Scaled(float pixels);
+
+    /* The font size of the addon. It is only active during the lifetime of this object, as all addons share one font. */
+    class FontScale
+    {
+    public:
+        explicit FontScale(int percent);
+        ~FontScale();
+        FontScale(const FontScale &) = delete;
+        FontScale &operator=(const FontScale &) = delete;
+    };
+
     /* The style of the addon window. It is only active during the lifetime of this object, as all addons share one ImGui style. */
     class Scope
     {
     public:
-        Scope();
+        explicit Scope(const std::string &name);
         ~Scope();
         Scope(const Scope &) = delete;
         Scope &operator=(const Scope &) = delete;
@@ -50,6 +71,9 @@ namespace Theme
     void EndCard();
     /* The height of a card with the given number of text lines and input rows, without the title. */
     float CardHeight(int text_lines, int frame_rows, float extra_height = 0.0f);
+
+    /* A star in the size of the text, filled if it is active. Returns true when it is clicked. */
+    bool StarButton(const char *id, bool active);
 
     void CoinText(long long copper);
     void CoinText(long long copper, const ImVec4 &color);

@@ -429,34 +429,41 @@ void RenderUI::render_table_header(const std::string &name, const std::string &u
     const auto transformed_name = raw_name ? name : get_clean_category_name(name, false);
 
     ImGui::TableSetupColumn(transformed_name.c_str(), ImGuiTableColumnFlags_WidthStretch);
-    ImGui::TableSetupColumn("G", ImGuiTableColumnFlags_WidthFixed, Render::NUMBER_COLUMN_WIDTH_PX);
-    ImGui::TableSetupColumn("S", ImGuiTableColumnFlags_WidthFixed, Render::NUMBER_COLUMN_WIDTH_PX);
-    ImGui::TableSetupColumn("C", ImGuiTableColumnFlags_WidthFixed, Render::NUMBER_COLUMN_WIDTH_PX);
-    ImGui::TableHeadersRow();
+    ImGui::TableSetupColumn("G", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(Render::NUMBER_COLUMN_WIDTH_PX));
+    ImGui::TableSetupColumn("S", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(Render::NUMBER_COLUMN_WIDTH_PX));
+    ImGui::TableSetupColumn("C", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(Render::NUMBER_COLUMN_WIDTH_PX));
+    ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
+    auto star_hovered = false;
+    for (auto column = 0; column < ImGui::TableGetColumnCount(); ++column)
+    {
+        ImGui::TableSetColumnIndex(column);
+        if (column == 0 && !raw_name)
+        {
+            const auto is_favourite = Settings::FavouritePrices.contains(name);
+            if (Theme::StarButton("##Favourite", is_favourite))
+            {
+                if (is_favourite)
+                    Settings::FavouritePrices.erase(name);
+                else
+                    Settings::FavouritePrices.insert(name);
+                Settings::Save(Globals::SettingsPath);
+            }
+            star_hovered = ImGui::IsItemHovered();
+            if (star_hovered)
+                ImGui::SetTooltip("%s", is_favourite ? "Remove from favourites" : "Add to favourites");
+            ImGui::SameLine();
+        }
+        ImGui::TableHeader(ImGui::TableGetColumnName(column));
+    }
 
-    if (ImGui::TableGetColumnFlags(0) & ImGuiTableColumnFlags_IsHovered && ImGui::IsMouseDoubleClicked(0))
+    if (star_hovered || !ImGui::IsMouseDoubleClicked(0))
+        return;
+
+    for (auto column = 0; column < ImGui::TableGetColumnCount(); ++column)
     {
-        if (!url.empty())
-            open_url_in_browser(url);
-        else
-            ImGui::SetClipboardText(transformed_name.c_str());
-    }
-    if (ImGui::TableGetColumnFlags(1) & ImGuiTableColumnFlags_IsHovered && ImGui::IsMouseDoubleClicked(0))
-    {
-        if (!url.empty())
-            open_url_in_browser(url);
-        else
-            ImGui::SetClipboardText(transformed_name.c_str());
-    }
-    if (ImGui::TableGetColumnFlags(2) & ImGuiTableColumnFlags_IsHovered && ImGui::IsMouseDoubleClicked(0))
-    {
-        if (!url.empty())
-            open_url_in_browser(url);
-        else
-            ImGui::SetClipboardText(transformed_name.c_str());
-    }
-    if (ImGui::TableGetColumnFlags(3) & ImGuiTableColumnFlags_IsHovered && ImGui::IsMouseDoubleClicked(0))
-    {
+        if (!(ImGui::TableGetColumnFlags(column) & ImGuiTableColumnFlags_IsHovered))
+            continue;
+
         if (!url.empty())
             open_url_in_browser(url);
         else
@@ -482,7 +489,7 @@ void RenderUI::render_profit_calculator(const float width)
     {
         const auto render_coin_input = [](const char *id, char *text, const size_t size, const char *unit, const ImVec4 &color, const float input_width)
         {
-            ImGui::SetNextItemWidth(input_width);
+            ImGui::SetNextItemWidth(Theme::Scaled(input_width));
             ImGui::InputText(id, text, size, ImGuiInputTextFlags_CharsDecimal);
             ImGui::SameLine(0.0f, 4.0f);
             ImGui::TextColored(color, "%s", unit);
@@ -491,7 +498,7 @@ void RenderUI::render_profit_calculator(const float width)
         ImGui::PushID(label);
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(label);
-        ImGui::SameLine(CARD_LABEL_WIDTH_PX);
+        ImGui::SameLine(Theme::Scaled(CARD_LABEL_WIDTH_PX));
         render_coin_input("##gold", price.gold, sizeof(price.gold), "g", Theme::GOLD_COLOR, 70.0f);
         ImGui::SameLine();
         render_coin_input("##silver", price.silver, sizeof(price.silver), "s", Theme::SILVER_COLOR, 40.0f);
@@ -529,8 +536,8 @@ void RenderUI::render_krait_materials_calculator(const Data &data, const float w
 
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted("Amount");
-        ImGui::SameLine(CARD_LABEL_WIDTH_PX);
-        ImGui::SetNextItemWidth(120.0f);
+        ImGui::SameLine(Theme::Scaled(CARD_LABEL_WIDTH_PX));
+        ImGui::SetNextItemWidth(Theme::Scaled(120.0f));
         ImGui::InputInt((std::string("##") + id + "-amount").c_str(), num_items, 1, 10);
 
         if (*num_items < 0)
@@ -551,8 +558,8 @@ void RenderUI::render_krait_materials_calculator(const Data &data, const float w
         if (ImGui::BeginTable((std::string("##") + id + "-table").c_str(), 3, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg, ImVec2(table_width, 0.0f)))
         {
             ImGui::TableSetupColumn("Material", ImGuiTableColumnFlags_WidthStretch);
-            ImGui::TableSetupColumn("Amount", ImGuiTableColumnFlags_WidthFixed, 80.0f);
-            ImGui::TableSetupColumn("Stacks", ImGuiTableColumnFlags_WidthFixed, 80.0f);
+            ImGui::TableSetupColumn("Amount", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(80.0f));
+            ImGui::TableSetupColumn("Stacks", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(80.0f));
             ImGui::TableHeadersRow();
 
             const auto add_material_row = [](const char *name, int amount)
@@ -581,13 +588,13 @@ void RenderUI::render_krait_materials_calculator(const Data &data, const float w
         const auto cost = find_price(data, price_request_id, "crafting_cost");
         const auto profit = find_price(data, price_request_id, "profit");
         ImGui::TextUnformatted("Total Cost");
-        ImGui::SameLine(CARD_LABEL_WIDTH_PX);
+        ImGui::SameLine(Theme::Scaled(CARD_LABEL_WIDTH_PX));
         if (cost.has_value())
             Theme::CoinText(*cost * count);
         else
             ImGui::TextDisabled("No price data yet");
         ImGui::TextUnformatted("Total Profit");
-        ImGui::SameLine(CARD_LABEL_WIDTH_PX);
+        ImGui::SameLine(Theme::Scaled(CARD_LABEL_WIDTH_PX));
         if (profit.has_value())
             render_profit(*profit * count);
         else
@@ -653,8 +660,8 @@ void RenderUI::render_gem_gold_calculator(const float width)
     {
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(label);
-        ImGui::SameLine(CARD_LABEL_WIDTH_PX);
-        ImGui::SetNextItemWidth(90.0f);
+        ImGui::SameLine(Theme::Scaled(CARD_LABEL_WIDTH_PX));
+        ImGui::SetNextItemWidth(Theme::Scaled(90.0f));
         ImGui::InputText(id, text, size, ImGuiInputTextFlags_CharsDecimal);
         ImGui::SameLine();
     };
@@ -759,8 +766,8 @@ void RenderUI::render_top_controls(Data &data, std::chrono::steady_clock::time_p
     char time_text[50];
     RenderUI::render_last_update(time_text, sizeof(time_text), last_refresh_time);
 
-    const auto input_width = 100.0f + ImGui::CalcTextSize("Num forges").x + ImGui::GetStyle().ItemInnerSpacing.x;
-    const auto clicker_input_width = 60.0f + ImGui::CalcTextSize("Clicks").x + ImGui::GetStyle().ItemInnerSpacing.x;
+    const auto input_width = Theme::Scaled(100.0f) + ImGui::CalcTextSize("Num forges").x + ImGui::GetStyle().ItemInnerSpacing.x;
+    const auto clicker_input_width = Theme::Scaled(60.0f) + ImGui::CalcTextSize("Clicks").x + ImGui::GetStyle().ItemInnerSpacing.x;
     const auto forge_btn_width = ImGui::CalcTextSize(forge_button_label).x + ImGui::GetStyle().FramePadding.x * 2.0f;
     const auto refresh_btn_width = ImGui::CalcTextSize(refresh_button_label).x + ImGui::GetStyle().FramePadding.x * 2.0f;
     const auto clicker_btn_width = ImGui::CalcTextSize(clicker_button_label).x + ImGui::GetStyle().FramePadding.x * 2.0f;
@@ -799,7 +806,7 @@ void RenderUI::render_top_controls(Data &data, std::chrono::steady_clock::time_p
 
     ImGui::TextUnformatted("Num forges");
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(100.0f);
+    ImGui::SetNextItemWidth(Theme::Scaled(100.0f));
     ImGui::InputInt("##NumForges", &num_forges, 1, 250);
 
     ImGui::SameLine();
@@ -816,7 +823,7 @@ void RenderUI::render_top_controls(Data &data, std::chrono::steady_clock::time_p
     ImGui::SameLine();
     ImGui::TextUnformatted("Clicks");
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(100.0f);
+    ImGui::SetNextItemWidth(Theme::Scaled(100.0f));
     ImGui::InputInt("##Clicks", &num_clicks, 1, 1000);
 
     ImGui::SameLine();

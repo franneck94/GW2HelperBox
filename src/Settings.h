@@ -31,6 +31,8 @@ namespace Settings
     void ToggleShowWindow(std::filesystem::path SettingsPath);
 
     extern bool ShowWindow;
+    extern std::string ThemeName;
+    extern int FontSizePercent;
     extern std::string ForgeVersion;
     extern std::string BackendVersion;
     extern std::string ClickerVersion;
@@ -38,6 +40,7 @@ namespace Settings
     extern std::string BackendVersion;
     extern std::string ClickerVersion;
     extern std::string APIKey;
+    extern bool ShowAPIKeys;
     extern bool ScriptsInBackground;
     extern bool ShowOutdatedOrders;
     extern bool HideNotificationsInCombat;
@@ -52,6 +55,7 @@ namespace Settings
     extern std::set<long long> NotifiedOutdatedOrderIds;
     extern std::vector<CustomItem> CustomItems;
     extern std::vector<WatchlistPriceAlert> WatchlistPriceAlerts;
+    extern std::set<std::string> FavouritePrices;
     extern std::set<std::string> FinishedCollections;
     extern std::set<std::string> SkippedCollections;
     extern std::vector<SecondaryAccount> SecondaryAPIKeys;
