@@ -30,6 +30,8 @@ const char *SHOW_OTHER_COLLECTIONS = "ShowOtherWeaponCollections";
 const char *WHEEL_RAIDS = "WheelRaids";
 const char *WHEEL_STRIKES = "WheelStrikes";
 const char *WHEEL_OPEN_BOSSES_ONLY = "WheelOpenBossesOnly";
+const char *WHEEL_NORMAL_MODE = "WheelNormalMode";
+const char *WHEEL_CHALLENGE_MODE = "WheelChallengeMode";
 const char *FASHION_MALE = "FashionMale";
 const char *WINGMAN_PLAYER = "WingmanPlayer";
 const char *WHEEL_EXCLUDED_SPECS = "WheelExcludedSpecs";
@@ -124,6 +126,10 @@ namespace Settings
             Settings[WHEEL_STRIKES].get_to<bool>(WheelStrikes);
         if (!Settings[WHEEL_OPEN_BOSSES_ONLY].is_null())
             Settings[WHEEL_OPEN_BOSSES_ONLY].get_to<bool>(WheelOpenBossesOnly);
+        if (!Settings[WHEEL_NORMAL_MODE].is_null())
+            Settings[WHEEL_NORMAL_MODE].get_to<bool>(WheelNormalMode);
+        if (!Settings[WHEEL_CHALLENGE_MODE].is_null())
+            Settings[WHEEL_CHALLENGE_MODE].get_to<bool>(WheelChallengeMode);
         if (!Settings[FASHION_MALE].is_null())
             Settings[FASHION_MALE].get_to<bool>(FashionMale);
         /* older versions saved an empty name instead of the default player */
@@ -198,6 +204,8 @@ namespace Settings
             Settings[WHEEL_RAIDS] = WheelRaids;
             Settings[WHEEL_STRIKES] = WheelStrikes;
             Settings[WHEEL_OPEN_BOSSES_ONLY] = WheelOpenBossesOnly;
+            Settings[WHEEL_NORMAL_MODE] = WheelNormalMode;
+            Settings[WHEEL_CHALLENGE_MODE] = WheelChallengeMode;
             Settings[FASHION_MALE] = FashionMale;
             Settings[WINGMAN_PLAYER] = WingmanPlayer;
             Settings[WHEEL_EXCLUDED_SPECS] = WheelExcludedSpecs;
@@ -253,6 +261,8 @@ namespace Settings
     bool WheelRaids = true;
     bool WheelStrikes = true;
     bool WheelOpenBossesOnly = false;
+    bool WheelNormalMode = false;
+    bool WheelChallengeMode = false;
     bool FashionMale = false;
     std::string WingmanPlayer = "Kerkhoven.8264";
     std::set<std::string> WheelExcludedSpecs;

@@ -10,6 +10,7 @@ namespace BossWheel
     {
         std::string name;
         bool is_strike = false;
+        bool has_challenge_mode = false;
         bool is_done = false; // this week
     };
 

@@ -42,7 +42,7 @@ namespace
     Wheel boss_wheel;
     Wheel spec_wheel;
 
-    std::string rolled_boss; // empty before the first spin
+    std::string rolled_boss; // with the mode, empty before the first spin
     std::optional<Result> solo_result;
     std::map<std::string, Result> squad_results; // by player
     std::vector<std::string> added_players;      // by hand
@@ -86,11 +86,23 @@ namespace
         return boss_wheel.IsSpinning() || spec_wheel.IsSpinning() || std::ranges::any_of(squad_results, is_hidden);
     }
 
-    void spin_wheels(const Specialization &spec)
+    /* Empty if the mode does not matter. With both modes ticked it is random for the bosses that have a challenge mode. */
+    std::string roll_mode(const std::vector<BossWheel::Boss> &bosses, const std::string &name)
+    {
+        if (!Settings::WheelNormalMode && !Settings::WheelChallengeMode)
+            return "";
+        const auto boss = std::ranges::find(bosses, name, &BossWheel::Boss::name);
+        const auto can_be_challenge = Settings::WheelChallengeMode && boss != bosses.end() && boss->has_challenge_mode;
+        const auto is_challenge = can_be_challenge && (!Settings::WheelNormalMode || std::bernoulli_distribution{}(random_engine));
+        return is_challenge ? " CM" : " NM";
+    }
+
+    void spin_wheels(const std::vector<BossWheel::Boss> &bosses, const Specialization &spec)
     {
         const auto boss = boss_wheel.RandomIndex();
         boss_wheel.SpinTo(boss, BOSS_SPIN_SECONDS);
         rolled_boss = boss_wheel.NameOf(boss);
+        rolled_boss += roll_mode(bosses, rolled_boss);
 
         const auto specs = allowed_specs();
         spec_wheel.SpinTo(static_cast<size_t>(std::ranges::find(specs, &spec) - specs.begin()), SPEC_SPIN_SECONDS);
@@ -99,20 +111,20 @@ namespace
         copied = false;
     }
 
-    void spin_for_one()
+    void spin_for_one(const std::vector<BossWheel::Boss> &bosses)
     {
         const auto *spec = draw_specs(1).front();
-        spin_wheels(*spec);
+        spin_wheels(bosses, *spec);
         solo_result = Result{spec, ImGui::GetTime() + SPEC_SPIN_SECONDS};
     }
 
     /* The wheel shows the own specialization, the others are revealed one after another. */
-    void spin_for_squad(const std::vector<BossWheel::Player> &players)
+    void spin_for_squad(const std::vector<BossWheel::Boss> &bosses, const std::vector<BossWheel::Player> &players)
     {
         const auto specs = draw_specs(players.size());
         const auto self = std::ranges::find(players, true, &BossWheel::Player::is_self);
         const auto wheel_index = self != players.end() ? static_cast<size_t>(self - players.begin()) : 0;
-        spin_wheels(*specs[wheel_index]);
+        spin_wheels(bosses, *specs[wheel_index]);
 
         const auto now = ImGui::GetTime();
         const auto interval = (std::min)(MAX_REVEAL_INTERVAL, MAX_REVEAL_SECONDS / static_cast<double>(players.size()));
@@ -168,6 +180,15 @@ namespace
         ImGui::SameLine();
         checkbox("Strikes", Settings::WheelStrikes);
         ImGui::SameLine();
+        const auto mode_checkbox = [&checkbox](const char *label, bool &value)
+        {
+            checkbox(label, value);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("NM: normal mode\nCM: challenge mode, only bosses that have one\nBoth: the mode is random\nNone: the mode is ignored");
+            ImGui::SameLine();
+        };
+        mode_checkbox("NM", Settings::WheelNormalMode);
+        mode_checkbox("CM", Settings::WheelChallengeMode);
         checkbox("Only bosses still open this week", Settings::WheelOpenBossesOnly);
         if (Settings::WheelOpenBossesOnly && !done_hint.empty())
         {
@@ -275,14 +296,14 @@ namespace
         ImGui::TextColored(Professions::Find(spec.profession)->color, "%s", spec.name);
     }
 
-    void render_controls(const std::vector<BossWheel::Player> &players)
+    void render_controls(const std::vector<BossWheel::Boss> &bosses, const std::vector<BossWheel::Player> &players)
     {
         const auto can_spin = !boss_wheel.IsEmpty() && !spec_wheel.IsEmpty() && !is_rolling();
         if (ImGui::Button("Spin") && can_spin)
-            spin_for_one();
+            spin_for_one(bosses);
         ImGui::SameLine();
         if (ImGui::Button(("Spin for Squad (" + std::to_string(players.size()) + ")###SpinSquad").c_str()) && can_spin && !players.empty())
-            spin_for_squad(players);
+            spin_for_squad(bosses, players);
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
 
@@ -411,7 +432,8 @@ void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const
     std::vector<Wheel::Entry> boss_entries;
     for (const auto &boss : bosses)
     {
-        if ((boss.is_strike ? Settings::WheelStrikes : Settings::WheelRaids) && !(Settings::WheelOpenBossesOnly && boss.is_done))
+        const auto has_mode = boss.has_challenge_mode || Settings::WheelNormalMode || !Settings::WheelChallengeMode;
+        if ((boss.is_strike ? Settings::WheelStrikes : Settings::WheelRaids) && has_mode && !(Settings::WheelOpenBossesOnly && boss.is_done))
             boss_entries.push_back(Wheel::Entry{boss.name, boss.is_strike ? STRIKE_COLOR : RAID_COLOR});
     }
     boss_wheel.SetEntries(std::move(boss_entries));
@@ -430,7 +452,7 @@ void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const
     }
 
     ImGui::Spacing();
-    render_controls(players);
+    render_controls(bosses, players);
     ImGui::Spacing();
 
     /* the squad is next to the wheels if there is enough space */

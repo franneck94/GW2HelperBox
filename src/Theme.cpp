@@ -9,6 +9,9 @@
 #include <unordered_map>
 #include <utility>
 
+#include "imgui.h"
+#include "imgui_internal.h"
+
 #include "Professions.h"
 #include "Theme.h"
 
@@ -283,6 +286,12 @@ float Theme::CardHeight(const int text_lines, const int frame_rows, const float 
     const auto title_height = ImGui::GetTextLineHeightWithSpacing() + style.ItemSpacing.y * 2.0f;
     return style.WindowPadding.y * 2.0f + title_height + ImGui::GetTextLineHeightWithSpacing() * static_cast<float>(text_lines) +
            ImGui::GetFrameHeightWithSpacing() * static_cast<float>(frame_rows) + extra_height;
+}
+
+void Theme::MeasureCardContent(const float content_start, float &content_height)
+{
+    if (!ImGui::GetCurrentWindow()->SkipItems)
+        content_height = ImGui::GetCursorPosY() - content_start;
 }
 
 bool Theme::StarButton(const char *id, const bool active)

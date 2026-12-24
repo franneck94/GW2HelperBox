@@ -2,6 +2,7 @@
 #include <array>
 #include <chrono>
 #include <cfloat>
+#include <cmath>
 #include <format>
 #include <filesystem>
 #include <functional>
@@ -22,6 +23,7 @@
 #include "nlohmann/json.hpp"
 
 #include "Icons.h"
+#include "KillProof.h"
 #include "Professions.h"
 #include "RaiderCard.h"
 #include "Settings.h"
@@ -60,6 +62,8 @@ namespace
         int order = 0;
         std::vector<Wingman::SpecKills> specs; // most played first
         int kills = 0;
+        std::vector<KillProof::Item> proofs;
+        int proof_count = 0;
         Wingman::BossRecord record;
         std::string rank;
     };
@@ -68,6 +72,7 @@ namespace
     {
         COLUMN_BOSS,
         COLUMN_KILLS,
+        COLUMN_PROOFS,
         COLUMN_SPEC,
         COLUMN_DPS,
         COLUMN_RANK,
@@ -285,7 +290,7 @@ namespace
             ImGui::TextColored(ERROR_COLOR, "Wingman says that these kills are outdated.");
     }
 
-    std::vector<BossRow> boss_rows(const Wingman::KillsByBoss &kills_by_boss, const Wingman::PlayerRecords &records, const Wingman::PlayerRanks &ranks, const Wingman::Bosses &bosses)
+    std::vector<BossRow> boss_rows(const Wingman::KillsByBoss &kills_by_boss, const Wingman::PlayerRecords &records, const Wingman::PlayerRanks &ranks, const KillProof::Player &proofs, const Wingman::Bosses &bosses)
     {
         std::vector<BossRow> rows;
         for (const auto &[key, specs] : kills_by_boss)
@@ -304,6 +309,9 @@ namespace
                 row.specs.push_back(Wingman::SpecKills{spec, kills});
             std::ranges::stable_sort(row.specs, std::greater{}, &Wingman::SpecKills::kills);
             row.kills = total_of(row.specs);
+            row.proofs = KillProof::ItemsAt(proofs, key);
+            for (const auto &item : row.proofs)
+                row.proof_count += item.amount;
             if (const auto record = records.by_boss.find(key); record != records.by_boss.end())
                 row.record = record->second;
             if (const auto rank = ranks.damage_by_boss.find(key); rank != ranks.damage_by_boss.end())
@@ -343,6 +351,8 @@ namespace
             {
             case COLUMN_KILLS:
                 return row.kills;
+            case COLUMN_PROOFS:
+                return row.proof_count;
             case COLUMN_DPS:
                 return row.record.dps;
             case COLUMN_RANK:
@@ -373,7 +383,30 @@ namespace
             ImGui::SetTooltip("%s%sClick to open the log in your browser", character.c_str(), character.empty() ? "" : "\n");
     }
 
-    void render_boss_row(const BossRow &row, const bool with_ranks)
+    void render_proofs(const BossRow &row, const KillProof::Player &proofs)
+    {
+        if (row.proof_count > 0)
+            ImGui::TextUnformatted(with_separators(row.proof_count).c_str());
+        else
+            ImGui::TextDisabled(proofs.is_loading ? "..." : "-");
+        if (!ImGui::IsItemHovered() || proofs.is_loading)
+            return;
+
+        ImGui::BeginTooltip();
+        if (!proofs.error.empty())
+            ImGui::TextUnformatted(proofs.error.c_str());
+        else if (row.proofs.empty())
+            ImGui::TextUnformatted("KillProof.me has no kill proof for this boss.");
+        else
+        {
+            for (const auto &item : row.proofs)
+                ImGui::Text("%s: %s", item.name.c_str(), with_separators(item.amount).c_str());
+            ImGui::TextDisabled("Of all time, from KillProof.me");
+        }
+        ImGui::EndTooltip();
+    }
+
+    void render_boss_row(const BossRow &row, const KillProof::Player &proofs, const bool with_ranks)
     {
         const auto size = ImGui::GetTextLineHeight();
         ImGui::TableNextRow();
@@ -391,6 +424,9 @@ namespace
 
         ImGui::TableNextColumn();
         ImGui::TextUnformatted(with_separators(row.kills).c_str());
+
+        ImGui::TableNextColumn();
+        render_proofs(row, proofs);
 
         ImGui::TableNextColumn();
         ImGui::BeginGroup();
@@ -460,7 +496,8 @@ namespace
         static const auto no_kills = Wingman::KillsByBoss{};
         const auto patch = patch_kills.by_patch.find(records.patch);
         const auto &kills = !with_patch_kills ? player.by_boss : (patch != patch_kills.by_patch.end() ? patch->second : no_kills);
-        auto rows = boss_rows(kills, records, Wingman::RanksOf(Settings::WingmanPlayer), bosses);
+        const auto &proofs = KillProof::Of(Settings::WingmanPlayer);
+        auto rows = boss_rows(kills, records, Wingman::RanksOf(Settings::WingmanPlayer), proofs, bosses);
         if (rows.empty())
         {
             ImGui::TextDisabled(with_patch_kills ? "There are no kills in the current patch." : "There are no kills on Wingman.");
@@ -470,13 +507,14 @@ namespace
         /* the ranks are only known for the current patch */
         const auto with_ranks = !all_patches;
         constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_Sortable | ImGuiTableFlags_ScrollY;
-        if (!ImGui::BeginTable(with_ranks ? "WingmanBosses" : "WingmanBossesAllTime", with_ranks ? 6 : 5, flags, ImVec2(0.0f, -FLT_MIN)))
+        if (!ImGui::BeginTable(with_ranks ? "WingmanBosses" : "WingmanBossesAllTime", with_ranks ? 7 : 6, flags, ImVec2(0.0f, -FLT_MIN)))
             return;
 
         constexpr auto descending = ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_PreferSortDescending;
         ImGui::TableSetupScrollFreeze(0, 1);
         ImGui::TableSetupColumn("Boss", ImGuiTableColumnFlags_WidthStretch | ImGuiTableColumnFlags_DefaultSort, 1.35f, COLUMN_BOSS);
         ImGui::TableSetupColumn("Kills", descending, Theme::Scaled(48.0f), COLUMN_KILLS);
+        ImGui::TableSetupColumn("KP", descending, Theme::Scaled(48.0f), COLUMN_PROOFS);
         ImGui::TableSetupColumn("Most Played", ImGuiTableColumnFlags_WidthStretch, 1.0f, COLUMN_SPEC);
         ImGui::TableSetupColumn("Best DPS", descending, Theme::Scaled(76.0f), COLUMN_DPS);
         if (with_ranks)
@@ -485,7 +523,7 @@ namespace
         ImGui::TableHeadersRow();
         sort_rows(rows);
         for (const auto &row : rows)
-            render_boss_row(row, with_ranks);
+            render_boss_row(row, proofs, with_ranks);
         ImGui::EndTable();
     }
 
@@ -721,7 +759,7 @@ namespace
         Theme::BeginCard(title, ImVec2(width, Theme::CardHeight(0, 0, content_height)));
         const auto content_start = ImGui::GetCursorPosY();
         render_content();
-        content_height = ImGui::GetCursorPosY() - content_start;
+        Theme::MeasureCardContent(content_start, content_height);
         Theme::EndCard();
     }
 
@@ -793,7 +831,7 @@ void WingmanTab::Render(const std::string &own_account, const std::vector<std::s
     const auto &account = Settings::WingmanPlayer;
     const auto available = ImGui::GetContentRegionAvail();
     const auto side_by_side = available.x >= Theme::Scaled(900.0f);
-    const auto width = side_by_side ? available.x * 0.34f : available.x;
+    const auto width = side_by_side ? std::floor(available.x * 0.34f) : available.x;
     const auto start = ImGui::GetCursorPos();
 
     render_card("Player", width, player_height, [&]
@@ -808,6 +846,7 @@ void WingmanTab::Render(const std::string &own_account, const std::vector<std::s
                     if (ImGui::Button("Refresh"))
                     {
                         Wingman::Forget(account);
+                        KillProof::Forget(account);
                         card.account.clear();
                         if (key_owner.account.empty())
                             key_owner.key.clear();
@@ -838,14 +877,16 @@ void WingmanTab::Render(const std::string &own_account, const std::vector<std::s
     const auto &bosses = Wingman::AllBosses();
     render_card("Raider Card", width, card_height, [&]
                 { render_card_content(player, bosses); });
-    if (const auto specs = specs_of(player, bosses, CONTENTS[content_index]); !specs.empty())
-        render_card("Most Played Specs", width, specs_height, [&]
-                    { render_specs(specs); });
 
     if (side_by_side)
         ImGui::SetCursorPos(ImVec2(start.x + width + ImGui::GetStyle().ItemSpacing.x, start.y));
     const auto height = side_by_side ? available.y : (std::max)(ImGui::GetContentRegionAvail().y, Theme::Scaled(350.0f));
+    ImGui::BeginGroup(); /* keeps the specs in the column of the bosses */
     Theme::BeginCard("Bosses", ImVec2(0.0f, height));
     render_bosses(player, bosses);
     Theme::EndCard();
+    if (const auto specs = specs_of(player, bosses, CONTENTS[content_index]); !specs.empty())
+        render_card("Most Played Specs", 0.0f, specs_height, [&]
+                    { render_specs(specs); });
+    ImGui::EndGroup();
 }

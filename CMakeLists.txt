@@ -85,6 +85,7 @@ add_library(first_party_libs STATIC
     "src/SkinPictures.cpp"
     "src/BossWheel.cpp"
     "src/Wheel.cpp"
+    "src/KillProof.cpp"
     "src/Wingman.cpp"
     "src/WingmanTab.cpp"
     "src/RaiderCard.cpp"
@@ -100,23 +101,25 @@ target_link_libraries(first_party_libs PRIVATE
     gdiplus
 )
 
-# Private submodule, only debug builds use it and everything else works without it.
-# GW2HB_WITH_GW2_RE is only defined if it is there, all code that needs it is inside an #ifdef.
+# Private submodule for the "Add Blocked Players" button and the Memory Reader tab, everything else works without it.
+# GW2HB_WITH_GW2_RE is only defined if it is there, GW2HB_WITH_MEMORY_READER also only in debug builds.
+# All code that needs it is inside an #ifdef.
 option(GW2HB_USE_GW2_RE "Use the private GW2_RE submodule if it is there" ON)
 if(NOT GW2HB_USE_GW2_RE)
-    message(STATUS "GW2_RE is turned off, debug builds have no Memory Reader tab")
+    message(STATUS "GW2_RE is turned off, there is no block list import and no Memory Reader tab")
 elseif(EXISTS "${CMAKE_SOURCE_DIR}/GW2_RE/CMakeLists.txt" AND EXISTS "${CMAKE_SOURCE_DIR}/GW2_RE/scanner/CMakeLists.txt")
-    message(STATUS "GW2_RE found, debug builds have the Memory Reader tab")
+    message(STATUS "GW2_RE found, all builds have the block list import and debug builds the Memory Reader tab")
     set(GW2_RE_UI_LIBRARIES third_party_libs)
     add_subdirectory(GW2_RE)
     target_compile_definitions(first_party_libs PRIVATE
-        $<$<CONFIG:Debug>:GW2HB_WITH_GW2_RE>
+        GW2HB_WITH_GW2_RE
+        $<$<CONFIG:Debug>:GW2HB_WITH_MEMORY_READER>
     )
     target_link_libraries(first_party_libs PRIVATE
-        $<$<CONFIG:Debug>:gw2_re_ui>
+        gw2_re_ui
     )
 else()
-    message(STATUS "GW2_RE not found or incomplete, debug builds have no Memory Reader tab. With access to it, run: git submodule update --init --recursive --checkout GW2_RE")
+    message(STATUS "GW2_RE not found or incomplete, there is no block list import and no Memory Reader tab. With access to it, run: git submodule update --init --recursive --checkout GW2_RE")
 endif()
 
 add_executable(GW2HB_App

@@ -12,11 +12,17 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- Added the "Add Blocked Players" button to the Squad Notes tab, which adds the players on your block list in the game to your notes.
+- Added NM and CM to the Roulette tab to roll the mode of the boss as well. Without them the mode is ignored as before.
 - Added settings to hide the tabs you do not need: trading, raiding, and account and skins.
 - Added a list of players to pick from to the Wingman tab: your own account, your squad, and the top 10 of the raid leaderboard.
 - The Raider Card in the Wingman tab is now always shown, and the copied picture has twice the resolution.
+- Added the kill proofs from KillProof.me for each boss to the Wingman tab.
+- Moved the most played specs in the Wingman tab below the boss table.
+- The Gear Doctor now only reports missing runes, sigils, and infusions.
 - Fixed the most played specs in the Wingman tab not matching the Wingman website, as golem kills were missing.
 - Fixed the kills and most played specs in the boss table of the Wingman tab always being those of all time, also for the current patch.
+- Fixed the Wingman and Calculators tabs jumping back up when scrolling down.
 
 ## 1.6.0
 

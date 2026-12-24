@@ -56,6 +56,8 @@ namespace Settings
     extern bool WheelRaids;
     extern bool WheelStrikes;
     extern bool WheelOpenBossesOnly;
+    extern bool WheelNormalMode;
+    extern bool WheelChallengeMode;
     extern bool FashionMale;
     extern std::string WingmanPlayer;
     extern std::set<std::string> WheelExcludedSpecs;

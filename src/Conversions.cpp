@@ -729,7 +729,7 @@ void Conversions::render_currency_converter(const float width)
     if (currencies.empty() && !prices.IsLoading())
         ImGui::TextDisabled("None of your currencies can be turned into gold right now.");
 
-    content_height = ImGui::GetCursorPosY() - content_start;
+    Theme::MeasureCardContent(content_start, content_height);
     Theme::EndCard();
 }
 
@@ -771,6 +771,6 @@ void Conversions::render_salvage_calculator(const float width)
         ImGui::EndTable();
     }
 
-    content_height = ImGui::GetCursorPosY() - content_start;
+    Theme::MeasureCardContent(content_start, content_height);
     Theme::EndCard();
 }

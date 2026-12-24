@@ -73,6 +73,10 @@ namespace Theme
     /* The height of a card with the given number of text lines and input rows, without the title. */
     float CardHeight(int text_lines, int frame_rows, float extra_height = 0.0f);
 
+    /* Stores the height of the content since content_start for the next frame.
+       ImGui skips the content of a card that is scrolled out of view, so the last height is kept then. */
+    void MeasureCardContent(float content_start, float &content_height);
+
     /* A star in the size of the text, filled if it is active. Returns true when it is clicked. */
     bool StarButton(const char *id, bool active);
 

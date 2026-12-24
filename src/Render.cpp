@@ -66,6 +66,8 @@
 
 #ifdef GW2HB_WITH_GW2_RE
 #include "gw2re/ui/BlockListExport.h"
+#endif
+#ifdef GW2HB_WITH_MEMORY_READER
 #include "gw2re/ui/MemoryReaderPanel.h"
 #endif
 
@@ -380,6 +382,28 @@ namespace
         return bounty == DailyRaidBounty::Kela ||
                std::ranges::any_of(WEEKLY_STRIKE_ACHIEVEMENT_ENCOUNTERS, [bounty](const StrikeEncounterDefinition &encounter)
                                    { return raid_event_matches_bounty(encounter.id, bounty); });
+    }
+
+    bool has_challenge_mode(const DailyRaidBounty bounty)
+    {
+        switch (bounty)
+        {
+        case DailyRaidBounty::ShiverpeaksPass:
+        case DailyRaidBounty::VoiceAndClawOfTheFallen:
+        case DailyRaidBounty::FraenirOfJormag:
+        case DailyRaidBounty::Gorseval:
+        case DailyRaidBounty::WhisperOfJormag:
+        case DailyRaidBounty::ValeGuardian:
+        case DailyRaidBounty::ColdWar:
+        case DailyRaidBounty::Boneskinner:
+        case DailyRaidBounty::Sabetha:
+        case DailyRaidBounty::Slothasor:
+        case DailyRaidBounty::Matthias:
+        case DailyRaidBounty::Xera:
+            return false;
+        default:
+            return true;
+        }
     }
 
     void render_daily_raid_rotations(const std::set<std::string> &cleared_raid_events,
@@ -2702,7 +2726,7 @@ void Render::show_own_squad_notes_file()
 
 void Render::initialize_memory_reader()
 {
-#ifdef GW2HB_WITH_GW2_RE
+#ifdef GW2HB_WITH_MEMORY_READER
     MemoryReaderPanel::Initialize({
         .load_bookmarks = []
         { return Settings::Settings.value("MemoryBookmarks", json::array()); },
@@ -2717,7 +2741,7 @@ void Render::initialize_memory_reader()
 
 void Render::shutdown_memory_reader()
 {
-#ifdef GW2HB_WITH_GW2_RE
+#ifdef GW2HB_WITH_MEMORY_READER
     MemoryReaderPanel::Shutdown();
 #endif
 }
@@ -4445,7 +4469,7 @@ void Render::roulette_child()
         const auto bounty = static_cast<DailyRaidBounty>(index);
         const auto matches = [bounty](const std::string &event_id)
         { return raid_event_matches_bounty(event_id, bounty); };
-        bosses.push_back(BossWheel::Boss{daily_raid_bounty_name(bounty), is_strike(bounty),
+        bosses.push_back(BossWheel::Boss{daily_raid_bounty_name(bounty), is_strike(bounty), has_challenge_mode(bounty),
                                          std::ranges::any_of(wheel_raid_clears, matches) || std::ranges::any_of(wheel_strike_clears, matches)});
     }
 
@@ -4642,7 +4666,7 @@ void Render::render()
                        { WingmanTab::Render(own_account_name(), squad_accounts()); });
             render_tab("Fashion", Settings::ShowAccountTabs, []
                        { Fashion::Render(ImGui::GetContentRegionAvail().x); });
-#ifdef GW2HB_WITH_GW2_RE
+#ifdef GW2HB_WITH_MEMORY_READER
             render_tab("Memory Reader", true, MemoryReaderPanel::Draw);
 #endif
             render_tab("Settings", true, [this]
