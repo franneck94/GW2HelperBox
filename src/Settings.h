@@ -54,6 +54,7 @@ namespace Settings
     extern bool WheelStrikes;
     extern bool WheelOpenBossesOnly;
     extern bool FashionMale;
+    extern std::string WingmanPlayer;
     extern std::set<std::string> WheelExcludedSpecs;
     extern std::string SquadNotesSyncFolder;
     extern std::string SquadNotesName;

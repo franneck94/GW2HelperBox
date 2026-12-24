@@ -1,5 +1,7 @@
 #include "httpclient.h"
 
+#include <cctype>
+#include <format>
 #include <Windows.h>
 
 #pragma comment(lib, "winhttp.lib")
@@ -183,5 +185,19 @@ namespace HTTPClient
         {
             return activeRequests == 0;
         });
+    }
+
+    std::string EncodeUrl(const std::string_view text)
+    {
+        std::string encoded;
+        for (const auto character : text)
+        {
+            const auto byte = static_cast<unsigned char>(character);
+            if (byte < 0x80 && (std::isalnum(byte) || std::string_view{"-_.~"}.contains(character)))
+                encoded += character;
+            else
+                encoded += std::format("%{:02X}", byte);
+        }
+        return encoded;
     }
 } // namespace HTTPClient

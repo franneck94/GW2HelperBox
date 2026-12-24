@@ -4,10 +4,11 @@
 #include <format>
 #include <iterator>
 #include <string>
-#include <string_view>
 
 #include <Windows.h>
 #include <bcrypt.h>
+
+#include "httpclient/httpclient.h"
 
 #include "SkinPictureData.h"
 #include "SkinPictures.h"
@@ -70,14 +71,5 @@ std::string SkinPictures::Url(std::string file)
     std::array<unsigned char, 16> hash = {};
     BCryptHash(BCRYPT_MD5_ALG_HANDLE, nullptr, 0, reinterpret_cast<unsigned char *>(file.data()), static_cast<unsigned long>(file.size()), hash.data(), static_cast<unsigned long>(hash.size()));
 
-    auto url = std::format("https://wiki.guildwars2.com/images/{:x}/{:02x}/", hash[0] >> 4, hash[0]);
-    for (const auto character : file)
-    {
-        const auto byte = static_cast<unsigned char>(character);
-        if (byte < 0x80 && (std::isalnum(byte) || std::string_view{"-_.~"}.contains(character)))
-            url += character;
-        else
-            url += std::format("%{:02X}", byte);
-    }
-    return url;
+    return std::format("https://wiki.guildwars2.com/images/{:x}/{:02x}/{}", hash[0] >> 4, hash[0], HTTPClient::EncodeUrl(file));
 }

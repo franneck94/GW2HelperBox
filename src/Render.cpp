@@ -52,6 +52,7 @@
 #include "Icons.h"
 #include "ItemIDs.h"
 #include "Popup.h"
+#include "PlayerWheel.h"
 #include "Professions.h"
 #include "Render.h"
 #include "RenderUI.h"
@@ -344,6 +345,86 @@ namespace
             return event_id == "sabir";
         default:
             return false;
+        }
+    }
+
+    /* https://gw2wingman.nevermindcreations.de/api/bosses, 0 if it is not there */
+    int wingman_boss_id(const DailyRaidBounty bounty)
+    {
+        switch (bounty)
+        {
+        case DailyRaidBounty::ShiverpeaksPass:
+            return 22154;
+        case DailyRaidBounty::VoiceAndClawOfTheFallen:
+            return 22343;
+        case DailyRaidBounty::FraenirOfJormag:
+            return 22492;
+        case DailyRaidBounty::Gorseval:
+            return 15429;
+        case DailyRaidBounty::Cairn:
+            return 17194;
+        case DailyRaidBounty::MursaatOverseer:
+            return 17172;
+        case DailyRaidBounty::AetherbladeHideout:
+            return 24033;
+        case DailyRaidBounty::CardinalSabir:
+            return 21964;
+        case DailyRaidBounty::WhisperOfJormag:
+            return 22711;
+        case DailyRaidBounty::ValeGuardian:
+            return 15438;
+        case DailyRaidBounty::CosmicObservatory:
+            return 25705;
+        case DailyRaidBounty::Boneskinner:
+            return 22521;
+        case DailyRaidBounty::Sabetha:
+            return 15375;
+        case DailyRaidBounty::XunlaiJadeJunkyard:
+            return 23957;
+        case DailyRaidBounty::TempleOfFebe:
+            return 25989;
+        case DailyRaidBounty::KeepConstruct:
+            return 16235;
+        case DailyRaidBounty::Kela:
+            return 27124;
+        case DailyRaidBounty::Slothasor:
+            return 16123;
+        case DailyRaidBounty::Matthias:
+            return 16115;
+        case DailyRaidBounty::Xera:
+            return 16246;
+        case DailyRaidBounty::Samarog:
+            return 17188;
+        case DailyRaidBounty::ConjuredAmalgamate:
+            return 43974;
+        case DailyRaidBounty::TwinLargos:
+            return 21105;
+        case DailyRaidBounty::Decima:
+            return 26774;
+        case DailyRaidBounty::CardinalAdina:
+            return 22006;
+        case DailyRaidBounty::OldLionsCourt:
+            return 25413;
+        case DailyRaidBounty::Ura:
+            return 26712;
+        case DailyRaidBounty::KainengOverlook:
+            return 24485;
+        case DailyRaidBounty::Deimos:
+            return 17154;
+        case DailyRaidBounty::Qadim:
+            return 20934;
+        case DailyRaidBounty::QadimThePeerless:
+            return 22000;
+        case DailyRaidBounty::SoullessHorror:
+            return 19767;
+        case DailyRaidBounty::HarvestTemple:
+            return 24375;
+        case DailyRaidBounty::Dhuum:
+            return 19450;
+        case DailyRaidBounty::Greer:
+            return 26725;
+        default:
+            return 0;
         }
     }
 
@@ -4288,7 +4369,8 @@ void Render::roulette_child()
         const auto matches = [bounty](const std::string &event_id)
         { return raid_event_matches_bounty(event_id, bounty); };
         bosses.push_back(BossWheel::Boss{daily_raid_bounty_name(bounty), is_strike(bounty),
-                                         std::ranges::any_of(wheel_raid_clears, matches) || std::ranges::any_of(wheel_strike_clears, matches)});
+                                         std::ranges::any_of(wheel_raid_clears, matches) || std::ranges::any_of(wheel_strike_clears, matches),
+                                         wingman_boss_id(bounty)});
     }
 
     std::vector<BossWheel::Player> players;
@@ -4303,6 +4385,7 @@ void Render::roulette_child()
         squad_hint = std::format("{} members joined before the addon was loaded. You can add them by hand.", rtapi->GroupMemberCount - players.size());
 
     BossWheel::Render(ImGui::GetContentRegionAvail().x, bosses, wheel_clears_hint, players, squad_hint);
+    PlayerWheel::Render(ImGui::GetContentRegionAvail().x, bosses, players);
 }
 
 void Render::calculators_child()
