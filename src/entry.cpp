@@ -232,6 +232,7 @@ void AddonLoad(AddonAPI_t *aApi)
     std::filesystem::create_directory(Globals::AddonPath);
     Settings::Load(Globals::SettingsPath);
     SquadNotes::Load(Globals::SquadNotesPath);
+    render.initialize_memory_reader();
     /* friend notes should be known before the first squad member is announced */
     SquadNotesSync::Configure(Settings::SquadNotesSyncFolder, Settings::SquadNotesName, Settings::SquadNotesId);
     Settings::ShowWindow = false;
@@ -257,6 +258,7 @@ void AddonUnload()
 {
     Globals::APIDefs->GUI_Deregister(AddonOptions);
     Globals::APIDefs->GUI_Deregister(AddonRender);
+    render.shutdown_memory_reader();
 
     FileDialog::Shutdown();
     SquadNotesSync::Shutdown();

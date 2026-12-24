@@ -29,6 +29,8 @@ public:
     bool &show_window;
 
     void render();
+    void initialize_memory_reader();
+    void shutdown_memory_reader();
 
     Render(bool &show_window) : show_window(show_window) {}
 
@@ -67,7 +69,6 @@ private:
     void delivery_child();
     void calculators_child();
     void settings_child();
-    void update_memory_reader();
     void weekly_child();
     void characters_child();
     void update_infinite_gathering_tools();
@@ -77,7 +78,6 @@ private:
     void render_squad_notes_sync();
     void update_squad_notes_sync();
     void show_own_squad_notes_file();
-    void add_blocked_players();
     void apply_picked_squad_notes_path();
     void merge_squad_notes(SharedNotes shared);
     void render_note_input(const std::string &account_name);

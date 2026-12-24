@@ -27,6 +27,7 @@ All notable changes to this project will be documented in this file.
 - Added a price difference column to the outdated buy and sell orders.
 - Added a list of your skill casts with the skill ID and whether the cast was successful to the Memory Reader tab, which is only part of debug builds. A cast that is stopped after the skill has already taken effect counts as successful, with quickness and slow taken into account.
 - Moved the memory reading of debug builds to a separate private repository. The addon builds without it, only the Memory Reader tab and the "Add Blocked Players" button are missing then. The list of skill casts says right away if the needed code is missing from the game file, which usually means the game was updated.
+- Added a comparison of the skill casts read from memory with the ones from the combat events of the RTAPI addon to the Memory Reader tab.
 - Updated the Nexus API to version 6 and the Mumble and RTAPI headers to their latest versions.
 - Added options to hide the dungeons and world bosses in the Completions tab. Like the option to show only the bosses of raids, they are in the Settings tab.
 - Merged the Watchlist into the Prices tab and the Delivery Box into the Orders tab.

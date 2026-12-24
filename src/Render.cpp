@@ -55,7 +55,7 @@
 #include "Types.h"
 
 #ifdef GW2HB_WITH_GW2_RE
-#include "gw2re/game/BlockList.h"
+#include "gw2re/ui/BlockListExport.h"
 #include "gw2re/ui/MemoryReaderPanel.h"
 #endif
 
@@ -2309,10 +2309,22 @@ void Render::render_squad_notes_sharing()
 
 #ifdef GW2HB_WITH_GW2_RE
     ImGui::SameLine();
-    if (ImGui::Button("Add Blocked Players"))
-        add_blocked_players();
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Add the players on your block list in the game to your notes.\nPlayers who already have a note are not changed.");
+    const auto exported = BlockListExport::DrawButton({
+        .has_note = [](const std::string &account_name)
+        { return !SquadNotes::GetNote(account_name).empty(); },
+        .add_note = [this](const std::string &account_name, const std::string &note)
+        {
+            SquadNotes::SetNote(account_name, note);
+            note_buffers.erase(account_name);
+        },
+    });
+    if (exported.has_value())
+    {
+        squad_notes_message = exported->message;
+        squad_notes_message_is_error = exported->is_error;
+        if (!exported->is_error)
+            ++input_generation;
+    }
 #endif
 
     ImGui::SameLine();
@@ -2391,68 +2403,31 @@ void Render::show_own_squad_notes_file()
     ShellExecuteW(nullptr, L"open", L"explorer.exe", arguments.c_str(), nullptr, SW_SHOWNORMAL);
 }
 
-void Render::update_memory_reader()
+void Render::initialize_memory_reader()
 {
 #ifdef GW2HB_WITH_GW2_RE
-    static auto is_initialized = false;
-    if (!is_initialized)
-    {
-        MemoryReaderPanel::Initialize({
-            .load_bookmarks = []
-            { return Settings::Settings.value("MemoryBookmarks", json::array()); },
-            .save_bookmarks = [](const json &bookmarks)
-            {
-                Settings::Settings["MemoryBookmarks"] = bookmarks;
-                Settings::Save(Globals::SettingsPath);
-            },
-            .http_get = [](const std::wstring &url)
-            { return HTTPClient::GetRequestAsync(url); },
-        });
-        is_initialized = true;
-    }
-    MemoryReaderPanel::Update();
+    MemoryReaderPanel::Initialize({
+        .load_bookmarks = []
+        { return Settings::Settings.value("MemoryBookmarks", json::array()); },
+        .save_bookmarks = [](const json &bookmarks)
+        {
+            Settings::Settings["MemoryBookmarks"] = bookmarks;
+            Settings::Save(Globals::SettingsPath);
+        },
+        .http_get = [](const std::wstring &url)
+        { return HTTPClient::GetRequestAsync(url); },
+        .subscribe_event = Globals::APIDefs->Events_Subscribe,
+        .unsubscribe_event = Globals::APIDefs->Events_Unsubscribe,
+        .is_rtapi_loaded = []
+        { return Globals::RTAPIData != nullptr && Globals::RTAPIData->GameBuild != 0; },
+    });
 #endif
 }
 
-void Render::add_blocked_players()
+void Render::shutdown_memory_reader()
 {
 #ifdef GW2HB_WITH_GW2_RE
-    const auto blocked_players = BlockList::Read();
-    squad_notes_message_is_error = !blocked_players.has_value();
-    if (!blocked_players.has_value())
-    {
-        squad_notes_message = "Block list not found. Enter a map first. If it stays like this, the game was updated.";
-        return;
-    }
-    if (blocked_players->empty())
-    {
-        squad_notes_message = "Your block list is empty";
-        return;
-    }
-
-    std::size_t added = 0;
-    std::size_t with_note = 0;
-    for (const auto &[account_name, nickname] : *blocked_players)
-    {
-        if (account_name.empty())
-            continue;
-        if (!SquadNotes::GetNote(account_name).empty())
-        {
-            ++with_note;
-            continue;
-        }
-
-        SquadNotes::SetNote(account_name, nickname.empty() ? "Blocked" : std::format("Blocked ({})", nickname));
-        note_buffers.erase(account_name);
-        ++added;
-    }
-    ++input_generation;
-
-    squad_notes_message = std::format("Added {} blocked player(s)", added);
-    if (with_note > 0)
-        squad_notes_message += std::format(", {} already had a note", with_note);
-    if (const auto without_name = blocked_players->size() - added - with_note; without_name > 0)
-        squad_notes_message += std::format(", {} without a known name", without_name);
+    MemoryReaderPanel::Shutdown();
 #endif
 }
 
@@ -4314,7 +4289,9 @@ void Render::render()
     render_watchlist_price_alert_notifications();
     apply_picked_squad_notes_path();
     update_squad_notes_sync();
-    update_memory_reader();
+#ifdef GW2HB_WITH_GW2_RE
+    MemoryReaderPanel::Update();
+#endif
 
     if (!show_window)
         return;
