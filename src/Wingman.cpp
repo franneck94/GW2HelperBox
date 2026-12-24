@@ -222,13 +222,12 @@ void Wingman::Forget(const std::string &account)
         boss_requests.clear();
 }
 
-std::vector<Wingman::SpecKills> Wingman::SpecsAt(const PlayerKills &player, const std::vector<int> &boss_ids, const ModeFilter filter)
+std::vector<Wingman::SpecKills> Wingman::SpecsAt(const PlayerKills &player, const std::vector<int> &boss_ids)
 {
     std::map<const Specialization *, int> kills;
     for (const auto &[boss, specs] : player.by_boss)
     {
-        const auto is_normal = boss.mode == Mode::Normal;
-        if (!std::ranges::contains(boss_ids, boss.id) || (filter == ModeFilter::Normal && !is_normal) || (filter == ModeFilter::Challenge && is_normal))
+        if (!std::ranges::contains(boss_ids, boss.id))
             continue;
         for (const auto &[spec, count] : specs)
             kills[spec] += count;

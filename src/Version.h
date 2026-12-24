@@ -2,7 +2,7 @@
 #define VERSION_H
 
 #define MAJOR 1
-#define MINOR 5
+#define MINOR 6
 #define BUILD 0
 #define REVISION 0
 

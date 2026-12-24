@@ -43,7 +43,6 @@ namespace
     Wheel spec_wheel;
 
     std::string rolled_boss; // empty before the first spin
-    double boss_reveal_time = 0.0;
     std::optional<Result> solo_result;
     std::map<std::string, Result> squad_results; // by player
     std::vector<std::string> added_players;      // by hand
@@ -89,11 +88,9 @@ namespace
 
     void spin_wheels(const Specialization &spec)
     {
-        const auto now = ImGui::GetTime();
         const auto boss = boss_wheel.RandomIndex();
         boss_wheel.SpinTo(boss, BOSS_SPIN_SECONDS);
         rolled_boss = boss_wheel.NameOf(boss);
-        boss_reveal_time = now + BOSS_SPIN_SECONDS;
 
         const auto specs = allowed_specs();
         spec_wheel.SpinTo(static_cast<size_t>(std::ranges::find(specs, &spec) - specs.begin()), SPEC_SPIN_SECONDS);
@@ -214,6 +211,21 @@ namespace
         Settings::Save(Globals::SettingsPath);
     }
 
+    /* Ticked if all of them are on the wheel */
+    void render_base_class_filter()
+    {
+        const auto is_base_class = [](const Specialization &spec)
+        { return std::string_view{spec.name} == spec.profession; };
+        auto base_classes = Professions::Specializations() | std::views::filter(is_base_class);
+        auto included = std::ranges::none_of(base_classes, is_excluded);
+        if (ImGui::Checkbox("Base classes", &included))
+        {
+            for (const auto &spec : base_classes)
+                set_excluded(spec, !included);
+            Settings::Save(Globals::SettingsPath);
+        }
+    }
+
     /* One group of icons per profession, as many in a row as there is space for */
     void render_spec_filters()
     {
@@ -233,6 +245,8 @@ namespace
                 set_excluded(spec, excluded);
             Settings::Save(Globals::SettingsPath);
         }
+        ImGui::SameLine();
+        render_base_class_filter();
 
         for (const auto &profession : Professions::All())
         {
@@ -443,9 +457,4 @@ void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const
 
     content_height = (std::max)(wheels_end, ImGui::GetCursorPosY()) - content_start;
     Theme::EndCard();
-}
-
-std::string BossWheel::RolledBoss()
-{
-    return ImGui::GetTime() >= boss_reveal_time ? rolled_boss : std::string{};
 }

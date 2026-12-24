@@ -53,7 +53,6 @@
 #include "Icons.h"
 #include "ItemIDs.h"
 #include "Popup.h"
-#include "PlayerWheel.h"
 #include "Professions.h"
 #include "Render.h"
 #include "RenderUI.h"
@@ -374,86 +373,6 @@ namespace
                 accounts.push_back(member.account_name);
         }
         return accounts;
-    }
-
-    /* https://gw2wingman.nevermindcreations.de/api/bosses, 0 if it is not there */
-    int wingman_boss_id(const DailyRaidBounty bounty)
-    {
-        switch (bounty)
-        {
-        case DailyRaidBounty::ShiverpeaksPass:
-            return 22154;
-        case DailyRaidBounty::VoiceAndClawOfTheFallen:
-            return 22343;
-        case DailyRaidBounty::FraenirOfJormag:
-            return 22492;
-        case DailyRaidBounty::Gorseval:
-            return 15429;
-        case DailyRaidBounty::Cairn:
-            return 17194;
-        case DailyRaidBounty::MursaatOverseer:
-            return 17172;
-        case DailyRaidBounty::AetherbladeHideout:
-            return 24033;
-        case DailyRaidBounty::CardinalSabir:
-            return 21964;
-        case DailyRaidBounty::WhisperOfJormag:
-            return 22711;
-        case DailyRaidBounty::ValeGuardian:
-            return 15438;
-        case DailyRaidBounty::CosmicObservatory:
-            return 25705;
-        case DailyRaidBounty::Boneskinner:
-            return 22521;
-        case DailyRaidBounty::Sabetha:
-            return 15375;
-        case DailyRaidBounty::XunlaiJadeJunkyard:
-            return 23957;
-        case DailyRaidBounty::TempleOfFebe:
-            return 25989;
-        case DailyRaidBounty::KeepConstruct:
-            return 16235;
-        case DailyRaidBounty::Kela:
-            return 27124;
-        case DailyRaidBounty::Slothasor:
-            return 16123;
-        case DailyRaidBounty::Matthias:
-            return 16115;
-        case DailyRaidBounty::Xera:
-            return 16246;
-        case DailyRaidBounty::Samarog:
-            return 17188;
-        case DailyRaidBounty::ConjuredAmalgamate:
-            return 43974;
-        case DailyRaidBounty::TwinLargos:
-            return 21105;
-        case DailyRaidBounty::Decima:
-            return 26774;
-        case DailyRaidBounty::CardinalAdina:
-            return 22006;
-        case DailyRaidBounty::OldLionsCourt:
-            return 25413;
-        case DailyRaidBounty::Ura:
-            return 26712;
-        case DailyRaidBounty::KainengOverlook:
-            return 24485;
-        case DailyRaidBounty::Deimos:
-            return 17154;
-        case DailyRaidBounty::Qadim:
-            return 20934;
-        case DailyRaidBounty::QadimThePeerless:
-            return 22000;
-        case DailyRaidBounty::SoullessHorror:
-            return 19767;
-        case DailyRaidBounty::HarvestTemple:
-            return 24375;
-        case DailyRaidBounty::Dhuum:
-            return 19450;
-        case DailyRaidBounty::Greer:
-            return 26725;
-        default:
-            return 0;
-        }
     }
 
     bool is_strike(const DailyRaidBounty bounty)
@@ -3572,12 +3491,14 @@ void Render::render_affordable_collections()
     /* Only names the collections that were not named by the previous budget. */
     const auto render_budget = [&collections](const char *label, const char *tooltip, const long long budget, const size_t named_count, const size_t count)
     {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
         ImGui::TextUnformatted(label);
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", tooltip);
-        ImGui::SameLine(Theme::Scaled(150.0f));
+        ImGui::TableNextColumn();
         render_collection_price(budget);
-        ImGui::SameLine(Theme::Scaled(240.0f));
+        ImGui::TableNextColumn();
         if (count == 0)
         {
             const auto &[price, name] = collections.front();
@@ -3607,9 +3528,15 @@ void Render::render_affordable_collections()
             ImGui::EndTooltip();
         }
     };
+    if (!ImGui::BeginTable("CollectionsBudget", 3, ImGuiTableFlags_NoSavedSettings))
+        return;
+    ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed);
+    ImGui::TableSetupColumn("Budget", ImGuiTableColumnFlags_WidthFixed);
+    ImGui::TableSetupColumn("Collections", ImGuiTableColumnFlags_WidthStretch);
     const auto currencies_count = affordable_count(wallet.currencies);
     render_budget("Your currencies", "What the currencies in your wallet bring on the trading post after tax.\nThe Currency Converter in the Calculators tab shows how.", wallet.currencies, 0, currencies_count);
     render_budget("Together with gold", "Your currencies and the gold in your wallet", wallet.currencies + wallet.gold, currencies_count, affordable_count(wallet.currencies + wallet.gold));
+    ImGui::EndTable();
 }
 
 NeededRow Render::find_needed_row(const int skin_id, const std::string &skin_name) const
@@ -3928,11 +3855,11 @@ void Render::collections_child()
 
     ImGui::BeginChild("CollectionsContent");
 
-    render_skin_collections("Weapons", CollectionSkins::COLLECTIONS, WEAPONS_SECTION_COLOR, ImGuiTreeNodeFlags_DefaultOpen);
+    render_skin_collections("Black Lion Weapon Collection", CollectionSkins::COLLECTIONS, WEAPONS_SECTION_COLOR, ImGuiTreeNodeFlags_DefaultOpen);
     if (Settings::ShowOtherCollections)
     {
         ImGui::Dummy(ImVec2(0.0f, 12.0f));
-        render_skin_collections("Other Weapons", CollectionSkins::OTHER_COLLECTIONS, OTHER_WEAPONS_SECTION_COLOR, ImGuiTreeNodeFlags_None);
+        render_skin_collections("Weapon Collection", CollectionSkins::OTHER_COLLECTIONS, OTHER_WEAPONS_SECTION_COLOR, ImGuiTreeNodeFlags_None);
         ImGui::Dummy(ImVec2(0.0f, 12.0f));
         render_skin_collections("Armor", CollectionSkins::ARMOR_COLLECTIONS, ARMOR_SECTION_COLOR, ImGuiTreeNodeFlags_None);
     }
@@ -4519,8 +4446,7 @@ void Render::roulette_child()
         const auto matches = [bounty](const std::string &event_id)
         { return raid_event_matches_bounty(event_id, bounty); };
         bosses.push_back(BossWheel::Boss{daily_raid_bounty_name(bounty), is_strike(bounty),
-                                         std::ranges::any_of(wheel_raid_clears, matches) || std::ranges::any_of(wheel_strike_clears, matches),
-                                         wingman_boss_id(bounty)});
+                                         std::ranges::any_of(wheel_raid_clears, matches) || std::ranges::any_of(wheel_strike_clears, matches)});
     }
 
     std::vector<BossWheel::Player> players;
@@ -4535,7 +4461,6 @@ void Render::roulette_child()
         squad_hint = std::format("{} members joined before the addon was loaded. You can add them by hand.", rtapi->GroupMemberCount - players.size());
 
     BossWheel::Render(ImGui::GetContentRegionAvail().x, bosses, wheel_clears_hint, players, squad_hint);
-    PlayerWheel::Render(ImGui::GetContentRegionAvail().x, bosses, squad_accounts());
 }
 
 void Render::calculators_child()
@@ -4627,7 +4552,7 @@ void Render::settings_child()
     Theme::BeginCard("Collections", card_size);
     checkbox("Show Silver in Prices", Settings::ShowCollectionPriceSilver);
     checkbox("Show Copper in Prices", Settings::ShowCollectionPriceCopper);
-    if (ImGui::Checkbox("Show Other Weapons and Armor", &Settings::ShowOtherCollections))
+    if (ImGui::Checkbox("Show Weapon Collection and Armor", &Settings::ShowOtherCollections))
     {
         Settings::Save(Globals::SettingsPath);
         refresh_collections();

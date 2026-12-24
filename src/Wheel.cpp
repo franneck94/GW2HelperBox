@@ -28,31 +28,20 @@ void Wheel::SetEntries(std::vector<Entry> new_entries)
     if (entries == new_entries)
         return;
     entries = std::move(new_entries);
-    total_weight = 0.0f;
-    for (const auto &entry : entries)
-        total_weight += entry.weight;
-    Reset();
-}
-
-void Wheel::Reset()
-{
     winner.reset();
     start_angle = end_angle = 0.0f;
 }
 
 size_t Wheel::RandomIndex() const
 {
-    std::vector<float> weights;
-    for (const auto &entry : entries)
-        weights.push_back(entry.weight);
-    return std::discrete_distribution<size_t>{weights.begin(), weights.end()}(random_engine);
+    return std::uniform_int_distribution<size_t>{0, entries.size() - 1}(random_engine);
 }
 
 void Wheel::SpinTo(const size_t index, const double seconds)
 {
     winner = index;
     const auto position_in_segment = std::uniform_real_distribution<float>{0.15f, 0.85f}(random_engine);
-    const auto target = POINTER_ANGLE - segment_start(index) - position_in_segment * segment_angle(index);
+    const auto target = POINTER_ANGLE - (static_cast<float>(index) + position_in_segment) * segment_angle();
     start_angle = std::fmod(end_angle, 2.0f * PI);
     auto distance = std::fmod(target - start_angle, 2.0f * PI);
     if (distance < 0.0f)
@@ -82,17 +71,9 @@ void Wheel::Draw(const float radius) const
                                  ImVec2(center.x, position.y + pointer_size * 1.8f), rim_color);
 }
 
-float Wheel::segment_start(const size_t index) const
+float Wheel::segment_angle() const
 {
-    auto weight = 0.0f;
-    for (size_t previous = 0; previous < index; ++previous)
-        weight += entries[previous].weight;
-    return 2.0f * PI * weight / total_weight;
-}
-
-float Wheel::segment_angle(const size_t index) const
-{
-    return 2.0f * PI * entries[index].weight / total_weight;
+    return 2.0f * PI / static_cast<float>(entries.size());
 }
 
 float Wheel::angle() const
@@ -106,8 +87,8 @@ float Wheel::angle() const
 void Wheel::draw_segment(ImDrawList *draw_list, const ImVec2 &center, const float radius, const size_t index, const float rotation) const
 {
     const auto &entry = entries[index];
-    const auto start = rotation + segment_start(index);
-    const auto size = segment_angle(index);
+    const auto size = segment_angle();
+    const auto start = rotation + size * static_cast<float>(index);
     const auto is_loser = Result() != nullptr && *winner != index;
     const auto brightness = (index % 2 == 0 ? 0.85f : 0.70f) * (is_loser ? 0.45f : 1.0f);
     const auto color = ImGui::GetColorU32(ImVec4(entry.color.x * brightness, entry.color.y * brightness, entry.color.z * brightness, 1.0f));
@@ -139,7 +120,7 @@ void Wheel::draw_name(ImDrawList *draw_list, const ImVec2 &center, const float r
     const auto max_width = text_end - radius * (HUB_SHARE + 0.05f);
     const auto full_width = ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize(), FLT_MAX, 0.0f, name.c_str()).x;
     /* the segment gets narrower towards the center, so long names have to be smaller to fit at their inner end */
-    const auto fitting_scale = segment_angle(index) * text_end / (ImGui::GetFontSize() * 0.95f + segment_angle(index) * full_width);
+    const auto fitting_scale = segment_angle() * text_end / (ImGui::GetFontSize() * 0.95f + segment_angle() * full_width);
     const auto scale = (std::min)({1.0f, max_width / full_width, fitting_scale});
     if (scale < MIN_FONT_SHARE)
         return;

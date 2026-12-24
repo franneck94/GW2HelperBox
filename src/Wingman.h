@@ -18,13 +18,6 @@ namespace Wingman
         Legendary
     };
 
-    enum class ModeFilter
-    {
-        All,
-        Normal,
-        Challenge // with the legendary ones
-    };
-
     struct BossKey
     {
         int id = 0;
@@ -96,8 +89,8 @@ namespace Wingman
     /* The next calls load everything of this player again. */
     void Forget(const std::string &account);
 
-    /* Most played first. For more than one boss they are added up. */
-    std::vector<SpecKills> SpecsAt(const PlayerKills &player, const std::vector<int> &boss_ids, ModeFilter filter = ModeFilter::All);
+    /* Most played first, all difficulties together. For more than one boss they are added up. */
+    std::vector<SpecKills> SpecsAt(const PlayerKills &player, const std::vector<int> &boss_ids);
 
     std::string ProfileUrl(const std::string &account);
     std::string LogUrl(const std::string &log);

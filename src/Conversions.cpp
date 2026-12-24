@@ -40,6 +40,7 @@ namespace
 
     constexpr auto COIN_ID = 1; // the currency
     constexpr auto ECTO_ID = 19721;
+    constexpr std::array SALVAGE_ITEM_IDS = {ECTO_ID, 85016, 84731, 83008}; // always shown, the last three are unidentified gear
     constexpr auto LUCENT_MOTE_ID = 89140;
     constexpr std::array CHARM_IDS = {89103, 89258, 89216};  // Brilliance, Potence, Skill
     constexpr std::array SYMBOL_IDS = {89098, 89141, 89182}; // Control, Enhancement, Pain
@@ -747,11 +748,10 @@ void Conversions::render_salvage_calculator(const float width)
     for (const auto &item : searched_items)
         rows.push_back(rate_searched_item(item));
 
-    std::set<int> researched_items;
-    for (const auto &salvage : ConversionData::SALVAGE)
+    for (const auto item_id : SALVAGE_ITEM_IDS)
     {
-        if (researched_items.insert(salvage.item_id).second && std::ranges::find(searched_items, salvage.item_id, &SearchedItem::id) == searched_items.end())
-            rows.push_back(rate_researched_item(salvage.item_id));
+        if (std::ranges::find(searched_items, item_id, &SearchedItem::id) == searched_items.end())
+            rows.push_back(rate_researched_item(item_id));
     }
     std::ranges::stable_sort(rows.begin() + static_cast<std::ptrdiff_t>(searched_items.size()), rows.end(), std::greater{},
                              [](const SalvageRow &row)

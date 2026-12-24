@@ -23,6 +23,7 @@
 #include "Shared.h"
 #include "SkinPictures.h"
 #include "Theme.h"
+#include "Wingman.h"
 #include "WingmanTab.h"
 
 namespace
@@ -596,82 +597,82 @@ namespace
         content_height = ImGui::GetCursorPosY() - content_start;
         Theme::EndCard();
     }
-}
 
-void WingmanTab::RenderPlayerInput(const std::vector<std::string> &squad)
-{
-    static char account[64] = {};
-    static std::string shown_account;
-    if (shown_account != Settings::WingmanPlayer)
+    void render_player_input(const std::vector<std::string> &squad)
     {
-        shown_account = Settings::WingmanPlayer;
-        shown_account.copy(account, sizeof(account) - 1);
-        account[(std::min)(shown_account.size(), sizeof(account) - 1)] = '\0';
-    }
-
-    ImGui::SetNextItemWidth(Theme::Scaled(180.0f));
-    const auto submitted = ImGui::InputTextWithHint("##WingmanPlayer", "Player, like Name.1234", account, sizeof(account), ImGuiInputTextFlags_EnterReturnsTrue);
-    ImGui::SameLine();
-    if ((ImGui::Button("Show") || submitted) && account[0] != '\0')
-        show_player(account);
-
-    if (!squad.empty())
-    {
-        const auto combo_width = Theme::Scaled(90.0f);
-        ImGui::SameLine();
-        if (ImGui::GetContentRegionAvail().x < combo_width)
-            ImGui::NewLine();
-        ImGui::SetNextItemWidth(combo_width);
-        if (ImGui::BeginCombo("##WingmanSquad", "Squad"))
+        static char account[64] = {};
+        static std::string shown_account;
+        if (shown_account != Settings::WingmanPlayer)
         {
-            for (const auto &name : squad)
+            shown_account = Settings::WingmanPlayer;
+            shown_account.copy(account, sizeof(account) - 1);
+            account[(std::min)(shown_account.size(), sizeof(account) - 1)] = '\0';
+        }
+
+        ImGui::SetNextItemWidth(Theme::Scaled(180.0f));
+        const auto submitted = ImGui::InputTextWithHint("##WingmanPlayer", "Player, like Name.1234", account, sizeof(account), ImGuiInputTextFlags_EnterReturnsTrue);
+        ImGui::SameLine();
+        if ((ImGui::Button("Show") || submitted) && account[0] != '\0')
+            show_player(account);
+
+        if (!squad.empty())
+        {
+            const auto combo_width = Theme::Scaled(90.0f);
+            ImGui::SameLine();
+            if (ImGui::GetContentRegionAvail().x < combo_width)
+                ImGui::NewLine();
+            ImGui::SetNextItemWidth(combo_width);
+            if (ImGui::BeginCombo("##WingmanSquad", "Squad"))
             {
-                if (ImGui::Selectable(name.c_str(), name == Settings::WingmanPlayer))
-                    show_player(name);
+                for (const auto &name : squad)
+                {
+                    if (ImGui::Selectable(name.c_str(), name == Settings::WingmanPlayer))
+                        show_player(name);
+                }
+                ImGui::EndCombo();
             }
-            ImGui::EndCombo();
         }
     }
-}
 
-void WingmanTab::RenderSpecs(const std::vector<Wingman::SpecKills> &specs, const float width)
-{
-    constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
-    if (!ImGui::BeginTable("WingmanSpecs", 3, flags, ImVec2(width, 0.0f)))
-        return;
+    void render_specs(const std::vector<Wingman::SpecKills> &specs)
+    {
+        constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
+        if (!ImGui::BeginTable("WingmanSpecs", 3, flags))
+            return;
 
-    ImGui::TableSetupColumn("Spec", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-    ImGui::TableSetupColumn("Kills", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(55.0f));
-    ImGui::TableSetupColumn("Share", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-    ImGui::TableHeadersRow();
-    const auto total = total_of(specs);
-    const auto render_row = [total](const Specialization *spec, const std::string &name, const int kills)
-    {
-        const auto share = static_cast<float>(kills) / static_cast<float>(total);
-        const auto color = spec != nullptr ? Professions::Find(spec->profession)->color : Theme::MUTED_TEXT_COLOR;
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn();
-        if (spec != nullptr)
-            render_spec(*spec);
-        else
-            ImGui::TextColored(color, "%s", name.c_str());
-        ImGui::TableNextColumn();
-        ImGui::TextUnformatted(with_separators(kills).c_str());
-        ImGui::TableNextColumn();
-        ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(color.x * 0.65f, color.y * 0.65f, color.z * 0.65f, 1.0f));
-        ImGui::ProgressBar(share, ImVec2(-FLT_MIN, ImGui::GetTextLineHeight()), std::format("{:.0f}%", share * 100.0f).c_str());
-        ImGui::PopStyleColor();
-    };
-    for (const auto &[spec, kills] : specs | std::views::take(SHOWN_SPECS))
-        render_row(spec, spec->name, kills);
-    if (specs.size() > SHOWN_SPECS)
-    {
-        auto other_kills = 0;
-        for (const auto &entry : specs | std::views::drop(SHOWN_SPECS))
-            other_kills += entry.kills;
-        render_row(nullptr, std::format("{} others", specs.size() - SHOWN_SPECS), other_kills);
+        ImGui::TableSetupColumn("Spec", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::TableSetupColumn("Kills", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(55.0f));
+        ImGui::TableSetupColumn("Share", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::TableHeadersRow();
+        const auto total = total_of(specs);
+        const auto render_row = [total](const Specialization *spec, const std::string &name, const int kills)
+        {
+            const auto share = static_cast<float>(kills) / static_cast<float>(total);
+            const auto color = spec != nullptr ? Professions::Find(spec->profession)->color : Theme::MUTED_TEXT_COLOR;
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            if (spec != nullptr)
+                render_spec(*spec);
+            else
+                ImGui::TextColored(color, "%s", name.c_str());
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(with_separators(kills).c_str());
+            ImGui::TableNextColumn();
+            ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(color.x * 0.65f, color.y * 0.65f, color.z * 0.65f, 1.0f));
+            ImGui::ProgressBar(share, ImVec2(-FLT_MIN, ImGui::GetTextLineHeight()), std::format("{:.0f}%", share * 100.0f).c_str());
+            ImGui::PopStyleColor();
+        };
+        for (const auto &[spec, kills] : specs | std::views::take(SHOWN_SPECS))
+            render_row(spec, spec->name, kills);
+        if (specs.size() > SHOWN_SPECS)
+        {
+            auto other_kills = 0;
+            for (const auto &entry : specs | std::views::drop(SHOWN_SPECS))
+                other_kills += entry.kills;
+            render_row(nullptr, std::format("{} others", specs.size() - SHOWN_SPECS), other_kills);
+        }
+        ImGui::EndTable();
     }
-    ImGui::EndTable();
 }
 
 void WingmanTab::Render(const std::vector<std::string> &squad)
@@ -688,7 +689,7 @@ void WingmanTab::Render(const std::vector<std::string> &squad)
 
     render_card("Player", width, player_height, [&]
                 {
-                    RenderPlayerInput(squad);
+                    render_player_input(squad);
                     if (account.empty())
                     {
                         ImGui::TextWrapped("Enter an account name to see the statistics of this player on GW2 Wingman.");
@@ -731,7 +732,7 @@ void WingmanTab::Render(const std::vector<std::string> &squad)
                     { render_card_content(player, bosses); });
     if (const auto specs = specs_of(player, bosses, CONTENTS[content_index]); !specs.empty())
         render_card("Most Played Specs", width, specs_height, [&]
-                    { RenderSpecs(specs, 0.0f); });
+                    { render_specs(specs); });
 
     if (side_by_side)
         ImGui::SetCursorPos(ImVec2(start.x + width + ImGui::GetStyle().ItemSpacing.x, start.y));
