@@ -17,45 +17,29 @@
 
 namespace
 {
+    /* The themes only differ in the accent color, the surfaces and backgrounds are neutral. */
     struct Palette
     {
         const char *name;
         ImVec4 accent;
-        ImVec4 surface_tint;    // multiplied with SURFACE_COLORS
-        ImVec4 background_tint; // multiplied with BACKGROUND_COLORS
+        ImVec4 tint = ImVec4(1.0f, 1.0f, 1.0f, 1.0f); // multiplied with SURFACE_COLORS and BACKGROUND_COLORS
     };
 
-    /* The large backgrounds get only a hint of the color. */
-    Palette color_palette(const char *name, const ImVec4 &accent, const ImVec4 &surface_tint)
-    {
-        constexpr auto SHARE = 0.25f;
-        const auto soften = [](const float tint)
-        { return 1.0f + (tint - 1.0f) * SHARE; };
-        return Palette{name, accent, surface_tint, ImVec4(soften(surface_tint.x), soften(surface_tint.y), soften(surface_tint.z), 1.0f)};
-    }
-
-    /* Lighter surfaces in the hue of the accent color. The divisors remove the blue tone of SURFACE_COLORS. */
-    Palette pastel_palette(const char *name, const ImVec4 &accent)
-    {
-        constexpr auto BRIGHTNESS = 1.9f;
-        return color_palette(name, accent, ImVec4(accent.x * BRIGHTNESS / 0.84f, accent.y * BRIGHTNESS, accent.z * BRIGHTNESS / 1.32f, 1.0f));
-    }
-
     const Palette PALETTES[] = {
-        {Theme::DEFAULT_NAME, Theme::GOLD_COLOR, ImVec4(1.0f, 1.0f, 1.0f, 1.0f), ImVec4(1.0f, 1.0f, 1.0f, 1.0f)},
-        color_palette("Blue", ImVec4(0.45f, 0.74f, 1.0f, 1.0f), ImVec4(0.85f, 1.0f, 1.25f, 1.0f)),
-        color_palette("Green", ImVec4(0.50f, 0.88f, 0.56f, 1.0f), ImVec4(0.85f, 1.05f, 0.90f, 1.0f)),
-        color_palette("Red", ImVec4(1.0f, 0.50f, 0.45f, 1.0f), ImVec4(1.30f, 0.95f, 0.88f, 1.0f)),
-        color_palette("Purple", ImVec4(0.79f, 0.62f, 1.0f, 1.0f), ImVec4(1.15f, 0.92f, 1.20f, 1.0f)),
-        {"Black", ImVec4(0.85f, 0.87f, 0.90f, 1.0f), ImVec4(0.60f, 0.53f, 0.42f, 1.0f), ImVec4(0.60f, 0.53f, 0.42f, 1.0f)},
-        pastel_palette("Pastel Rosa", ImVec4(1.00f, 0.74f, 0.83f, 1.0f)),
-        pastel_palette("Pastel Peach", ImVec4(1.00f, 0.80f, 0.68f, 1.0f)),
-        pastel_palette("Pastel Lemon", ImVec4(0.98f, 0.93f, 0.67f, 1.0f)),
-        pastel_palette("Pastel Mint", ImVec4(0.70f, 0.94f, 0.81f, 1.0f)),
-        pastel_palette("Pastel Sky", ImVec4(0.69f, 0.87f, 1.00f, 1.0f)),
-        pastel_palette("Pastel Lavender", ImVec4(0.84f, 0.77f, 1.00f, 1.0f)),
-        pastel_palette("Julia Rosa", ImVec4(0.980f, 0.420f, 0.784f, 1.0f)),   // #fa6bc8
-        pastel_palette("Julia Purple", ImVec4(0.769f, 0.412f, 0.961f, 1.0f)), // #c469f5
+        {Theme::DEFAULT_NAME, Theme::GOLD_COLOR},
+        {"Blue", ImVec4(0.45f, 0.74f, 1.0f, 1.0f)},
+        {"Green", ImVec4(0.50f, 0.88f, 0.56f, 1.0f)},
+        {"Red", ImVec4(1.0f, 0.50f, 0.45f, 1.0f)},
+        {"Purple", ImVec4(0.79f, 0.62f, 1.0f, 1.0f)},
+        {"Black", ImVec4(0.85f, 0.87f, 0.90f, 1.0f), ImVec4(0.60f, 0.53f, 0.42f, 1.0f)},
+        {"Pastel Rosa", ImVec4(1.00f, 0.74f, 0.83f, 1.0f)},
+        {"Pastel Peach", ImVec4(1.00f, 0.80f, 0.68f, 1.0f)},
+        {"Pastel Lemon", ImVec4(0.98f, 0.93f, 0.67f, 1.0f)},
+        {"Pastel Mint", ImVec4(0.70f, 0.94f, 0.81f, 1.0f)},
+        {"Pastel Sky", ImVec4(0.69f, 0.87f, 1.00f, 1.0f)},
+        {"Pastel Lavender", ImVec4(0.84f, 0.77f, 1.00f, 1.0f)},
+        {"Julia Rosa", ImVec4(0.980f, 0.420f, 0.784f, 1.0f)},   // #fa6bc8
+        {"Julia Purple", ImVec4(0.769f, 0.412f, 0.961f, 1.0f)}, // #c469f5
     };
     constexpr auto CLASS_THEME_NAME = "My Class";
     constexpr auto NEXUS_STYLE_NAME = "Nexus Style";
@@ -122,13 +106,6 @@ namespace
         return ImVec4(color.x * factor.x, color.y * factor.y, color.z * factor.z, color.w * factor.w);
     }
 
-    /* The accent color of a profession, slightly mixed into the surfaces. */
-    Palette class_palette(const Profession &profession)
-    {
-        const auto &color = profession.color;
-        return color_palette(CLASS_THEME_NAME, color, ImVec4(0.65f + color.x * 0.5f, 0.65f + color.y * 0.5f, 0.65f + color.z * 0.5f, 1.0f));
-    }
-
     struct Change
     {
         long long value;
@@ -187,11 +164,11 @@ Theme::Scope::Scope(const std::string &name)
 
     auto palette = PALETTES[0];
     if (const auto *profession = Professions::Current(); name == CLASS_THEME_NAME && profession != nullptr)
-        palette = class_palette(*profession);
+        palette = Palette{CLASS_THEME_NAME, profession->color};
     else if (const auto *entry = std::ranges::find(PALETTES, name, &Palette::name); entry != std::end(PALETTES))
         palette = *entry;
     accent_color = palette.accent;
-    card_color = multiply(CARD_COLOR, palette.background_tint);
+    card_color = multiply(CARD_COLOR, palette.tint);
 
     const auto push_color = [this](const ImGuiCol index, const ImVec4 &color)
     {
@@ -201,9 +178,9 @@ Theme::Scope::Scope(const std::string &name)
     for (const auto &[index, color] : OTHER_COLORS)
         push_color(index, color);
     for (const auto &[index, color] : BACKGROUND_COLORS)
-        push_color(index, multiply(color, palette.background_tint));
+        push_color(index, multiply(color, palette.tint));
     for (const auto &[index, color] : SURFACE_COLORS)
-        push_color(index, multiply(color, palette.surface_tint));
+        push_color(index, multiply(color, palette.tint));
     for (const auto &[index, brightness] : ACCENT_COLORS)
         push_color(index, multiply(palette.accent, ImVec4(brightness, brightness, brightness, 1.0f)));
 

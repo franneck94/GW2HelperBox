@@ -160,14 +160,19 @@ namespace
         wallet_future.reset();
     }
 
+    void update_wallet()
+    {
+        if (wallet_key != Settings::APIKey)
+            request_wallet();
+        store_wallet();
+    }
+
     /* Loads the data for both cards when one of them is shown for the first time. */
     void update_data()
     {
         if (!prices_requested)
             request_prices();
-        if (wallet_key != Settings::APIKey)
-            request_wallet();
-        store_wallet();
+        update_wallet();
     }
 
     /* What selling one item brings after tax, nothing if nobody buys it. */
@@ -665,18 +670,11 @@ namespace
     }
 }
 
-Conversions::WalletValue Conversions::wallet_value()
+Conversions::WalletGold Conversions::wallet_gold()
 {
-    update_data();
-    auto value = WalletValue{prices.IsLoading() || wallet_future.has_value(), wallet_error};
-    if (value.is_loading || wallet.empty())
-        return value;
-
-    if (const auto coins = wallet.find(COIN_ID); coins != wallet.end())
-        value.gold = coins->second;
-    for (const auto &currency : rate_currencies())
-        value.currencies += static_cast<long long>(currency.total_value);
-    return value;
+    update_wallet();
+    const auto coins = wallet.find(COIN_ID);
+    return WalletGold{wallet_future.has_value(), wallet_error, coins != wallet.end() ? coins->second : 0};
 }
 
 void Conversions::refresh_wallet()

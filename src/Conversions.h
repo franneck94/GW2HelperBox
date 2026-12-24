@@ -10,14 +10,13 @@ namespace Conversions
     /* Whether an item brings more when it is sold or when it is salvaged. */
     void render_salvage_calculator(float width);
 
-    struct WalletValue
+    struct WalletGold
     {
         bool is_loading = false;
         std::string error;
-        long long gold = 0;       // in copper
-        long long currencies = 0; // what the other currencies bring after tax
+        long long copper = 0;
     };
-    /* Loads the wallet and the prices on the first call. */
-    WalletValue wallet_value();
+    /* Loads the wallet on the first call. */
+    WalletGold wallet_gold();
     void refresh_wallet();
 }

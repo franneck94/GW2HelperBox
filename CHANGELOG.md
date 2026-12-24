@@ -19,6 +19,8 @@ All notable changes to this project will be documented in this file.
 - The Raider Card in the Wingman tab is now always shown, and the copied picture has twice the resolution.
 - Added the kill proofs from KillProof.me for each boss to the Wingman tab.
 - Moved the most played specs in the Wingman tab below the boss table.
+- All themes now color only the accents like the Gold theme, with the same neutral backgrounds. Black keeps its darker background.
+- The Collections tab now only counts the gold in your wallet for the collections you can afford, not your other currencies.
 - The Gear Doctor now only reports missing runes, sigils, and infusions.
 - Fixed the most played specs in the Wingman tab not matching the Wingman website, as golem kills were missing.
 - Fixed the kills and most played specs in the boss table of the Wingman tab always being those of all time, also for the current patch.

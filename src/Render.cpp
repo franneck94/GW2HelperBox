@@ -3496,7 +3496,7 @@ void Render::render_affordable_collections()
     if (!account_skins_loaded || !account_skins_error.empty() || !collection_prices_loaded)
         return;
 
-    const auto wallet = Conversions::wallet_value();
+    const auto wallet = Conversions::wallet_gold();
     if (wallet.is_loading || !wallet.error.empty())
     {
         ImGui::TextDisabled("%s", wallet.is_loading ? "Loading your wallet..." : (wallet.error + " (needed to see which collections you can afford)").c_str());
@@ -3506,61 +3506,40 @@ void Render::render_affordable_collections()
         return;
 
     std::ranges::sort(collections);
-    const auto affordable_count = [&collections](long long budget)
-    {
-        const auto end = std::ranges::find_if(collections, [&budget](const auto &collection)
-                                              { return (budget -= collection.first) < 0; });
-        return static_cast<size_t>(end - collections.begin());
-    };
-    /* Only names the collections that were not named by the previous budget. */
-    const auto render_budget = [&collections](const char *label, const char *tooltip, const long long budget, const size_t named_count, const size_t count)
-    {
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn();
-        ImGui::TextUnformatted(label);
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", tooltip);
-        ImGui::TableNextColumn();
-        render_collection_price(budget);
-        ImGui::TableNextColumn();
-        if (count == 0)
-        {
-            const auto &[price, name] = collections.front();
-            ImGui::TextDisabled("not enough yet, the cheapest is %s for", name.c_str());
-            ImGui::SameLine(0.0f, Theme::Scaled(5.0f));
-            Theme::CoinText(price);
-            return;
-        }
+    ImGui::TextUnformatted("Your gold");
+    ImGui::SameLine(0.0f, Theme::Scaled(12.0f));
+    render_collection_price(wallet.copper);
+    ImGui::SameLine(0.0f, Theme::Scaled(12.0f));
 
-        ImGui::TextColored(Theme::AccentColor(), count == 1 ? "enough for %zu collection" : "enough for %zu collections", count);
-        const auto names = collections | std::views::values | std::views::take(count) | std::views::drop(named_count);
-        if (names.empty())
-            return;
-
-        std::string text = named_count > 0 ? "also " : "";
-        for (const auto &name : names | std::views::take(SHOWN_NAMES))
-            text += (&name == &names.front() ? "" : ", ") + name;
-        if (names.size() > SHOWN_NAMES)
-            text += std::format(" and {} more", names.size() - SHOWN_NAMES);
-        ImGui::SameLine(0.0f, Theme::Scaled(8.0f));
-        ImGui::TextWrapped("%s", text.c_str());
-        if (names.size() > SHOWN_NAMES && ImGui::IsItemHovered())
-        {
-            ImGui::BeginTooltip();
-            for (const auto &name : names)
-                ImGui::TextUnformatted(name.c_str());
-            ImGui::EndTooltip();
-        }
-    };
-    if (!ImGui::BeginTable("CollectionsBudget", 3, ImGuiTableFlags_NoSavedSettings))
+    auto budget = wallet.copper;
+    const auto end = std::ranges::find_if(collections, [&budget](const auto &collection)
+                                          { return (budget -= collection.first) < 0; });
+    const auto count = static_cast<size_t>(end - collections.begin());
+    if (count == 0)
+    {
+        const auto &[price, name] = collections.front();
+        ImGui::TextDisabled("not enough yet, the cheapest is %s for", name.c_str());
+        ImGui::SameLine(0.0f, Theme::Scaled(5.0f));
+        Theme::CoinText(price);
         return;
-    ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed);
-    ImGui::TableSetupColumn("Budget", ImGuiTableColumnFlags_WidthFixed);
-    ImGui::TableSetupColumn("Collections", ImGuiTableColumnFlags_WidthStretch);
-    const auto currencies_count = affordable_count(wallet.currencies);
-    render_budget("Your currencies", "What the currencies in your wallet bring on the trading post after tax.\nThe Currency Converter in the Calculators tab shows how.", wallet.currencies, 0, currencies_count);
-    render_budget("Together with gold", "Your currencies and the gold in your wallet", wallet.currencies + wallet.gold, currencies_count, affordable_count(wallet.currencies + wallet.gold));
-    ImGui::EndTable();
+    }
+
+    ImGui::TextColored(Theme::AccentColor(), count == 1 ? "enough for %zu collection" : "enough for %zu collections", count);
+    const auto names = collections | std::views::values | std::views::take(count);
+    std::string text;
+    for (const auto &name : names | std::views::take(SHOWN_NAMES))
+        text += (text.empty() ? "" : ", ") + name;
+    if (count > SHOWN_NAMES)
+        text += std::format(" and {} more", count - SHOWN_NAMES);
+    ImGui::SameLine(0.0f, Theme::Scaled(8.0f));
+    ImGui::TextWrapped("%s", text.c_str());
+    if (count > SHOWN_NAMES && ImGui::IsItemHovered())
+    {
+        ImGui::BeginTooltip();
+        for (const auto &name : names)
+            ImGui::TextUnformatted(name.c_str());
+        ImGui::EndTooltip();
+    }
 }
 
 NeededRow Render::find_needed_row(const int skin_id, const std::string &skin_name) const
