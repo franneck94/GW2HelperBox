@@ -49,6 +49,7 @@ namespace Settings
     extern bool ShowWorldBosses;
     extern bool ShowCollectionPriceSilver;
     extern bool ShowCollectionPriceCopper;
+    extern bool ShowOtherCollections;
     extern std::string SquadNotesSyncFolder;
     extern std::string SquadNotesName;
     extern std::string SquadNotesId;

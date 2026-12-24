@@ -23,6 +23,7 @@ const char *SHOW_DUNGEONS = "ShowDungeons";
 const char *SHOW_WORLD_BOSSES = "ShowWorldBosses";
 const char *SHOW_COLLECTION_PRICE_SILVER = "ShowCollectionPriceSilver";
 const char *SHOW_COLLECTION_PRICE_COPPER = "ShowCollectionPriceCopper";
+const char *SHOW_OTHER_COLLECTIONS = "ShowOtherWeaponCollections";
 const char *SQUAD_NOTES_SYNC_FOLDER = "SquadNotesSyncFolder";
 const char *SQUAD_NOTES_NAME = "SquadNotesName";
 const char *SQUAD_NOTES_ID = "SquadNotesId";
@@ -100,6 +101,8 @@ namespace Settings
             Settings[SHOW_COLLECTION_PRICE_SILVER].get_to<bool>(ShowCollectionPriceSilver);
         if (!Settings[SHOW_COLLECTION_PRICE_COPPER].is_null())
             Settings[SHOW_COLLECTION_PRICE_COPPER].get_to<bool>(ShowCollectionPriceCopper);
+        if (!Settings[SHOW_OTHER_COLLECTIONS].is_null())
+            Settings[SHOW_OTHER_COLLECTIONS].get_to<bool>(ShowOtherCollections);
         if (!Settings[SQUAD_NOTES_SYNC_FOLDER].is_null())
             Settings[SQUAD_NOTES_SYNC_FOLDER].get_to<std::string>(SquadNotesSyncFolder);
         if (!Settings[SQUAD_NOTES_NAME].is_null())
@@ -160,6 +163,7 @@ namespace Settings
             Settings[SHOW_WORLD_BOSSES] = ShowWorldBosses;
             Settings[SHOW_COLLECTION_PRICE_SILVER] = ShowCollectionPriceSilver;
             Settings[SHOW_COLLECTION_PRICE_COPPER] = ShowCollectionPriceCopper;
+            Settings[SHOW_OTHER_COLLECTIONS] = ShowOtherCollections;
             Settings[SQUAD_NOTES_SYNC_FOLDER] = SquadNotesSyncFolder;
             Settings[SQUAD_NOTES_NAME] = SquadNotesName;
             Settings[SQUAD_NOTES_ID] = SquadNotesId;
@@ -205,6 +209,7 @@ namespace Settings
     bool ShowWorldBosses = true;
     bool ShowCollectionPriceSilver = false;
     bool ShowCollectionPriceCopper = false;
+    bool ShowOtherCollections = false;
     std::string SquadNotesSyncFolder;
     std::string SquadNotesName;
     std::string SquadNotesId;

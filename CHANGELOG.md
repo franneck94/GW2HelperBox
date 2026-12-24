@@ -17,6 +17,8 @@ All notable changes to this project will be documented in this file.
 - Moved the total price of all open weapon collections into the "Weapons" section of the Collections tab.
 - The "Locked - No Price Data" heading in the Collections tab is only shown if there are such collections.
 - The Collections tab now has prices for the Abaddon's, Aetherized, Cavalier, Shifting Sands, War God's and Winter's weapon collections and for the missing hammers of the Merciless and Spectral collections. Skins that were only shown as a number have their name.
+- Added optional "Other Weapons" and "Armor" sections to the Collections tab with the 37 weapon and 8 armor collections outside of the Black Lion category that can be bought on the trading post, such as Destroyer Weapons or Exotic Attire. Turn them on with "Show Other Weapons and Armor" in the Settings tab. If several items have the same skin, the cheapest one is listed.
+- Added the Sun Core Weapon Collection to the Collections tab.
 - Restoring a skipped collection checks it again and loads its prices.
 - The addon window has its own look now: dark colors with golden accents, rounded corners and more space between the elements. Other addons are not affected.
 - Gold, silver and copper have their own colors in the Prices, Orders and Calculators tabs.
@@ -26,6 +28,8 @@ All notable changes to this project will be documented in this file.
 - Added favourites to the Prices tab: click the star of a table to add it. If there are favourites, only they are shown at first, otherwise all tables.
 - The tables in the Characters tab fill the width of the window, the name column takes a quarter of it.
 - The Krait calculators show the total crafting cost and the profit for the chosen amount, based on the prices and the ecto rate of the Prices tab.
+- The tabs at the top of the window stay visible while scrolling.
+- Fixed scrolling in the Collections tab getting stuck in the "Account Bound" and "Unlocked" mini lists. They now scroll together with the tab.
 - The Settings tab is sorted by the tabs the settings are used in, settings for several tabs are in the "General" section. It lists all added API keys, which are shown as "*" unless you tick "Show API Keys".
 - Added a theme and a font size to the Settings tab. Both only change this addon. "Nexus Style" uses the look you set in Nexus.
 - The result of the profit calculator is colored correctly for amounts without silver and copper.

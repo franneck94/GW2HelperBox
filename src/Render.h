@@ -54,6 +54,8 @@ private:
         TotalDiff,
     };
 
+    using SkinCollections = std::map<std::string, std::vector<std::pair<int, std::string>>>; // name -> skin IDs and names
+
     void render_table(const std::string &request_id, float width);
     void top_section_child();
 
@@ -61,6 +63,9 @@ private:
     void render_tables_for_commands(const std::set<std::string> &commands, Theme::ColumnLayout &layout);
     void my_orders_child();
     void collections_child();
+    void refresh_collections();
+    NeededRow find_needed_row(int skin_id, const std::string &skin_name) const;
+    void render_skin_collections(const std::string &title, const SkinCollections &collections, const ImVec4 &color, ImGuiTreeNodeFlags flags);
     void request_minis();
     void store_minis();
     void render_minis();

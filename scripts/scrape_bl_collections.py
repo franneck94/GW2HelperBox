@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scrape Black Lion Chest skin collections and emit a C++ header.
+"""Scrape weapon and armor skin collections and emit a C++ header.
 
 Pipeline
 --------
@@ -9,7 +9,9 @@ Pipeline
     skin page's ``gamelink`` element.
 3. Take missing skin names from the API and look for missing items among everything
     on the trading post, as some wiki pages do not match the usual format.
-4. Write the collection names and ``(skin_id, skin_name)`` pairs to
+4. Gather all other weapon and armor collections whose skins are all on the trading post
+    from the official GW2 API.
+5. Write the collection names and ``(skin_id, skin_name)`` pairs to
     ``src/CollectionSkinIDs.h``.
 
 Run this on a network that can reach ``wiki.guildwars2.com`` and
@@ -31,6 +33,7 @@ from urllib.parse import urljoin
 
 import requests
 
+BLACK_LION_CATEGORY = "Black Lion Collections"
 WIKI_COLLECTIONS_URL = "https://wiki.guildwars2.com/wiki/Black_Lion_Collections"
 GW2_API = "https://api.guildwars2.com/v2"
 
@@ -61,32 +64,105 @@ def get_json(session: requests.Session, url: str, params: dict) -> dict:
     return {}
 
 
-def fetch_api_collections(session: requests.Session) -> dict[str, list[int]]:
-    """Return weapon collections and skin IDs from achievement data."""
-    print("API: listing achievement ids")
-    all_ids = get_json(session, f"{GW2_API}/achievements", {})
-    ids = [achievement["id"] if isinstance(achievement, dict) else achievement for achievement in all_ids]
-    print(f"API: {len(ids)} achievements; fetching details")
-
-    collections: dict[str, list[int]] = {}
+def get_by_ids(session: requests.Session, endpoint: str, ids: list[int]) -> list[dict]:
+    entries: list[dict] = []
     for start in range(0, len(ids), 200):
-        chunk = ids[start : start + 200]
-        for achievement in get_json(
-            session,
-            f"{GW2_API}/achievements",
-            {"ids": ",".join(str(achievement_id) for achievement_id in chunk)},
-        ):
-            if achievement.get("type") != "ItemSet":
-                continue
-            skin_ids = [
-                bit["id"]
-                for bit in achievement.get("bits", [])
-                if bit.get("type") == "Skin" and "id" in bit
-            ]
-            if skin_ids and "Weapon Collection" in achievement.get("name", ""):
-                collections[achievement["name"].strip()] = skin_ids
+        chunk = ",".join(str(entry_id) for entry_id in ids[start : start + 200])
+        entries += get_json(session, f"{GW2_API}/{endpoint}", {"ids": chunk})
+    return entries
+
+
+def bit_ids(achievement: dict, bit_type: str) -> list[int]:
+    return [
+        bit["id"]
+        for bit in achievement.get("bits", [])
+        if bit.get("type") == bit_type and "id" in bit
+    ]
+
+
+def fetch_item_sets(session: requests.Session) -> list[dict]:
+    """Return all achievements that are collections."""
+    print("API: listing achievement ids")
+    ids = get_json(session, f"{GW2_API}/achievements", {})
+    print(f"API: {len(ids)} achievements; fetching details")
+    return [
+        achievement
+        for achievement in get_by_ids(session, "achievements", ids)
+        if achievement.get("type") == "ItemSet"
+    ]
+
+
+def find_named_collections(item_sets: list[dict]) -> dict[str, list[int]]:
+    """Return the skin IDs of everything that is called a weapon collection."""
+    collections: dict[str, list[int]] = {}
+    for achievement in item_sets:
+        skin_ids = bit_ids(achievement, "Skin")
+        if skin_ids and "Weapon Collection" in achievement.get("name", ""):
+            collections[achievement["name"].strip()] = skin_ids
     print(f"API: found {len(collections)} weapon collections")
     return collections
+
+
+def fetch_tradeable_skins(session: requests.Session) -> dict[int, list[tuple[int, str]]]:
+    """Return the ID and name of the items on the trading post that unlock each skin."""
+    ids = get_json(session, f"{GW2_API}/commerce/prices", {})
+    print(f"API: looking for skins in {len(ids)} tradeable items")
+    skin_items: dict[int, list[tuple[int, str]]] = {}
+    equipment: list[tuple[int, tuple[int, str]]] = []
+    for item in get_by_ids(session, "items", ids):
+        for skin_id in item.get("details", {}).get("skins", []):
+            skin_items.setdefault(skin_id, []).append((item["id"], item["name"]))
+        if item["type"] in ("Weapon", "Armor") and "default_skin" in item:
+            equipment.append((item["default_skin"], (item["id"], item["name"])))
+
+    # items that only unlock the skin come before equipment that has it
+    for skin_id, item in equipment:
+        skin_items.setdefault(skin_id, []).append(item)
+    return skin_items
+
+
+def fetch_other_collections(
+    session: requests.Session,
+    item_sets: list[dict],
+    tradeable_skins: dict[int, list[tuple[int, str]]],
+    skin_names: dict[int, str],
+) -> tuple[dict[str, list[int]], dict[str, list[int]], dict[str, str]]:
+    """Return the weapon and armor collections outside of the Black Lion category that can be bought completely.
+
+    The last result names the other items a collection asks for, such as trophies.
+    """
+    categories: dict[int, str] = {}
+    for category in get_json(session, f"{GW2_API}/achievements/categories", {"ids": "all"}):
+        for achievement in category["achievements"]:
+            achievement_id = achievement["id"] if isinstance(achievement, dict) else achievement
+            categories[achievement_id] = category["name"]
+
+    candidates = [
+        achievement
+        for achievement in item_sets
+        if categories.get(achievement["id"], BLACK_LION_CATEGORY) != BLACK_LION_CATEGORY
+        # one or two trophies are fine, but not a list of crafted parts
+        and len(bit_ids(achievement, "Skin")) > 5 * len(bit_ids(achievement, "Item"))
+        and all(skin_id in tradeable_skins for skin_id in bit_ids(achievement, "Skin"))
+    ]
+    skin_ids = {skin_id for achievement in candidates for skin_id in bit_ids(achievement, "Skin")}
+    skins = {skin["id"]: skin for skin in get_by_ids(session, "skins", sorted(skin_ids))}
+
+    collections: dict[str, dict[str, list[int]]] = {"Weapon": {}, "Armor": {}}
+    extra_items: dict[str, str] = {}
+    for achievement in candidates:
+        collection_skins = bit_ids(achievement, "Skin")
+        types = {skins[skin_id]["type"] for skin_id in collection_skins}
+        if types != {"Weapon"} and types != {"Armor"}:
+            continue
+        name = achievement["name"].strip()
+        collections[types.pop()][name] = collection_skins
+        skin_names.update({skin_id: skins[skin_id]["name"] for skin_id in collection_skins})
+        if item_ids := bit_ids(achievement, "Item"):
+            extra_items[name] = ", ".join(item["name"] for item in get_by_ids(session, "items", item_ids))
+    weapons, armor = collections["Weapon"], collections["Armor"]
+    print(f"API: found {len(weapons)} other weapon and {len(armor)} armor collections on the trading post")
+    return weapons, armor, extra_items
 
 
 class CollectionLinkParser(HTMLParser):
@@ -235,34 +311,16 @@ def add_missing_data(
     collections: dict[str, list[int]],
     skin_names: dict[int, str],
     skin_to_item: dict[int, int],
+    tradeable_skins: dict[int, list[tuple[int, str]]],
 ) -> None:
     """Fill in skin names and tradeable items that the wiki pages did not give."""
     skin_ids = {skin_id for ids in collections.values() for skin_id in ids}
-
-    unnamed = sorted(skin_ids - skin_names.keys())
-    for start in range(0, len(unnamed), 200):
-        chunk = ",".join(str(skin_id) for skin_id in unnamed[start : start + 200])
-        for skin in get_json(session, f"{GW2_API}/skins", {"ids": chunk}):
-            skin_names[skin["id"]] = skin["name"]
+    for skin in get_by_ids(session, "skins", sorted(skin_ids - skin_names.keys())):
+        skin_names[skin["id"]] = skin["name"]
 
     unmapped = skin_ids - skin_to_item.keys()
-    if not unmapped:
-        return
-
-    tradeable = get_json(session, f"{GW2_API}/commerce/prices", {})
-    print(f"API: looking for {len(unmapped)} skins in {len(tradeable)} tradeable items")
-    weapons: dict[int, int] = {}
-    for start in range(0, len(tradeable), 200):
-        chunk = ",".join(str(item_id) for item_id in tradeable[start : start + 200])
-        for item in get_json(session, f"{GW2_API}/items", {"ids": chunk}):
-            for skin_id in unmapped.intersection(item.get("details", {}).get("skins", [])):
-                skin_to_item.setdefault(skin_id, item["id"])
-            if item["type"] == "Weapon" and item.get("default_skin") in unmapped:
-                weapons.setdefault(item["default_skin"], item["id"])
-
-    # an item that only unlocks the skin is better than a weapon that has it
-    for skin_id, item_id in weapons.items():
-        skin_to_item.setdefault(skin_id, item_id)
+    for skin_id in unmapped & tradeable_skins.keys():
+        skin_to_item[skin_id] = tradeable_skins[skin_id][0][0]
     print(f"API: {len(unmapped - skin_to_item.keys())} skins are not tradeable")
 
 
@@ -271,6 +329,10 @@ def write_header(
     matched: dict[str, list[int]],
     skin_names: dict[int, str],
     skin_to_item: dict[int, int],
+    other: dict[str, list[int]],
+    armor: dict[str, list[int]],
+    other_skin_items: dict[int, list[tuple[int, str]]],
+    other_extra_items: dict[str, str],
 ) -> None:
     def escape(value: str) -> str:
         return value.replace("\\", "\\\\").replace('"', '\\"')
@@ -278,6 +340,8 @@ def write_header(
     lines = [
         "// Auto-generated by scripts/scrape_bl_collections.py — do not edit by hand.",
         f"// Black Lion Chest skin collections: {len(matched)}",
+        f"// Other weapon collections on the trading post: {len(other)}",
+        f"// Armor collections on the trading post: {len(armor)}",
         "",
         "#pragma once",
         "",
@@ -288,21 +352,52 @@ def write_header(
         "",
         "namespace CollectionSkins",
         "{",
-        "    inline const std::map<std::string, std::vector<std::pair<int, std::string>>> COLLECTIONS = {",
+        "    using Collections = std::map<std::string, std::vector<std::pair<int, std::string>>>;",
     ]
-    for name in sorted(matched):
-        entries = ", ".join(
-            f'{{{skin_id}, "{escape(skin_names.get(skin_id, "Skin "+str(skin_id)))}"}}'
-            for skin_id in matched[name]
-        )
-        lines.append(f'        {{"{escape(name)}", {{{entries}}}}},')
-    lines.append("    };")
+
+    def add_collections(variable: str, collections: dict[str, list[int]]) -> None:
+        lines.extend(["", f"    inline const Collections {variable} = {{"])
+        for name in sorted(collections):
+            entries = ", ".join(
+                f'{{{skin_id}, "{escape(skin_names.get(skin_id, "Skin "+str(skin_id)))}"}}'
+                for skin_id in collections[name]
+            )
+            lines.append(f'        {{"{escape(name)}", {{{entries}}}}},')
+        lines.append("    };")
+
+    add_collections("COLLECTIONS", matched)
+    add_collections("OTHER_COLLECTIONS", other)
+    add_collections("ARMOR_COLLECTIONS", armor)
     lines += [
         "",
         "    inline const std::map<int, int> SKIN_TO_ITEM = {",
     ]
     for skin_id in sorted(skin_to_item):
         lines.append(f"        {{{skin_id}, {skin_to_item[skin_id]}}},")
+    lines.append("    };")
+    lines += [
+        "",
+        "    /* All items that unlock a skin of the other weapon and the armor collections, often several items have the same one.",
+        "       Sorted by skin ID. A plain array, because a map of this size is too much startup code for the compiler. */",
+        "    struct SkinItem",
+        "    {",
+        "        int skin_id;",
+        "        int item_id;",
+        "        const char *name;",
+        "    };",
+        "    inline constexpr SkinItem OTHER_SKIN_ITEMS[] = {",
+    ]
+    for skin_id in sorted(other_skin_items):
+        for item_id, name in other_skin_items[skin_id]:
+            lines.append(f'        {{{skin_id}, {item_id}, "{escape(name)}"}},')
+    lines.append("    };")
+    lines += [
+        "",
+        "    /* What the other weapon and the armor collections need besides the skins. */",
+        "    inline const std::map<std::string, std::string> OTHER_EXTRA_ITEMS = {",
+    ]
+    for name in sorted(other_extra_items):
+        lines.append(f'        {{"{escape(name)}", "{escape(other_extra_items[name])}"}},')
     lines.append("    };")
     lines += ["}", ""]
     output.write_text("\n".join(lines), encoding="utf-8")
@@ -330,13 +425,18 @@ def main() -> int:
 
     session = make_session(args.insecure)
 
-    api_collections = fetch_api_collections(session)
+    item_sets = fetch_item_sets(session)
+    api_collections = find_named_collections(item_sets)
     wiki_collections, skin_names, skin_to_item = fetch_wiki_collections(session)
     for collection_name, skin_ids in wiki_collections.items():
         api_collections.setdefault(collection_name, skin_ids)
-    add_missing_data(session, api_collections, skin_names, skin_to_item)
+    tradeable_skins = fetch_tradeable_skins(session)
+    add_missing_data(session, api_collections, skin_names, skin_to_item, tradeable_skins)
 
-    write_header(args.output, api_collections, skin_names, skin_to_item)
+    other, armor, extra_items = fetch_other_collections(session, item_sets, tradeable_skins, skin_names)
+    other_skin_items = {skin_id: tradeable_skins[skin_id] for ids in [*other.values(), *armor.values()] for skin_id in ids}
+
+    write_header(args.output, api_collections, skin_names, skin_to_item, other, armor, other_skin_items, extra_items)
     return 0
 
 

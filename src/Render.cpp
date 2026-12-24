@@ -744,7 +744,33 @@ namespace
     }
 
     const auto FRIEND_NOTE_COLOR = ImVec4(0.6f, 0.85f, 0.7f, 1.0f);
+    std::vector<const decltype(CollectionSkins::COLLECTIONS) *> shown_collections()
+    {
+        if (Settings::ShowOtherCollections)
+            return {&CollectionSkins::COLLECTIONS, &CollectionSkins::OTHER_COLLECTIONS, &CollectionSkins::ARMOR_COLLECTIONS};
+        return {&CollectionSkins::COLLECTIONS};
+    }
+
+    bool is_open_collection(const std::string &name)
+    {
+        return Settings::FinishedCollections.count(name) == 0 && Settings::SkippedCollections.count(name) == 0;
+    }
+
+    /* IDs and names of the items on the trading post that unlock the skin */
+    std::vector<std::pair<int, std::string>> items_with_skin(const int skin_id, const std::string &skin_name)
+    {
+        if (const auto item = CollectionSkins::SKIN_TO_ITEM.find(skin_id); item != CollectionSkins::SKIN_TO_ITEM.end())
+            return {{item->second, skin_name}};
+
+        std::vector<std::pair<int, std::string>> items;
+        for (const auto &item : std::ranges::equal_range(CollectionSkins::OTHER_SKIN_ITEMS, skin_id, {}, &CollectionSkins::SkinItem::skin_id))
+            items.emplace_back(item.item_id, item.name);
+        return items;
+    }
+
     const auto WEAPONS_SECTION_COLOR = ImVec4(0.55f, 0.36f, 0.10f, 1.0f);
+    const auto OTHER_WEAPONS_SECTION_COLOR = ImVec4(0.34f, 0.24f, 0.54f, 1.0f);
+    const auto ARMOR_SECTION_COLOR = ImVec4(0.17f, 0.34f, 0.62f, 1.0f);
     const auto MINIS_SECTION_COLOR = ImVec4(0.12f, 0.42f, 0.42f, 1.0f);
 
     void render_friend_notes(const std::vector<FriendNote> &friend_notes)
@@ -3019,11 +3045,9 @@ void Render::render_minis()
         if (!ImGui::CollapsingHeader((label + " (" + std::to_string(names.size()) + ")###" + id).c_str()))
             return;
 
-        constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY;
         ImGui::PushID(id);
-        if (ImGui::BeginTable("NameTable", 1, flags, ImVec2(0.0f, Theme::Scaled(300.0f))))
+        if (ImGui::BeginTable("NameTable", 1, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg))
         {
-            ImGui::TableSetupScrollFreeze(0, 1);
             ImGui::TableSetupColumn("Mini", ImGuiTableColumnFlags_WidthStretch);
             ImGui::TableHeadersRow();
 
@@ -3125,6 +3149,9 @@ void Render::render_locked_collection(const LockedCollection &entry, const bool 
         Settings::Save(Globals::SettingsPath);
     }
 
+    if (!entry.extra_items.empty())
+        ImGui::TextDisabled("The achievement also needs: %s", entry.extra_items.c_str());
+
     const ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
     if (ImGui::BeginTable(("NeededItems##" + entry.name).c_str(), 4, flags))
     {
@@ -3191,6 +3218,125 @@ void Render::render_locked_collection(const LockedCollection &entry, const bool 
     }
 }
 
+void Render::refresh_collections()
+{
+    account_skins_requested = false;
+    collection_prices_requested = false;
+    collection_prices_loaded = false;
+}
+
+NeededRow Render::find_needed_row(const int skin_id, const std::string &skin_name) const
+{
+    NeededRow cheapest{skin_name, 0, 0, false};
+    /* items nobody sells right now come last, and those without a buy order after them */
+    const auto rank = [](const NeededRow &row)
+    { return std::tuple{!row.has_price, row.instant_buy == 0, row.instant_buy, row.buy_order == 0, row.buy_order}; };
+    for (const auto &[item_id, item_name] : items_with_skin(skin_id, skin_name))
+    {
+        const auto price = collection_item_prices.find(item_id);
+        if (price == collection_item_prices.end())
+            continue;
+
+        NeededRow row{item_name, price->second.first, price->second.second, true};
+        if (rank(row) < rank(cheapest))
+            cheapest = std::move(row);
+    }
+    return cheapest;
+}
+
+void Render::render_skin_collections(const std::string &title, const SkinCollections &collections, const ImVec4 &color, const ImGuiTreeNodeFlags flags)
+{
+    std::vector<std::string> done;
+    std::vector<std::string> skipped;
+    std::vector<LockedCollection> priced;
+    std::vector<LockedCollection> no_price;
+    long long total_buy_order = 0;
+    long long total_instant_buy = 0;
+    for (const auto &[name, skins] : collections)
+    {
+        if (!is_open_collection(name))
+        {
+            (Settings::SkippedCollections.contains(name) ? skipped : done).push_back(name);
+            continue;
+        }
+
+        LockedCollection entry{name};
+        if (const auto extra_items = CollectionSkins::OTHER_EXTRA_ITEMS.find(name); extra_items != CollectionSkins::OTHER_EXTRA_ITEMS.end())
+            entry.extra_items = extra_items->second;
+        for (const auto &[skin_id, skin_name] : skins)
+        {
+            if (unlocked_skins.count(skin_id) == 0)
+                add_needed_row(entry, find_needed_row(skin_id, skin_name));
+        }
+        total_buy_order += entry.total_buy_order;
+        total_instant_buy += entry.total_instant_buy;
+        (entry.has_any_price ? priced : no_price).push_back(std::move(entry));
+    }
+
+    if (!render_section_header(title + " (" + std::to_string(priced.size() + no_price.size()) + " open)###" + title, color, flags))
+        return;
+
+    sort_collections(priced);
+    sort_collections(no_price);
+
+    ImGui::PushID(title.c_str());
+    ImGui::Indent();
+
+    ImGui::TextColored(Theme::AccentColor(), "All open collections  Order: %s | Insta: %s | Diff: %s",
+                       coins_str(total_buy_order).c_str(), coins_str(total_instant_buy).c_str(),
+                       signed_coins_str(total_instant_buy - total_buy_order).c_str());
+    ImGui::Spacing();
+    ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), "Locked (%zu)", priced.size());
+    ImGui::Separator();
+
+    for (const auto &entry : priced)
+        render_locked_collection(entry, true);
+
+    if (!no_price.empty())
+    {
+        ImGui::Spacing();
+        ImGui::TextColored(ImVec4(0.7f, 0.7f, 0.7f, 1.0f), "Locked - No Price Data (%zu)", no_price.size());
+        ImGui::Separator();
+
+        for (const auto &entry : no_price)
+            render_locked_collection(entry, true);
+    }
+
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+
+    ImGui::SetNextItemOpen(false, ImGuiCond_Once);
+    if (ImGui::CollapsingHeader(("Unlocked (" + std::to_string(done.size()) + ")").c_str()))
+    {
+        for (const auto &name : done)
+            ImGui::BulletText("%s", name.c_str());
+    }
+
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+    ImGui::SetNextItemOpen(false, ImGuiCond_Once);
+    if (ImGui::CollapsingHeader(("Skipped (" + std::to_string(skipped.size()) + ")").c_str()))
+    {
+        for (const auto &name : skipped)
+        {
+            ImGui::BulletText("%s", name.c_str());
+            ImGui::SameLine();
+            if (ImGui::SmallButton(("Restore##" + name).c_str()))
+            {
+                Settings::SkippedCollections.erase(name);
+                Settings::Save(Globals::SettingsPath);
+                /* skipped collections are left out of the skin check and the price requests */
+                refresh_collections();
+            }
+        }
+    }
+
+    ImGui::Unindent();
+    ImGui::PopID();
+}
+
 void Render::collections_child()
 {
     if (!account_skins_requested)
@@ -3225,18 +3371,21 @@ void Render::collections_child()
 
                 /* only evaluate collections not already known finished, then persist the result */
                 auto newly_finished = false;
-                for (const auto &[name, skin_ids] : CollectionSkins::COLLECTIONS)
+                for (const auto *collections : shown_collections())
                 {
-                    if (Settings::FinishedCollections.count(name) > 0 || Settings::SkippedCollections.count(name) > 0)
-                        continue;
-                    const auto complete = !skin_ids.empty() &&
-                                          std::all_of(skin_ids.begin(), skin_ids.end(),
-                                                      [this](const auto &skin)
-                                                      { return unlocked_skins.count(skin.first) > 0; });
-                    if (complete)
+                    for (const auto &[name, skin_ids] : *collections)
                     {
-                        Settings::FinishedCollections.insert(name);
-                        newly_finished = true;
+                        if (!is_open_collection(name))
+                            continue;
+                        const auto complete = !skin_ids.empty() &&
+                                              std::all_of(skin_ids.begin(), skin_ids.end(),
+                                                          [this](const auto &skin)
+                                                          { return unlocked_skins.count(skin.first) > 0; });
+                        if (complete)
+                        {
+                            Settings::FinishedCollections.insert(name);
+                            newly_finished = true;
+                        }
                     }
                 }
                 if (newly_finished)
@@ -3262,17 +3411,17 @@ void Render::collections_child()
         collection_price_futures.clear();
 
         std::set<int> needed_items;
-        for (const auto &[name, skin_ids] : CollectionSkins::COLLECTIONS)
+        for (const auto *collections : shown_collections())
         {
-            if (Settings::FinishedCollections.count(name) > 0 || Settings::SkippedCollections.count(name) > 0)
-                continue;
-            for (const auto &[skin_id, skin_name] : skin_ids)
+            for (const auto &[name, skin_ids] : *collections)
             {
-                if (unlocked_skins.count(skin_id) > 0)
+                if (!is_open_collection(name))
                     continue;
-                const auto item_it = CollectionSkins::SKIN_TO_ITEM.find(skin_id);
-                if (item_it != CollectionSkins::SKIN_TO_ITEM.end())
-                    needed_items.insert(item_it->second);
+                for (const auto &[skin_id, skin_name] : skin_ids)
+                {
+                    if (unlocked_skins.count(skin_id) == 0)
+                        needed_items.insert_range(items_with_skin(skin_id, skin_name) | std::views::keys);
+                }
             }
         }
 
@@ -3333,11 +3482,7 @@ void Render::collections_child()
     }
 
     if (ImGui::Button("Check for newly finished"))
-    {
-        account_skins_requested = false;
-        collection_prices_requested = false;
-        collection_prices_loaded = false;
-    }
+        refresh_collections();
 
     ImGui::SameLine();
     if (!account_skins_loaded)
@@ -3351,61 +3496,6 @@ void Render::collections_child()
         ImGui::Spacing();
         render_minis();
         return;
-    }
-
-    std::vector<const decltype(CollectionSkins::COLLECTIONS)::value_type *> done;
-    std::vector<const decltype(CollectionSkins::COLLECTIONS)::value_type *> not_done;
-    std::vector<const decltype(CollectionSkins::COLLECTIONS)::value_type *> skipped;
-    for (const auto &collection : CollectionSkins::COLLECTIONS)
-    {
-        if (Settings::SkippedCollections.count(collection.first) > 0)
-        {
-            skipped.push_back(&collection);
-            continue;
-        }
-
-        const auto finished = Settings::FinishedCollections.count(collection.first) > 0;
-        (finished ? done : not_done).push_back(&collection);
-    }
-
-    std::vector<LockedCollection> priced;
-    std::vector<LockedCollection> no_price;
-    for (const auto *collection : not_done)
-    {
-        LockedCollection entry{collection->first};
-        for (const auto &[skin_id, skin_name] : collection->second)
-        {
-            if (unlocked_skins.count(skin_id) > 0)
-                continue;
-
-            NeededRow row{skin_name, 0, 0, false};
-            const auto item_it = CollectionSkins::SKIN_TO_ITEM.find(skin_id);
-            if (item_it != CollectionSkins::SKIN_TO_ITEM.end())
-            {
-                const auto price_it = collection_item_prices.find(item_it->second);
-                if (price_it != collection_item_prices.end())
-                {
-                    row.buy_order = price_it->second.first;
-                    row.instant_buy = price_it->second.second;
-                    row.has_price = true;
-                }
-            }
-            add_needed_row(entry, std::move(row));
-        }
-        (entry.has_any_price ? priced : no_price).push_back(std::move(entry));
-    }
-
-    sort_collections(priced);
-    sort_collections(no_price);
-
-    long long grand_total_buy_order = 0;
-    long long grand_total_instant_buy = 0;
-    long long grand_total_diff = 0;
-    for (const auto &entry : priced)
-    {
-        grand_total_buy_order += entry.total_buy_order;
-        grand_total_instant_buy += entry.total_instant_buy;
-        grand_total_diff += entry.total_instant_buy - entry.total_buy_order;
     }
 
     ImGui::TextUnformatted("Sort:");
@@ -3444,64 +3534,13 @@ void Render::collections_child()
 
     ImGui::BeginChild("CollectionsContent");
 
-    if (render_section_header("Weapons (" + std::to_string(not_done.size()) + " open)###Weapons", WEAPONS_SECTION_COLOR, ImGuiTreeNodeFlags_DefaultOpen))
+    render_skin_collections("Weapons", CollectionSkins::COLLECTIONS, WEAPONS_SECTION_COLOR, ImGuiTreeNodeFlags_DefaultOpen);
+    if (Settings::ShowOtherCollections)
     {
-        ImGui::Indent();
-
-        ImGui::TextColored(Theme::AccentColor(), "All open weapon collections  Order: %s | Insta: %s | Diff: %s",
-                           coins_str(grand_total_buy_order).c_str(), coins_str(grand_total_instant_buy).c_str(),
-                           signed_coins_str(grand_total_diff).c_str());
-        ImGui::Spacing();
-        ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), "Locked (%zu)", priced.size());
-        ImGui::Separator();
-
-        for (const auto &entry : priced)
-            render_locked_collection(entry, true);
-
-        if (!no_price.empty())
-        {
-            ImGui::Spacing();
-            ImGui::TextColored(ImVec4(0.7f, 0.7f, 0.7f, 1.0f), "Locked - No Price Data (%zu)", no_price.size());
-            ImGui::Separator();
-
-            for (const auto &entry : no_price)
-                render_locked_collection(entry, true);
-        }
-
-        ImGui::Spacing();
-        ImGui::Separator();
-        ImGui::Spacing();
-
-        ImGui::SetNextItemOpen(false, ImGuiCond_Once);
-        if (ImGui::CollapsingHeader((std::string("Unlocked (") + std::to_string(done.size()) + ")").c_str()))
-        {
-            for (const auto *collection : done)
-                ImGui::BulletText("%s", collection->first.c_str());
-        }
-
-        ImGui::Spacing();
-        ImGui::Separator();
-        ImGui::Spacing();
-        ImGui::SetNextItemOpen(false, ImGuiCond_Once);
-        if (ImGui::CollapsingHeader((std::string("Skipped (") + std::to_string(skipped.size()) + ")").c_str()))
-        {
-            for (const auto *collection : skipped)
-            {
-                ImGui::BulletText("%s", collection->first.c_str());
-                ImGui::SameLine();
-                if (ImGui::SmallButton(("Restore##" + collection->first).c_str()))
-                {
-                    Settings::SkippedCollections.erase(collection->first);
-                    Settings::Save(Globals::SettingsPath);
-                    /* skipped collections are left out of the skin check and the price requests */
-                    account_skins_requested = false;
-                    collection_prices_requested = false;
-                    collection_prices_loaded = false;
-                }
-            }
-        }
-
-        ImGui::Unindent();
+        ImGui::Dummy(ImVec2(0.0f, 12.0f));
+        render_skin_collections("Other Weapons", CollectionSkins::OTHER_COLLECTIONS, OTHER_WEAPONS_SECTION_COLOR, ImGuiTreeNodeFlags_None);
+        ImGui::Dummy(ImVec2(0.0f, 12.0f));
+        render_skin_collections("Armor", CollectionSkins::ARMOR_COLLECTIONS, ARMOR_SECTION_COLOR, ImGuiTreeNodeFlags_None);
     }
 
     ImGui::Dummy(ImVec2(0.0f, 12.0f));
@@ -4327,6 +4366,13 @@ void Render::settings_child()
     Theme::BeginCard("Collections", card_size);
     checkbox("Show Silver in Prices", Settings::ShowCollectionPriceSilver);
     checkbox("Show Copper in Prices", Settings::ShowCollectionPriceCopper);
+    if (ImGui::Checkbox("Show Other Weapons and Armor", &Settings::ShowOtherCollections))
+    {
+        Settings::Save(Globals::SettingsPath);
+        refresh_collections();
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Weapon and armor collections outside of the Black Lion category that can be bought on the trading post.");
     Theme::EndCard();
 
     if (side_by_side)
@@ -4362,66 +4408,44 @@ void Render::render()
 
         if (ImGui::BeginTabBar("GW2HBTabs"))
         {
-            if (ImGui::BeginTabItem("Prices"))
+            const auto render_tab = [](const char *name, const auto &render_content)
             {
-                top_section_child();
-                table_child();
-                ImGui::EndTabItem();
-            }
+                if (!ImGui::BeginTabItem(name))
+                    return;
 
-            if (ImGui::BeginTabItem("Orders"))
-            {
-                delivery_child();
-                ImGui::Spacing();
-                ImGui::Separator();
-                ImGui::Spacing();
-                my_orders_child();
+                /* only the content scrolls, so the tabs stay visible */
+                ImGui::BeginChild(name);
+                render_content();
+                ImGui::EndChild();
                 ImGui::EndTabItem();
-            }
+            };
 
-            if (ImGui::BeginTabItem("Calculators"))
-            {
-                calculators_child();
-                ImGui::EndTabItem();
-            }
-
-            if (ImGui::BeginTabItem("Collections"))
-            {
-                collections_child();
-                ImGui::EndTabItem();
-            }
-
-            if (ImGui::BeginTabItem("Completions"))
-            {
-                weekly_child();
-                ImGui::EndTabItem();
-            }
-
-            if (ImGui::BeginTabItem("Characters"))
-            {
-                characters_child();
-                ImGui::EndTabItem();
-            }
-
-            if (ImGui::BeginTabItem("Squad Notes"))
-            {
-                squad_notes_child();
-                ImGui::EndTabItem();
-            }
-
+            render_tab("Prices", [this]
+                       {
+                           top_section_child();
+                           table_child(); });
+            render_tab("Orders", [this]
+                       {
+                           delivery_child();
+                           ImGui::Spacing();
+                           ImGui::Separator();
+                           ImGui::Spacing();
+                           my_orders_child(); });
+            render_tab("Calculators", [this]
+                       { calculators_child(); });
+            render_tab("Collections", [this]
+                       { collections_child(); });
+            render_tab("Completions", [this]
+                       { weekly_child(); });
+            render_tab("Characters", [this]
+                       { characters_child(); });
+            render_tab("Squad Notes", [this]
+                       { squad_notes_child(); });
 #ifdef GW2HB_WITH_GW2_RE
-            if (ImGui::BeginTabItem("Memory Reader"))
-            {
-                MemoryReaderPanel::Draw();
-                ImGui::EndTabItem();
-            }
+            render_tab("Memory Reader", MemoryReaderPanel::Draw);
 #endif
-
-            if (ImGui::BeginTabItem("Settings"))
-            {
-                settings_child();
-                ImGui::EndTabItem();
-            }
+            render_tab("Settings", [this]
+                       { settings_child(); });
 
             ImGui::EndTabBar();
         }

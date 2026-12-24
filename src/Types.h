@@ -299,4 +299,5 @@ struct LockedCollection
     long long total_buy_order = 0;
     long long total_instant_buy = 0;
     bool has_any_price = false;
+    std::string extra_items; // what the achievement needs besides the skins
 };
