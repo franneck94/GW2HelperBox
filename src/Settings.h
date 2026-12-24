@@ -44,6 +44,9 @@ namespace Settings
     extern bool ScriptsInBackground;
     extern bool ShowOutdatedOrders;
     extern bool HideNotificationsInCombat;
+    extern bool ShowTradingTabs;
+    extern bool ShowRaidingTabs;
+    extern bool ShowAccountTabs;
     extern bool RaidBossesOnly;
     extern bool ShowDungeons;
     extern bool ShowWorldBosses;

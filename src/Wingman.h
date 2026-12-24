@@ -81,8 +81,21 @@ namespace Wingman
         std::map<BossKey, std::string> damage_by_boss;
     };
 
+    struct RankedPlayer
+    {
+        std::string account;
+        int score = 0;
+    };
+
+    struct Leaderboard : Answer
+    {
+        std::vector<RankedPlayer> players;
+    };
+
     /* All of them load the data on the first call. */
     const Bosses &AllBosses();
+    /* The ten best of the raid leaderboard in the current patch */
+    const Leaderboard &TopPlayers();
     const PlayerKills &KillsOf(const std::string &account);
     const PlayerRecords &RecordsOf(const std::string &account, bool all_patches);
     const PlayerRanks &RanksOf(const std::string &account);

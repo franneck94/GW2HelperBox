@@ -10,6 +10,13 @@ All notable changes to this project will be documented in this file.
 3. Start the game and load the Addon. This will trigger the download of the updated. exe files
 4. Restart the game
 
+## Unreleased
+
+- Added settings to hide the tabs you do not need: trading, raiding, and account and skins.
+- Added a list of players to pick from to the Wingman tab: your own account, your squad, and the top 10 of the raid leaderboard.
+- The Raider Card in the Wingman tab is now always shown, and the copied picture has twice the resolution.
+- Fixed the most played specs in the Wingman tab not matching the Wingman website, as golem kills were missing.
+
 ## 1.6.0
 
 - Added missing dyes with their colours and prices to the Collections tab.

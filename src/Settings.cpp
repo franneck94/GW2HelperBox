@@ -18,6 +18,9 @@ const char *SHOW_API_KEYS = "ShowAPIKeys";
 const char *SCRIPTS_IN_BACKGROUND = "ScriptsInBackground";
 const char *SHOW_OUTDATED_ORDERS = "ShowOutdatedOrders";
 const char *HIDE_NOTIFICATIONS_IN_COMBAT = "HideNotificationsInCombat";
+const char *SHOW_TRADING_TABS = "ShowTradingTabs";
+const char *SHOW_RAIDING_TABS = "ShowRaidingTabs";
+const char *SHOW_ACCOUNT_TABS = "ShowAccountTabs";
 const char *RAID_BOSSES_ONLY = "RaidBossesOnly";
 const char *SHOW_DUNGEONS = "ShowDungeons";
 const char *SHOW_WORLD_BOSSES = "ShowWorldBosses";
@@ -97,6 +100,12 @@ namespace Settings
             Settings[SHOW_OUTDATED_ORDERS].get_to<bool>(ShowOutdatedOrders);
         if (!Settings[HIDE_NOTIFICATIONS_IN_COMBAT].is_null())
             Settings[HIDE_NOTIFICATIONS_IN_COMBAT].get_to<bool>(HideNotificationsInCombat);
+        if (!Settings[SHOW_TRADING_TABS].is_null())
+            Settings[SHOW_TRADING_TABS].get_to<bool>(ShowTradingTabs);
+        if (!Settings[SHOW_RAIDING_TABS].is_null())
+            Settings[SHOW_RAIDING_TABS].get_to<bool>(ShowRaidingTabs);
+        if (!Settings[SHOW_ACCOUNT_TABS].is_null())
+            Settings[SHOW_ACCOUNT_TABS].get_to<bool>(ShowAccountTabs);
         if (!Settings[RAID_BOSSES_ONLY].is_null())
             Settings[RAID_BOSSES_ONLY].get_to<bool>(RaidBossesOnly);
         if (!Settings[SHOW_DUNGEONS].is_null())
@@ -177,6 +186,9 @@ namespace Settings
             Settings[SCRIPTS_IN_BACKGROUND] = ScriptsInBackground;
             Settings[SHOW_OUTDATED_ORDERS] = ShowOutdatedOrders;
             Settings[HIDE_NOTIFICATIONS_IN_COMBAT] = HideNotificationsInCombat;
+            Settings[SHOW_TRADING_TABS] = ShowTradingTabs;
+            Settings[SHOW_RAIDING_TABS] = ShowRaidingTabs;
+            Settings[SHOW_ACCOUNT_TABS] = ShowAccountTabs;
             Settings[RAID_BOSSES_ONLY] = RaidBossesOnly;
             Settings[SHOW_DUNGEONS] = ShowDungeons;
             Settings[SHOW_WORLD_BOSSES] = ShowWorldBosses;
@@ -229,6 +241,9 @@ namespace Settings
     bool ScriptsInBackground = true;
     bool ShowOutdatedOrders = true;
     bool HideNotificationsInCombat = true;
+    bool ShowTradingTabs = true;
+    bool ShowRaidingTabs = true;
+    bool ShowAccountTabs = true;
     bool RaidBossesOnly = false;
     bool ShowDungeons = true;
     bool ShowWorldBosses = true;

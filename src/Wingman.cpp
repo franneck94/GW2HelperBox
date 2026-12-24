@@ -31,6 +31,7 @@ namespace
     using Requests = std::map<std::string, Request<T>>; // by account
 
     Requests<Wingman::Bosses> boss_requests; // only one, without an account
+    Requests<Wingman::Leaderboard> leaderboard_requests; // only one, without an account
     Requests<Wingman::PlayerKills> kill_requests;
     Requests<Wingman::PlayerRecords> patch_record_requests;
     Requests<Wingman::PlayerRecords> all_record_requests;
@@ -110,6 +111,23 @@ namespace
             boss.order = entry.value("sort", boss.order);
             bosses.by_id[std::atoi(id.c_str())] = std::move(boss);
         }
+    }
+
+    void parse_leaderboard(Wingman::Leaderboard &leaderboard, const json &data)
+    {
+        constexpr auto TOP_PLAYERS = size_t{10};
+
+        /* "*" is the ranking over all specs. Its names have an underscore instead of the dot. */
+        for (const auto &[name, score] : data.at("profession_leaderboard").at("raid").at("*").items())
+        {
+            auto account = name;
+            if (const auto separator = account.rfind('_'); separator != std::string::npos)
+                account[separator] = '.';
+            leaderboard.players.push_back(Wingman::RankedPlayer{account, score.get<int>()});
+        }
+        std::ranges::stable_sort(leaderboard.players, std::greater{}, &Wingman::RankedPlayer::score);
+        if (leaderboard.players.size() > TOP_PLAYERS)
+            leaderboard.players.resize(TOP_PLAYERS);
     }
 
     void parse_kills(Wingman::PlayerKills &player, const json &data)
@@ -195,6 +213,11 @@ const Wingman::Bosses &Wingman::AllBosses()
     return get(boss_requests, "", "/api/bosses", parse_bosses);
 }
 
+const Wingman::Leaderboard &Wingman::TopPlayers()
+{
+    return get(leaderboard_requests, "", "/api/eraCache?era=latest&includeLeaderboard=true", parse_leaderboard);
+}
+
 const Wingman::PlayerKills &Wingman::KillsOf(const std::string &account)
 {
     return get(kill_requests, account, "/api/kp?account=" + HTTPClient::EncodeUrl(account), parse_kills);
@@ -220,6 +243,8 @@ void Wingman::Forget(const std::string &account)
     rank_requests.erase(account);
     if (!AllBosses().error.empty())
         boss_requests.clear();
+    if (!TopPlayers().error.empty())
+        leaderboard_requests.clear();
 }
 
 std::vector<Wingman::SpecKills> Wingman::SpecsAt(const PlayerKills &player, const std::vector<int> &boss_ids)

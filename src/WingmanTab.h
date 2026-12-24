@@ -6,5 +6,6 @@
 /* The statistics of a player on Wingman. */
 namespace WingmanTab
 {
-    void Render(const std::vector<std::string> &squad);
+    /* own_account can be empty, the name is loaded with the API key then. */
+    void Render(const std::string &own_account, const std::vector<std::string> &squad);
 }

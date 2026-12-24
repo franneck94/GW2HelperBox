@@ -1,11 +1,14 @@
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cfloat>
 #include <format>
 #include <filesystem>
 #include <functional>
+#include <future>
 #include <map>
 #include <numeric>
+#include <optional>
 #include <ranges>
 #include <string>
 #include <string_view>
@@ -14,7 +17,9 @@
 #include <Windows.h>
 #include <shellapi.h>
 
+#include "httpclient/httpclient.h"
 #include "imgui.h"
+#include "nlohmann/json.hpp"
 
 #include "Icons.h"
 #include "Professions.h"
@@ -29,6 +34,7 @@
 namespace
 {
     constexpr auto SHOWN_SPECS = 10;
+    constexpr auto COPY_SCALE = 2; // Discord makes the picture smaller, so it has to be large to stay sharp
     const auto ERROR_COLOR = ImVec4(1.0f, 0.6f, 0.2f, 1.0f);
 
     struct Content
@@ -73,13 +79,41 @@ namespace
 
     struct Card
     {
-        bool is_shown = false;
         std::string account; // empty until it is drawn
-        std::string png;
+        RaiderCard::Content content;
         std::string texture;
         bool copied = false;
         std::string error;
     } card;
+
+    /* The account of the API key */
+    struct KeyOwner
+    {
+        std::string key;
+        std::optional<std::future<std::string>> future;
+        std::string account;
+    } key_owner;
+
+    const std::string &account_of_key()
+    {
+        auto &[key, future, account] = key_owner;
+        if (key != Settings::APIKey)
+        {
+            key = Settings::APIKey;
+            account.clear();
+            future.reset();
+            if (!key.empty())
+                future = HTTPClient::GetRequestAsync(L"https://api.guildwars2.com/v2/account?access_token=" + std::wstring(key.begin(), key.end()));
+        }
+        if (future.has_value() && future->wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+        {
+            const auto response = nlohmann::json::parse(future->get(), nullptr, false);
+            if (response.is_object() && response.contains("name") && response["name"].is_string())
+                account = response["name"].get<std::string>();
+            future.reset();
+        }
+        return account;
+    }
 
     void show_player(const std::string &account)
     {
@@ -150,12 +184,13 @@ namespace
         return content.type.empty() ? type == "raid" || type == "strike" || type == "fractal" : type == content.type;
     }
 
+    /* All bosses together include the golems here, as on the website of Wingman. */
     std::vector<Wingman::SpecKills> specs_of(const Wingman::PlayerKills &player, const Wingman::Bosses &bosses, const Content &content)
     {
         std::vector<int> boss_ids;
         for (const auto &boss : player.by_boss | std::views::keys)
         {
-            if (is_shown(bosses, boss.id, content))
+            if (content.type.empty() || is_shown(bosses, boss.id, content))
                 boss_ids.push_back(boss.id);
         }
         return Wingman::SpecsAt(player, boss_ids);
@@ -539,15 +574,15 @@ namespace
                 ImGui::TextDisabled("Drawing the card...");
                 return;
             }
-            card = Card{.is_shown = true, .account = Settings::WingmanPlayer};
+            card = Card{.account = Settings::WingmanPlayer, .content = content};
             if (content.spec.empty())
                 card.error = "This player has no kills on Wingman.";
-            else if (card.png = RaiderCard::Draw(content); card.png.empty())
+            else if (auto png = RaiderCard::Draw(content); png.empty())
                 card.error = "The card could not be drawn.";
             else
             {
-                card.texture = std::format("GW2HB_CARD_{:x}", std::hash<std::string>{}(card.png));
-                Globals::APIDefs->Textures_LoadFromMemory(card.texture.c_str(), card.png.data(), card.png.size(), nullptr);
+                card.texture = std::format("GW2HB_CARD_{:x}", std::hash<std::string>{}(png));
+                Globals::APIDefs->Textures_LoadFromMemory(card.texture.c_str(), png.data(), png.size(), nullptr);
             }
         }
         if (!card.error.empty())
@@ -557,7 +592,7 @@ namespace
         }
 
         if (ImGui::Button("Copy Picture"))
-            card.copied = RaiderCard::CopyToClipboard(card.png);
+            card.copied = RaiderCard::CopyToClipboard(RaiderCard::Draw(card.content, COPY_SCALE));
         ImGui::SameLine();
         ImGui::TextDisabled(card.copied ? "Copied! Paste it with Ctrl+V." : "For Discord");
 
@@ -587,6 +622,91 @@ namespace
         }
     }
 
+    struct Pick
+    {
+        std::string label;
+        std::string account;
+    };
+
+    void render_pick(const Pick &pick, const ImVec4 &label_color)
+    {
+        ImGui::PushID(pick.account.c_str());
+        const auto start = ImGui::GetCursorScreenPos();
+        if (ImGui::Selectable("##Pick", pick.account == Settings::WingmanPlayer))
+            show_player(pick.account);
+        ImGui::PopID();
+
+        auto *draw_list = ImGui::GetWindowDrawList();
+        auto position = start;
+        if (!pick.label.empty())
+        {
+            draw_list->AddText(position, ImGui::GetColorU32(label_color), pick.label.c_str());
+            position.x += ImGui::CalcTextSize(pick.label.c_str()).x + Theme::Scaled(6.0f);
+        }
+        draw_list->AddText(position, ImGui::GetColorU32(ImGuiCol_Text), pick.account.c_str());
+    }
+
+    /* In two columns if there is space, sorted from top to bottom */
+    void render_picks(const char *id, const std::vector<Pick> &picks)
+    {
+        const auto count = static_cast<int>(picks.size());
+        auto width = 0.0f;
+        for (const auto &pick : picks)
+            width = (std::max)(width, ImGui::CalcTextSize((pick.label + pick.account).c_str()).x + Theme::Scaled(16.0f));
+        const auto columns = ImGui::GetContentRegionAvail().x >= width * 2.0f ? 2 : 1;
+        const auto rows = (count + columns - 1) / columns;
+        if (count == 0 || !ImGui::BeginTable(id, columns, ImGuiTableFlags_SizingStretchSame))
+            return;
+        for (auto index = 0; index < rows * columns; ++index)
+        {
+            ImGui::TableNextColumn();
+            if (const auto pick = index / columns + index % columns * rows; pick < count)
+                render_pick(picks[pick], Theme::MUTED_TEXT_COLOR);
+        }
+        ImGui::EndTable();
+    }
+
+    bool begin_picks(const std::string &label, const bool is_open)
+    {
+        return ImGui::TreeNodeEx(label.c_str(), ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_SpanAvailWidth |
+                                                    (is_open ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None));
+    }
+
+    /* The own account, the squad and the best players of Wingman */
+    void render_player_list(const std::string &own_account, const std::vector<std::string> &squad)
+    {
+        constexpr auto RAID_SQUAD_SIZE = size_t{10};
+
+        if (!own_account.empty())
+            render_pick(Pick{"You", own_account}, Theme::GOLD_COLOR);
+
+        std::vector<Pick> members;
+        for (const auto &account : squad)
+        {
+            if (account != own_account)
+                members.push_back(Pick{"", account});
+        }
+        if (!members.empty() && begin_picks(std::format("Squad ({})###Squad", members.size()), members.size() <= RAID_SQUAD_SIZE))
+            render_picks("##SquadPicks", members);
+
+        if (begin_picks("Top 10 in Raids", true))
+        {
+            const auto &top = Wingman::TopPlayers();
+            if (top.is_loading)
+                ImGui::TextDisabled("Loading the players...");
+            else if (!top.error.empty())
+                ImGui::TextDisabled("%s", top.error.c_str());
+            else if (top.players.empty())
+                ImGui::TextDisabled("Wingman has no ranking for this patch yet.");
+
+            std::vector<Pick> best;
+            for (const auto &player : top.players)
+                best.push_back(Pick{std::format("{}.", best.size() + 1), player.account});
+            render_picks("##TopPicks", best);
+        }
+        ImGui::Separator();
+    }
+
     /* The card is as high as its content was in the previous frame. */
     template <typename F>
     void render_card(const char *title, const float width, float &content_height, const F &render_content)
@@ -598,7 +718,7 @@ namespace
         Theme::EndCard();
     }
 
-    void render_player_input(const std::vector<std::string> &squad)
+    void render_player_input()
     {
         static char account[64] = {};
         static std::string shown_account;
@@ -614,24 +734,6 @@ namespace
         ImGui::SameLine();
         if ((ImGui::Button("Show") || submitted) && account[0] != '\0')
             show_player(account);
-
-        if (!squad.empty())
-        {
-            const auto combo_width = Theme::Scaled(90.0f);
-            ImGui::SameLine();
-            if (ImGui::GetContentRegionAvail().x < combo_width)
-                ImGui::NewLine();
-            ImGui::SetNextItemWidth(combo_width);
-            if (ImGui::BeginCombo("##WingmanSquad", "Squad"))
-            {
-                for (const auto &name : squad)
-                {
-                    if (ImGui::Selectable(name.c_str(), name == Settings::WingmanPlayer))
-                        show_player(name);
-                }
-                ImGui::EndCombo();
-            }
-        }
     }
 
     void render_specs(const std::vector<Wingman::SpecKills> &specs)
@@ -675,7 +777,7 @@ namespace
     }
 }
 
-void WingmanTab::Render(const std::vector<std::string> &squad)
+void WingmanTab::Render(const std::string &own_account, const std::vector<std::string> &squad)
 {
     static auto player_height = 0.0f;
     static auto specs_height = 0.0f;
@@ -689,23 +791,23 @@ void WingmanTab::Render(const std::vector<std::string> &squad)
 
     render_card("Player", width, player_height, [&]
                 {
-                    render_player_input(squad);
+                    render_player_input();
+                    render_player_list(own_account.empty() ? account_of_key() : own_account, squad);
                     if (account.empty())
                     {
-                        ImGui::TextWrapped("Enter an account name to see the statistics of this player on GW2 Wingman.");
+                        ImGui::TextWrapped("Pick a player or enter an account name to see the statistics of this player on GW2 Wingman.");
                         return;
                     }
                     if (ImGui::Button("Refresh"))
                     {
                         Wingman::Forget(account);
                         card.account.clear();
+                        if (key_owner.account.empty())
+                            key_owner.key.clear();
                     }
                     ImGui::SameLine();
                     if (ImGui::Button("Open Profile"))
                         open_url(Wingman::ProfileUrl(account));
-                    ImGui::SameLine();
-                    if (ImGui::Button("Raider Card"))
-                        card.is_shown = !card.is_shown;
                     render_content_combo();
 
                     const auto &player = Wingman::KillsOf(account);
@@ -727,9 +829,8 @@ void WingmanTab::Render(const std::vector<std::string> &squad)
         return;
 
     const auto &bosses = Wingman::AllBosses();
-    if (card.is_shown)
-        render_card("Raider Card", width, card_height, [&]
-                    { render_card_content(player, bosses); });
+    render_card("Raider Card", width, card_height, [&]
+                { render_card_content(player, bosses); });
     if (const auto specs = specs_of(player, bosses, CONTENTS[content_index]); !specs.empty())
         render_card("Most Played Specs", width, specs_height, [&]
                     { render_specs(specs); });

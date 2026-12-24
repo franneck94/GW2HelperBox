@@ -4515,6 +4515,12 @@ void Render::settings_child()
     }
     Theme::EndCard();
 
+    Theme::BeginCard("Tabs", ImVec2(available_width, Theme::CardHeight(0, 3)));
+    checkbox("Trading: Prices, Orders, Calculators", Settings::ShowTradingTabs);
+    checkbox("Raiding: Completions, Squad Notes, Roulette, Wingman", Settings::ShowRaidingTabs);
+    checkbox("Account and Skins: Collections, Characters, Fashion", Settings::ShowAccountTabs);
+    Theme::EndCard();
+
     Theme::BeginCard("Prices", card_size);
     checkbox("Launch Scripts in Background", Settings::ScriptsInBackground);
     ImGui::AlignTextToFramePadding();
@@ -4597,9 +4603,9 @@ void Render::render()
 
         if (ImGui::BeginTabBar("GW2HBTabs"))
         {
-            const auto render_tab = [](const char *name, const auto &render_content)
+            const auto render_tab = [](const char *name, const bool is_shown, const auto &render_content)
             {
-                if (!ImGui::BeginTabItem(name))
+                if (!is_shown || !ImGui::BeginTabItem(name))
                     return;
 
                 /* only the content scrolls, so the tabs stay visible */
@@ -4609,37 +4615,37 @@ void Render::render()
                 ImGui::EndTabItem();
             };
 
-            render_tab("Prices", [this]
+            render_tab("Prices", Settings::ShowTradingTabs, [this]
                        {
                            top_section_child();
                            table_child(); });
-            render_tab("Orders", [this]
+            render_tab("Orders", Settings::ShowTradingTabs, [this]
                        {
                            delivery_child();
                            ImGui::Spacing();
                            ImGui::Separator();
                            ImGui::Spacing();
                            my_orders_child(); });
-            render_tab("Calculators", [this]
+            render_tab("Calculators", Settings::ShowTradingTabs, [this]
                        { calculators_child(); });
-            render_tab("Collections", [this]
+            render_tab("Collections", Settings::ShowAccountTabs, [this]
                        { collections_child(); });
-            render_tab("Completions", [this]
+            render_tab("Completions", Settings::ShowRaidingTabs, [this]
                        { weekly_child(); });
-            render_tab("Characters", [this]
+            render_tab("Characters", Settings::ShowAccountTabs, [this]
                        { characters_child(); });
-            render_tab("Squad Notes", [this]
+            render_tab("Squad Notes", Settings::ShowRaidingTabs, [this]
                        { squad_notes_child(); });
-            render_tab("Roulette", [this]
+            render_tab("Roulette", Settings::ShowRaidingTabs, [this]
                        { roulette_child(); });
-            render_tab("Wingman", []
-                       { WingmanTab::Render(squad_accounts()); });
-            render_tab("Fashion", []
+            render_tab("Wingman", Settings::ShowRaidingTabs, []
+                       { WingmanTab::Render(own_account_name(), squad_accounts()); });
+            render_tab("Fashion", Settings::ShowAccountTabs, []
                        { Fashion::Render(ImGui::GetContentRegionAvail().x); });
 #ifdef GW2HB_WITH_GW2_RE
-            render_tab("Memory Reader", MemoryReaderPanel::Draw);
+            render_tab("Memory Reader", true, MemoryReaderPanel::Draw);
 #endif
-            render_tab("Settings", [this]
+            render_tab("Settings", true, [this]
                        { settings_child(); });
 
             ImGui::EndTabBar();

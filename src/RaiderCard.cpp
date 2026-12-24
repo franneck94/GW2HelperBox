@@ -342,15 +342,16 @@ namespace
     }
 }
 
-std::string RaiderCard::Draw(const Content &content)
+std::string RaiderCard::Draw(const Content &content, const int scale)
 {
     const auto session = Session{};
     if (!session.is_running)
         return {};
 
-    Gdiplus::Bitmap bitmap(WIDTH, HEIGHT, PixelFormat32bppARGB);
+    Gdiplus::Bitmap bitmap(WIDTH * scale, HEIGHT * scale, PixelFormat32bppARGB);
     {
         Gdiplus::Graphics graphics(&bitmap);
+        graphics.ScaleTransform(static_cast<float>(scale), static_cast<float>(scale));
         auto painter = Painter{graphics};
         draw_background(graphics, content);
         draw_header(painter, content);
