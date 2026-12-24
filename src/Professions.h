@@ -1,0 +1,28 @@
+#pragma once
+
+#include <span>
+#include <string_view>
+
+#include "imgui.h"
+
+struct Profession
+{
+    const char *name;
+    const char *armor_weight; // as in the skins of the API
+    ImVec4 color;
+    const char *icon_url; // white, to be tinted
+};
+
+namespace Professions
+{
+    std::span<const Profession> All();
+    /* nullptr if there is no such profession */
+    const Profession *Find(std::string_view name);
+    /* Of the character that is being played, nullptr if it is not known (yet). */
+    const Profession *Current();
+    /* Empty if it is not known (yet). */
+    std::string_view CurrentRace();
+
+    /* Keeps the space free while the icon is loading. */
+    void RenderIcon(const Profession &profession, float size, float alpha = 1.0f);
+}

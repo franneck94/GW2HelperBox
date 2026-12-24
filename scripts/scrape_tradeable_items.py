@@ -92,12 +92,15 @@ def write_header(output: Path, names: dict[int, str]) -> None:
         "",
         "#pragma once",
         "",
-        "#include <map>",
-        "#include <string>",
-        "",
         "namespace ItemNames",
         "{",
-        "    inline const std::map<int, std::string> NAMES = {",
+        "    struct Item",
+        "    {",
+        "        int id;",
+        "        const char *name;",
+        "    };",
+        "",
+        "    inline constexpr Item ITEMS[] = {",
     ]
     for item_id in sorted(names):
         lines.append(f'        {{{item_id}, "{escape(names[item_id])}"}},')

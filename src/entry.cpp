@@ -216,6 +216,7 @@ void AddonLoad(AddonAPI_t *aApi)
     ImGui::SetAllocatorFunctions((void *(*)(size_t, void *))Globals::APIDefs->ImguiMalloc, (void (*)(void *, void *))Globals::APIDefs->ImguiFree); // on imgui 1.80+
 
     Globals::NexusLink = (NexusLinkData_t *)Globals::APIDefs->DataLink_Get("DL_NEXUS_LINK");
+    Globals::MumbleIdentity = (Mumble::Identity *)Globals::APIDefs->DataLink_Get(DL_MUMBLE_LINK_IDENTITY);
     Globals::RTAPIData = (RTAPI::RealTimeData *)Globals::APIDefs->DataLink_Get(DL_RTAPI);
     if (Globals::RTAPIData != nullptr)
         Globals::APIDefs->Log(LOGL_INFO, Globals::ADDON_NAME, "RTAPI already loaded at GW2HB startup; group member join events will be received.");
@@ -272,6 +273,7 @@ void AddonUnload()
 
     Globals::NexusLink = nullptr;
     Globals::RTAPIData = nullptr;
+    Globals::MumbleIdentity = nullptr;
 
     KeyboardCapture::GetInstance().Shutdown();
 

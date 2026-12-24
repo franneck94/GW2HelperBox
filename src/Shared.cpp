@@ -5,6 +5,7 @@ namespace Globals
     AddonAPI_t *APIDefs = nullptr;
     NexusLinkData_t *NexusLink = nullptr;
     RTAPI::RealTimeData *RTAPIData = nullptr;
+    Mumble::Identity *MumbleIdentity = nullptr;
 
     const char *KB_TOGGLE_GW2HB = "KB_TOGGLE_GW2HB";
     const char *ADDON_NAME = "GW2HB";

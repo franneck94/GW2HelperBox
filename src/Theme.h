@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -75,6 +76,20 @@ namespace Theme
     /* A star in the size of the text, filled if it is active. Returns true when it is clicked. */
     bool StarButton(const char *id, bool active);
 
-    void CoinText(long long copper);
-    void CoinText(long long copper, const ImVec4 &color);
+    struct CoinStyle
+    {
+        std::optional<ImVec4> color; // of the numbers, by default each has the color of its coin
+        bool with_sign = false;
+        bool show_silver = true;
+        bool show_copper = true;
+    };
+
+    /* An amount with coin icons, without leading zeros like in the game. */
+    void CoinText(long long copper, const CoinStyle &style = {});
+    /* A coin behind the last item. */
+    void Coin(const ImVec4 &color);
+    void DrawCoin(const ImVec2 &center, float radius, const ImVec4 &color);
+
+    /* Green or red for a moment after the value of the key went up or down, to be used as background. */
+    std::optional<ImU32> ChangeColor(ImGuiID key, long long value);
 }

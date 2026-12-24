@@ -184,7 +184,7 @@ namespace
     void render_profit(const long long copper)
     {
         if (copper < 0)
-            Theme::CoinText(copper, Theme::WARNING_TEXT_COLOR);
+            Theme::CoinText(copper, {.color = Theme::WARNING_TEXT_COLOR});
         else
             Theme::CoinText(copper);
     }
@@ -429,9 +429,9 @@ void RenderUI::render_table_header(const std::string &name, const std::string &u
     const auto transformed_name = raw_name ? name : get_clean_category_name(name, false);
 
     ImGui::TableSetupColumn(transformed_name.c_str(), ImGuiTableColumnFlags_WidthStretch);
-    ImGui::TableSetupColumn("G", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(Render::NUMBER_COLUMN_WIDTH_PX));
-    ImGui::TableSetupColumn("S", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(Render::NUMBER_COLUMN_WIDTH_PX));
-    ImGui::TableSetupColumn("C", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(Render::NUMBER_COLUMN_WIDTH_PX));
+    ImGui::TableSetupColumn("##Gold", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(Render::NUMBER_COLUMN_WIDTH_PX));
+    ImGui::TableSetupColumn("##Silver", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(Render::NUMBER_COLUMN_WIDTH_PX));
+    ImGui::TableSetupColumn("##Copper", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(Render::NUMBER_COLUMN_WIDTH_PX));
     ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
     auto star_hovered = false;
     for (auto column = 0; column < ImGui::TableGetColumnCount(); ++column)
@@ -453,7 +453,14 @@ void RenderUI::render_table_header(const std::string &name, const std::string &u
                 ImGui::SetTooltip("%s", is_favourite ? "Remove from favourites" : "Add to favourites");
             ImGui::SameLine();
         }
+        const auto position = ImGui::GetCursorScreenPos();
         ImGui::TableHeader(ImGui::TableGetColumnName(column));
+        if (column > 0)
+        {
+            const ImVec4 coin_colors[] = {Theme::GOLD_COLOR, Theme::SILVER_COLOR, Theme::COPPER_COLOR};
+            const auto radius = ImGui::GetFontSize() * 0.33f;
+            Theme::DrawCoin(ImVec2(position.x + radius, position.y + ImGui::GetTextLineHeight() * 0.5f), radius, coin_colors[column - 1]);
+        }
     }
 
     if (star_hovered || !ImGui::IsMouseDoubleClicked(0))
@@ -487,23 +494,22 @@ void RenderUI::render_profit_calculator(const float width)
 
     const auto render_price_input = [](const char *label, PriceInput &price)
     {
-        const auto render_coin_input = [](const char *id, char *text, const size_t size, const char *unit, const ImVec4 &color, const float input_width)
+        const auto render_coin_input = [](const char *id, char *text, const size_t size, const ImVec4 &color, const float input_width)
         {
             ImGui::SetNextItemWidth(Theme::Scaled(input_width));
             ImGui::InputText(id, text, size, ImGuiInputTextFlags_CharsDecimal);
-            ImGui::SameLine(0.0f, 4.0f);
-            ImGui::TextColored(color, "%s", unit);
+            Theme::Coin(color);
         };
 
         ImGui::PushID(label);
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(label);
         ImGui::SameLine(Theme::Scaled(CARD_LABEL_WIDTH_PX));
-        render_coin_input("##gold", price.gold, sizeof(price.gold), "g", Theme::GOLD_COLOR, 70.0f);
+        render_coin_input("##gold", price.gold, sizeof(price.gold), Theme::GOLD_COLOR, 70.0f);
         ImGui::SameLine();
-        render_coin_input("##silver", price.silver, sizeof(price.silver), "s", Theme::SILVER_COLOR, 40.0f);
+        render_coin_input("##silver", price.silver, sizeof(price.silver), Theme::SILVER_COLOR, 40.0f);
         ImGui::SameLine();
-        render_coin_input("##copper", price.copper, sizeof(price.copper), "c", Theme::COPPER_COLOR, 40.0f);
+        render_coin_input("##copper", price.copper, sizeof(price.copper), Theme::COPPER_COLOR, 40.0f);
         ImGui::PopID();
     };
 
@@ -621,6 +627,7 @@ void RenderUI::render_gem_gold_calculator(const float width)
     static std::optional<std::future<std::string>> gems_future;  // gems -> gold
     static std::string gold_to_gems_result;
     static std::string gems_to_gold_result;
+    static auto gold_for_gems = 0LL; // in copper
 
     const auto poll = [](std::optional<std::future<std::string>> &future, std::string &result, bool gems_out)
     {
@@ -639,11 +646,8 @@ void RenderUI::render_gem_gold_calculator(const float width)
                     result = std::to_string(quantity) + " gems  (" + gold_per_gem + " gold/gem)";
                 else
                 {
-                    const auto gold = quantity / 10000;
-                    const auto silver = (quantity % 10000) / 100;
-                    const auto rest = quantity % 100;
-                    result = std::to_string(gold) + "g " + std::to_string(silver) + "s " + std::to_string(rest) +
-                             "c  (" + gold_per_gem + " gold/gem)";
+                    gold_for_gems = quantity;
+                    result = std::string("(") + gold_per_gem + " gold/gem)";
                 }
             }
             else
@@ -686,6 +690,12 @@ void RenderUI::render_gem_gold_calculator(const float width)
         const auto url = L"https://api.guildwars2.com/v2/commerce/exchange/gems?quantity=" + std::to_wstring(gems);
         gems_future = HTTPClient::GetRequestAsync(url);
         gems_to_gold_result.clear();
+        gold_for_gems = 0;
+    }
+    if (gold_for_gems > 0)
+    {
+        Theme::CoinText(gold_for_gems);
+        ImGui::SameLine();
     }
     if (!gems_to_gold_result.empty())
         ImGui::TextColored(Theme::GOLD_COLOR, "%s", gems_to_gold_result.c_str());

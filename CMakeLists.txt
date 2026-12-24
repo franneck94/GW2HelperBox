@@ -76,6 +76,13 @@ add_library(first_party_libs STATIC
     "src/Theme.cpp"
     "src/Data.cpp"
     "src/KeyboardCapture.cpp"
+    "src/ItemPrices.cpp"
+    "src/Conversions.cpp"
+    "src/Professions.cpp"
+    "src/Icons.cpp"
+    "src/Popup.cpp"
+    "src/Fashion.cpp"
+    "src/BossWheel.cpp"
 )
 target_include_directories(first_party_libs PUBLIC
     "src"

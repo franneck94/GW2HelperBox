@@ -13,6 +13,7 @@
 #include "nexus/Nexus.h"
 
 #include "Data.h"
+#include "ItemPrices.h"
 #include "Settings.h"
 #include "SquadNotes.h"
 #include "Theme.h"
@@ -68,11 +69,15 @@ private:
     void render_skin_collections(const std::string &title, const SkinCollections &collections, const ImVec4 &color, ImGuiTreeNodeFlags flags);
     void request_minis();
     void store_minis();
-    void render_minis();
+    void request_dyes();
+    void store_dyes();
+    void render_missing_unlocks(const std::string &title, const char *column_name, const ImVec4 &color, MissingUnlocks &unlocks);
     void sort_collections(std::vector<LockedCollection> &collections) const;
     void render_locked_collection(const LockedCollection &entry, bool can_skip);
     void delivery_child();
     void calculators_child();
+    void roulette_child();
+    void update_wheel_clears();
     void settings_child();
     void weekly_child();
     void characters_child();
@@ -91,15 +96,13 @@ private:
     void watchlist_child();
 
     void update_outdated_order_notifications();
-    float render_squad_note_notifications();
-    void render_outdated_order_notifications(float offset_y);
+    void render_squad_note_notifications(float &offset_y);
+    void render_outdated_order_notifications(float &offset_y);
     void update_watchlist_price_alerts();
     void render_watchlist_price_alert_notifications();
-    Texture_t *get_item_icon_texture(int item_id);
 
     std::vector<OutdatedOrderNotification> outdated_order_notifications;
     std::vector<OutdatedOrderNotification> pending_outdated_order_notifications;
-    std::map<int, ItemIconState> item_icon_states;
     std::chrono::steady_clock::time_point last_my_orders_poll_time{};
     bool my_orders_polling_started = false;
     bool outdated_order_baseline_initialized = false;
@@ -125,13 +128,14 @@ private:
     static constexpr std::size_t MINI_PRICE_BATCH_SIZE = 200;
     std::vector<std::future<std::string>> mini_price_futures;
     std::optional<std::future<std::string>> mini_collections_future;
-    std::vector<MiniEntry> locked_minis;            // everything missing, only filled until the prices arrive
-    std::vector<LockedCollection> mini_collections; // the missing minis that can be traded
-    std::vector<std::string> account_bound_minis;
-    std::vector<std::string> unlocked_minis;
-    bool minis_loaded = false;
-    bool mini_prices_incomplete = false;
-    std::string minis_error;
+    std::vector<MiniEntry> locked_minis; // everything missing, only filled until the prices arrive
+    MissingUnlocks minis;
+
+    std::optional<std::future<std::string>> account_dyes_future;
+    std::optional<std::future<std::string>> dyes_def_future;
+    std::vector<DyeEntry> locked_dyes; // like locked_minis
+    ItemPrices dye_prices;
+    MissingUnlocks dyes;
 
     std::optional<PriceFilter> price_filter; // active filter for the Prices tab tables, chosen when the tab is first shown
 
@@ -174,6 +178,14 @@ private:
     std::set<std::string> cleared_dungeon_paths;
     std::set<std::string> killed_world_bosses;
     std::vector<WizardVaultObjective> wizard_vault_weekly;
+
+    std::optional<std::future<std::string>> wheel_raids_future;
+    std::optional<std::future<std::string>> wheel_strikes_future;
+    std::set<std::string> wheel_raid_clears;
+    std::set<std::string> wheel_strike_clears;
+    std::optional<std::string> wheel_clears_key; // the clears belong to
+    std::chrono::steady_clock::time_point wheel_clears_time{};
+    std::string wheel_clears_hint;
 
     std::optional<std::future<std::string>> characters_future;
     std::vector<CharacterInfo> characters;

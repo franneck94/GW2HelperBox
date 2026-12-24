@@ -3,12 +3,15 @@
 
 #pragma once
 
-#include <map>
-#include <string>
-
 namespace ItemNames
 {
-    inline const std::map<int, std::string> NAMES = {
+    struct Item
+    {
+        int id;
+        const char *name;
+    };
+
+    inline constexpr Item ITEMS[] = {
         {24, "Sealed Package of Snowballs"},
         {68, "Mighty Country Coat"},
         {69, "Mighty Country Coat"},

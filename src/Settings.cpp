@@ -24,6 +24,10 @@ const char *SHOW_WORLD_BOSSES = "ShowWorldBosses";
 const char *SHOW_COLLECTION_PRICE_SILVER = "ShowCollectionPriceSilver";
 const char *SHOW_COLLECTION_PRICE_COPPER = "ShowCollectionPriceCopper";
 const char *SHOW_OTHER_COLLECTIONS = "ShowOtherWeaponCollections";
+const char *WHEEL_RAIDS = "WheelRaids";
+const char *WHEEL_STRIKES = "WheelStrikes";
+const char *WHEEL_OPEN_BOSSES_ONLY = "WheelOpenBossesOnly";
+const char *WHEEL_EXCLUDED_CLASSES = "WheelExcludedClasses";
 const char *SQUAD_NOTES_SYNC_FOLDER = "SquadNotesSyncFolder";
 const char *SQUAD_NOTES_NAME = "SquadNotesName";
 const char *SQUAD_NOTES_ID = "SquadNotesId";
@@ -103,6 +107,14 @@ namespace Settings
             Settings[SHOW_COLLECTION_PRICE_COPPER].get_to<bool>(ShowCollectionPriceCopper);
         if (!Settings[SHOW_OTHER_COLLECTIONS].is_null())
             Settings[SHOW_OTHER_COLLECTIONS].get_to<bool>(ShowOtherCollections);
+        if (!Settings[WHEEL_RAIDS].is_null())
+            Settings[WHEEL_RAIDS].get_to<bool>(WheelRaids);
+        if (!Settings[WHEEL_STRIKES].is_null())
+            Settings[WHEEL_STRIKES].get_to<bool>(WheelStrikes);
+        if (!Settings[WHEEL_OPEN_BOSSES_ONLY].is_null())
+            Settings[WHEEL_OPEN_BOSSES_ONLY].get_to<bool>(WheelOpenBossesOnly);
+        if (!Settings[WHEEL_EXCLUDED_CLASSES].is_null())
+            Settings[WHEEL_EXCLUDED_CLASSES].get_to<std::set<std::string>>(WheelExcludedClasses);
         if (!Settings[SQUAD_NOTES_SYNC_FOLDER].is_null())
             Settings[SQUAD_NOTES_SYNC_FOLDER].get_to<std::string>(SquadNotesSyncFolder);
         if (!Settings[SQUAD_NOTES_NAME].is_null())
@@ -164,6 +176,10 @@ namespace Settings
             Settings[SHOW_COLLECTION_PRICE_SILVER] = ShowCollectionPriceSilver;
             Settings[SHOW_COLLECTION_PRICE_COPPER] = ShowCollectionPriceCopper;
             Settings[SHOW_OTHER_COLLECTIONS] = ShowOtherCollections;
+            Settings[WHEEL_RAIDS] = WheelRaids;
+            Settings[WHEEL_STRIKES] = WheelStrikes;
+            Settings[WHEEL_OPEN_BOSSES_ONLY] = WheelOpenBossesOnly;
+            Settings[WHEEL_EXCLUDED_CLASSES] = WheelExcludedClasses;
             Settings[SQUAD_NOTES_SYNC_FOLDER] = SquadNotesSyncFolder;
             Settings[SQUAD_NOTES_NAME] = SquadNotesName;
             Settings[SQUAD_NOTES_ID] = SquadNotesId;
@@ -210,6 +226,10 @@ namespace Settings
     bool ShowCollectionPriceSilver = false;
     bool ShowCollectionPriceCopper = false;
     bool ShowOtherCollections = false;
+    bool WheelRaids = true;
+    bool WheelStrikes = true;
+    bool WheelOpenBossesOnly = false;
+    std::set<std::string> WheelExcludedClasses;
     std::string SquadNotesSyncFolder;
     std::string SquadNotesName;
     std::string SquadNotesId;

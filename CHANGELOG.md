@@ -10,6 +10,16 @@ All notable changes to this project will be documented in this file.
 3. Start the game and load the Addon. This will trigger the download of the updated. exe files
 4. Restart the game
 
+## Unreleased
+
+- Added missing dyes with their colours and prices to the Collections tab.
+- Added a Currency Converter to the Calculators tab that shows how to get the most gold from laurels, spirit shards, volatile magic and other currencies (needs an API key with the "wallet" permission to show your own amounts).
+- Added Salvage or Sell to the Calculators tab, with a search for any item.
+- Added a Roulette tab: a wheel that picks a raid or strike boss and a class, with filters for finished bosses and unwanted classes, and a Fashion Roulette that rolls outfits from your unlocked skins and dyes and copies them as one chat link.
+- Added coin icons, a green or red flash when a price changes, class icons and colours in the Characters tab, and the "My Class" theme that follows the class you are playing.
+- Redesigned the popups: they slide in, show an icon, and have a bar for the time left.
+- Fixed today's raid bounties not being marked as done for Dhuum, Cardinal Adina, and Cardinal Sabir.
+
 ## 1.5.0
 
 - Updated build paths to support configurable primary and secondary Guild Wars 2 installations.

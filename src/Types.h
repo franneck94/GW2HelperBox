@@ -267,21 +267,19 @@ struct PriceAlertNotification
     std::chrono::steady_clock::time_point created_at;
 };
 
-struct ItemIconState
-{
-    std::string identifier;
-    bool icon_url_requested = false;
-    bool image_requested = false;
-    bool texture_load_requested = false;
-    std::optional<std::future<std::string>> icon_info_future;
-    std::optional<std::future<std::string>> image_future;
-};
-
 struct MiniEntry
 {
     int id = 0;
     int item_id = 0;
     std::string name;
+};
+
+struct DyeEntry
+{
+    int item_id = 0;
+    std::string name;
+    std::string rarity;
+    std::array<int, 3> color = {};
 };
 
 struct NeededRow
@@ -290,6 +288,7 @@ struct NeededRow
     int buy_order;   // highest buy order (copper)
     int instant_buy; // lowest sell listing (copper)
     bool has_price;
+    std::array<int, 3> color = {}; // of a dye, black for everything else
 };
 
 struct LockedCollection
@@ -300,4 +299,15 @@ struct LockedCollection
     long long total_instant_buy = 0;
     bool has_any_price = false;
     std::string extra_items; // what the achievement needs besides the skins
+};
+
+/* Minis or dyes */
+struct MissingUnlocks
+{
+    std::vector<LockedCollection> collections; // everything missing that can be traded
+    std::vector<std::string> account_bound;
+    std::vector<std::string> unlocked;
+    bool loaded = false;
+    bool prices_incomplete = false;
+    std::string error;
 };

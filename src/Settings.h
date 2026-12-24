@@ -50,6 +50,10 @@ namespace Settings
     extern bool ShowCollectionPriceSilver;
     extern bool ShowCollectionPriceCopper;
     extern bool ShowOtherCollections;
+    extern bool WheelRaids;
+    extern bool WheelStrikes;
+    extern bool WheelOpenBossesOnly;
+    extern std::set<std::string> WheelExcludedClasses;
     extern std::string SquadNotesSyncFolder;
     extern std::string SquadNotesName;
     extern std::string SquadNotesId;

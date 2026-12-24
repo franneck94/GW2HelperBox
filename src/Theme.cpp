@@ -4,8 +4,12 @@
 #include <cmath>
 #include <cstdlib>
 #include <numbers>
+#include <optional>
+#include <string>
+#include <unordered_map>
 #include <utility>
 
+#include "Professions.h"
 #include "Theme.h"
 
 namespace
@@ -25,7 +29,9 @@ namespace
         {"Purple", ImVec4(0.79f, 0.62f, 1.0f, 1.0f), ImVec4(1.15f, 0.92f, 1.20f, 1.0f)},
         {"Black", ImVec4(0.85f, 0.87f, 0.90f, 1.0f), ImVec4(0.60f, 0.53f, 0.42f, 1.0f)},
     };
+    constexpr auto CLASS_THEME_NAME = "My Class";
     constexpr auto NEXUS_STYLE_NAME = "Nexus Style";
+    constexpr auto CHANGE_SECONDS = 2.5;
 
     const std::pair<ImGuiCol, float> ACCENT_COLORS[] = {
         {ImGuiCol_CheckMark, 1.0f},
@@ -85,18 +91,20 @@ namespace
         return ImVec4(color.x * factor.x, color.y * factor.y, color.z * factor.z, color.w * factor.w);
     }
 
-    void coin_text(const long long copper, const ImVec4 &gold_color, const ImVec4 &silver_color, const ImVec4 &copper_color)
+    /* The accent color of a profession, slightly mixed into the backgrounds. */
+    Palette class_palette(const Profession &profession)
     {
-        const auto amount = std::llabs(copper);
-        const auto spacing = ImGui::CalcTextSize(" ").x;
-        ImGui::BeginGroup();
-        ImGui::TextColored(gold_color, "%s%lldg", copper < 0 ? "-" : "", amount / 10000);
-        ImGui::SameLine(0.0f, spacing);
-        ImGui::TextColored(silver_color, "%llds", amount % 10000 / 100);
-        ImGui::SameLine(0.0f, spacing);
-        ImGui::TextColored(copper_color, "%lldc", amount % 100);
-        ImGui::EndGroup();
+        const auto &color = profession.color;
+        return Palette{CLASS_THEME_NAME, color, ImVec4(0.65f + color.x * 0.5f, 0.65f + color.y * 0.5f, 0.65f + color.z * 0.5f, 1.0f)};
     }
+
+    struct Change
+    {
+        long long value;
+        bool increased = false;
+        double time = -CHANGE_SECONDS;
+    };
+    std::unordered_map<ImGuiID, Change> changes;
 }
 
 std::vector<const char *> Theme::Names()
@@ -104,6 +112,7 @@ std::vector<const char *> Theme::Names()
     std::vector<const char *> names;
     for (const auto &palette : PALETTES)
         names.push_back(palette.name);
+    names.push_back(CLASS_THEME_NAME);
     names.push_back(NEXUS_STYLE_NAME);
     return names;
 }
@@ -145,11 +154,13 @@ Theme::Scope::Scope(const std::string &name)
         return;
     }
 
-    const auto *palette = std::ranges::find(PALETTES, name, &Palette::name);
-    if (palette == std::end(PALETTES))
-        palette = std::begin(PALETTES);
-    accent_color = palette->accent;
-    card_color = multiply(CARD_COLOR, palette->surface_tint);
+    auto palette = PALETTES[0];
+    if (const auto *profession = Professions::Current(); name == CLASS_THEME_NAME && profession != nullptr)
+        palette = class_palette(*profession);
+    else if (const auto *entry = std::ranges::find(PALETTES, name, &Palette::name); entry != std::end(PALETTES))
+        palette = *entry;
+    accent_color = palette.accent;
+    card_color = multiply(CARD_COLOR, palette.surface_tint);
 
     const auto push_color = [this](const ImGuiCol index, const ImVec4 &color)
     {
@@ -159,9 +170,9 @@ Theme::Scope::Scope(const std::string &name)
     for (const auto &[index, color] : OTHER_COLORS)
         push_color(index, color);
     for (const auto &[index, color] : SURFACE_COLORS)
-        push_color(index, multiply(color, palette->surface_tint));
+        push_color(index, multiply(color, palette.surface_tint));
     for (const auto &[index, brightness] : ACCENT_COLORS)
-        push_color(index, multiply(palette->accent, ImVec4(brightness, brightness, brightness, 1.0f)));
+        push_color(index, multiply(palette.accent, ImVec4(brightness, brightness, brightness, 1.0f)));
 
     const auto push_var = [this](const ImGuiStyleVar index, const auto value)
     {
@@ -276,12 +287,60 @@ bool Theme::StarButton(const char *id, const bool active)
     return clicked;
 }
 
-void Theme::CoinText(const long long copper)
+void Theme::DrawCoin(const ImVec2 &center, const float radius, const ImVec4 &color)
 {
-    coin_text(copper, GOLD_COLOR, SILVER_COLOR, COPPER_COLOR);
+    const auto shade = [&color](const float brightness)
+    { return ImGui::GetColorU32(multiply(color, ImVec4(brightness, brightness, brightness, 1.0f))); };
+    auto *draw_list = ImGui::GetWindowDrawList();
+    draw_list->AddCircleFilled(center, radius, shade(0.55f), 16);
+    draw_list->AddCircleFilled(center, radius * 0.78f, shade(0.95f), 16);
+    draw_list->AddCircleFilled(ImVec2(center.x - radius * 0.22f, center.y - radius * 0.25f), radius * 0.28f, IM_COL32(255, 255, 255, 110), 8);
 }
 
-void Theme::CoinText(const long long copper, const ImVec4 &color)
+void Theme::Coin(const ImVec4 &color)
 {
-    coin_text(copper, color, color, color);
+    const auto start = ImGui::GetItemRectMin();
+    const auto end = ImGui::GetItemRectMax();
+    const auto radius = ImGui::GetFontSize() * 0.33f;
+    const auto gap = ImGui::GetFontSize() * 0.15f;
+    DrawCoin(ImVec2(end.x + gap + radius, (start.y + end.y) * 0.5f + radius * 0.1f), radius, color);
+    ImGui::SameLine(0.0f, gap);
+    ImGui::Dummy(ImVec2(radius * 2.0f, 1.0f));
+}
+
+void Theme::CoinText(const long long copper, const CoinStyle &style)
+{
+    const auto amount = std::llabs(copper);
+    const std::string sign = copper < 0 ? "-" : (style.with_sign ? "+" : "");
+    auto is_first = true;
+    const auto render_unit = [&](const long long number, const ImVec4 &coin_color)
+    {
+        if (!is_first)
+            ImGui::SameLine(0.0f, ImGui::GetFontSize() * 0.3f);
+        ImGui::TextColored(style.color.value_or(coin_color), "%s%lld", is_first ? sign.c_str() : "", number);
+        Coin(coin_color);
+        is_first = false;
+    };
+
+    ImGui::BeginGroup();
+    if (amount >= 10000 || !style.show_silver)
+        render_unit(amount / 10000, GOLD_COLOR);
+    if (style.show_silver && (amount >= 100 || !style.show_copper))
+        render_unit(amount % 10000 / 100, SILVER_COLOR);
+    if (style.show_copper)
+        render_unit(amount % 100, COPPER_COLOR);
+    ImGui::EndGroup();
+}
+
+std::optional<ImU32> Theme::ChangeColor(const ImGuiID key, const long long value)
+{
+    const auto now = ImGui::GetTime();
+    auto &change = changes.try_emplace(key, Change{value}).first->second;
+    if (change.value != value)
+        change = Change{value, value > change.value, now};
+
+    const auto rest = 1.0f - static_cast<float>((now - change.time) / CHANGE_SECONDS);
+    if (rest <= 0.0f)
+        return std::nullopt;
+    return ImGui::GetColorU32(change.increased ? ImVec4(0.25f, 0.85f, 0.35f, 0.45f * rest) : ImVec4(0.95f, 0.25f, 0.22f, 0.45f * rest));
 }
