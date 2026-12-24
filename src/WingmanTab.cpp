@@ -285,10 +285,10 @@ namespace
             ImGui::TextColored(ERROR_COLOR, "Wingman says that these kills are outdated.");
     }
 
-    std::vector<BossRow> boss_rows(const Wingman::PlayerKills &player, const Wingman::PlayerRecords &records, const Wingman::PlayerRanks &ranks, const Wingman::Bosses &bosses)
+    std::vector<BossRow> boss_rows(const Wingman::KillsByBoss &kills_by_boss, const Wingman::PlayerRecords &records, const Wingman::PlayerRanks &ranks, const Wingman::Bosses &bosses)
     {
         std::vector<BossRow> rows;
-        for (const auto &[key, specs] : player.by_boss)
+        for (const auto &[key, specs] : kills_by_boss)
         {
             if (!is_shown(bosses, key.id, CONTENTS[content_index]))
                 continue;
@@ -437,9 +437,6 @@ namespace
 
     void render_bosses(const Wingman::PlayerKills &player, const Wingman::Bosses &bosses)
     {
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted("DPS and time:");
-        ImGui::SameLine();
         if (ImGui::RadioButton("Current Patch", !all_patches))
             all_patches = false;
         ImGui::SameLine();
@@ -447,16 +444,26 @@ namespace
             all_patches = true;
 
         const auto &records = Wingman::RecordsOf(Settings::WingmanPlayer, all_patches);
-        if (records.is_loading || !records.error.empty())
+        static const auto no_patch_kills = Wingman::PatchKills{};
+        const auto &patch_kills = all_patches ? no_patch_kills : Wingman::PatchKillsOf(Settings::WingmanPlayer);
+        const auto &error = records.error.empty() ? patch_kills.error : records.error;
+        if (records.is_loading || patch_kills.is_loading || !error.empty())
         {
             ImGui::SameLine();
-            ImGui::TextDisabled("%s", records.is_loading ? "Loading..." : records.error.c_str());
+            ImGui::TextDisabled("%s", error.empty() ? "Loading..." : error.c_str());
+            if (error.empty())
+                return;
         }
 
-        auto rows = boss_rows(player, records, Wingman::RanksOf(Settings::WingmanPlayer), bosses);
+        /* the kills of all time are still better than nothing */
+        const auto with_patch_kills = !all_patches && error.empty();
+        static const auto no_kills = Wingman::KillsByBoss{};
+        const auto patch = patch_kills.by_patch.find(records.patch);
+        const auto &kills = !with_patch_kills ? player.by_boss : (patch != patch_kills.by_patch.end() ? patch->second : no_kills);
+        auto rows = boss_rows(kills, records, Wingman::RanksOf(Settings::WingmanPlayer), bosses);
         if (rows.empty())
         {
-            ImGui::TextDisabled("There are no kills on Wingman.");
+            ImGui::TextDisabled(with_patch_kills ? "There are no kills in the current patch." : "There are no kills on Wingman.");
             return;
         }
 

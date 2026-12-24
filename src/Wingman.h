@@ -51,11 +51,18 @@ namespace Wingman
         int kills;
     };
 
+    using KillsByBoss = std::map<BossKey, std::map<const Specialization *, int>>;
+
     struct PlayerKills : Answer
     {
         bool is_outdated = false;
         std::vector<std::string> groups;
-        std::map<BossKey, std::map<const Specialization *, int>> by_boss;
+        KillsByBoss by_boss;
+    };
+
+    struct PatchKills : Answer
+    {
+        std::map<std::string, KillsByBoss> by_patch; // like "26-11"
     };
 
     struct BossRecord
@@ -70,6 +77,7 @@ namespace Wingman
 
     struct PlayerRecords : Answer
     {
+        std::string patch; // "all" for all of them, empty if there are no kills
         std::map<BossKey, BossRecord> by_boss;
     };
 
@@ -97,6 +105,8 @@ namespace Wingman
     /* The ten best of the raid leaderboard in the current patch */
     const Leaderboard &TopPlayers();
     const PlayerKills &KillsOf(const std::string &account);
+    /* Needs all data of the player, which are some MB. */
+    const PatchKills &PatchKillsOf(const std::string &account);
     const PlayerRecords &RecordsOf(const std::string &account, bool all_patches);
     const PlayerRanks &RanksOf(const std::string &account);
     /* The next calls load everything of this player again. */

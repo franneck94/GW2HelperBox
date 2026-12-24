@@ -33,6 +33,7 @@ namespace
     Requests<Wingman::Bosses> boss_requests; // only one, without an account
     Requests<Wingman::Leaderboard> leaderboard_requests; // only one, without an account
     Requests<Wingman::PlayerKills> kill_requests;
+    Requests<Wingman::PatchKills> patch_kill_requests;
     Requests<Wingman::PlayerRecords> patch_record_requests;
     Requests<Wingman::PlayerRecords> all_record_requests;
     Requests<Wingman::PlayerRanks> rank_requests;
@@ -130,6 +131,20 @@ namespace
             leaderboard.players.resize(TOP_PLAYERS);
     }
 
+    Wingman::KillsByBoss parse_kills_by_boss(const json &data)
+    {
+        Wingman::KillsByBoss by_boss;
+        for (const auto &[boss, kills] : data.items())
+        {
+            for (const auto &[name, count] : kills.items())
+            {
+                if (const auto *spec = find_spec(name); spec != nullptr && count.get<int>() > 0)
+                    by_boss[parse_boss_key(boss)][spec] = count.get<int>();
+            }
+        }
+        return by_boss;
+    }
+
     void parse_kills(Wingman::PlayerKills &player, const json &data)
     {
         if (!data.contains("kp"))
@@ -146,31 +161,35 @@ namespace
                     player.groups.push_back(group.get<std::string>());
             }
         }
-        for (const auto &[boss, kills] : data.at("kp").items())
+        player.by_boss = parse_kills_by_boss(data.at("kp"));
+    }
+
+    void parse_patch_kills(Wingman::PatchKills &player, const json &data)
+    {
+        const auto patches = data.find("kpPerPatch");
+        if (patches == data.end() || !patches->is_object())
         {
-            for (const auto &[name, count] : kills.items())
-            {
-                if (const auto *spec = find_spec(name); spec != nullptr && count.get<int>() > 0)
-                    player.by_boss[parse_boss_key(boss)][spec] = count.get<int>();
-            }
+            player.error = "Wingman only knows the kills of all time.";
+            return;
         }
+        for (const auto &[patch, kills] : patches->items())
+            player.by_patch[patch] = parse_kills_by_boss(kills);
     }
 
     /* The answer has one entry per patch, "all" is the best of them. */
-    const json *find_patch(const json &data, const char *key)
+    std::string find_patch(const json &data, const char *key)
     {
         const auto patches = data.find(key);
         if (patches == data.end() || !patches->is_object() || patches->empty())
-            return nullptr;
-        const auto all = patches->find("all");
-        return all != patches->end() ? &*all : &*patches->begin();
+            return {};
+        return patches->contains("all") ? "all" : patches->begin().key();
     }
 
     void parse_records(Wingman::PlayerRecords &player, const json &data)
     {
-        if (const auto *bosses = find_patch(data, "topPerformances"); bosses != nullptr)
+        if (const auto patch = find_patch(data, "topPerformances"); !patch.empty())
         {
-            for (const auto &[boss, specs] : bosses->items())
+            for (const auto &[boss, specs] : data.at("topPerformances").at(patch).items())
             {
                 const auto best = specs.find("overall");
                 if (best == specs.end())
@@ -182,9 +201,10 @@ namespace
                 record.dps_log = text_of(*best, "link");
             }
         }
-        if (const auto *bosses = find_patch(data, "topBossTimes"); bosses != nullptr)
+        player.patch = find_patch(data, "topBossTimes");
+        if (!player.patch.empty())
         {
-            for (const auto &[boss, time] : bosses->items())
+            for (const auto &[boss, time] : data.at("topBossTimes").at(player.patch).items())
             {
                 auto &record = player.by_boss[parse_boss_key(boss)];
                 record.duration_ms = time.value("durationMS", 0);
@@ -223,6 +243,11 @@ const Wingman::PlayerKills &Wingman::KillsOf(const std::string &account)
     return get(kill_requests, account, "/api/kp?account=" + HTTPClient::EncodeUrl(account), parse_kills);
 }
 
+const Wingman::PatchKills &Wingman::PatchKillsOf(const std::string &account)
+{
+    return get(patch_kill_requests, account, "/api/playerStats?account=" + HTTPClient::EncodeUrl(account), parse_patch_kills);
+}
+
 const Wingman::PlayerRecords &Wingman::RecordsOf(const std::string &account, const bool all_patches)
 {
     return get(all_patches ? all_record_requests : patch_record_requests, account,
@@ -238,6 +263,7 @@ const Wingman::PlayerRanks &Wingman::RanksOf(const std::string &account)
 void Wingman::Forget(const std::string &account)
 {
     kill_requests.erase(account);
+    patch_kill_requests.erase(account);
     patch_record_requests.erase(account);
     all_record_requests.erase(account);
     rank_requests.erase(account);

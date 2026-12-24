@@ -16,6 +16,7 @@ All notable changes to this project will be documented in this file.
 - Added a list of players to pick from to the Wingman tab: your own account, your squad, and the top 10 of the raid leaderboard.
 - The Raider Card in the Wingman tab is now always shown, and the copied picture has twice the resolution.
 - Fixed the most played specs in the Wingman tab not matching the Wingman website, as golem kills were missing.
+- Fixed the kills and most played specs in the boss table of the Wingman tab always being those of all time, also for the current patch.
 
 ## 1.6.0
 
