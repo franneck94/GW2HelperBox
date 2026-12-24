@@ -1,0 +1,56 @@
+#pragma once
+
+#include <vector>
+
+#include "imgui.h"
+
+namespace Theme
+{
+    inline const auto GOLD_COLOR = ImVec4(1.0f, 0.82f, 0.36f, 1.0f);
+    inline const auto SILVER_COLOR = ImVec4(0.76f, 0.79f, 0.84f, 1.0f);
+    inline const auto COPPER_COLOR = ImVec4(0.87f, 0.55f, 0.36f, 1.0f);
+    inline const auto MUTED_TEXT_COLOR = ImVec4(0.55f, 0.58f, 0.64f, 1.0f);
+    inline const auto WARNING_TEXT_COLOR = ImVec4(0.96f, 0.47f, 0.43f, 1.0f);
+    inline const auto OUTDATED_SECTION_COLOR = ImVec4(0.42f, 0.19f, 0.18f, 1.0f);
+    inline const auto CURRENT_SECTION_COLOR = ImVec4(0.16f, 0.34f, 0.26f, 1.0f);
+
+    /* The style of the addon window. It is only active during the lifetime of this object, as all addons share one ImGui style. */
+    class Scope
+    {
+    public:
+        Scope();
+        ~Scope();
+        Scope(const Scope &) = delete;
+        Scope &operator=(const Scope &) = delete;
+
+    private:
+        int color_count = 0;
+        int var_count = 0;
+    };
+
+    /* Places items from left to right in one to three columns, depending on the window width. Each item is directly below the previous one of its column. */
+    class ColumnLayout
+    {
+    public:
+        ColumnLayout();
+        void BeginItem();
+        void EndItem();
+        /* Continues below the longest column. */
+        void End();
+        float ItemWidth() const { return item_width; }
+
+    private:
+        ImVec2 start;
+        float item_width = 0.0f;
+        std::vector<float> column_ends;
+        size_t next_column = 0;
+    };
+
+    void BeginCard(const char *title, const ImVec2 &size);
+    void EndCard();
+    /* The height of a card with the given number of text lines and input rows, without the title. */
+    float CardHeight(int text_lines, int frame_rows, float extra_height = 0.0f);
+
+    void CoinText(long long copper);
+    void CoinText(long long copper, const ImVec4 &color);
+}

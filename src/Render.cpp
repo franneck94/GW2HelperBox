@@ -27,6 +27,7 @@
 #include <list>
 #include <map>
 #include <mutex>
+#include <numeric>
 #include <ranges>
 #include <string>
 #include <string_view>
@@ -53,6 +54,7 @@
 #include "SquadNotes.h"
 #include "SquadNotesSync.h"
 #include "Types.h"
+#include "Theme.h"
 
 #ifdef GW2HB_WITH_GW2_RE
 #include "gw2re/ui/BlockListExport.h"
@@ -526,11 +528,97 @@ namespace
             ImGui::EndTooltip();
         }
         ImGui::TableNextColumn();
-        ImGui::Text("%d", price.gold);
+        ImGui::TextColored(Theme::GOLD_COLOR, "%d", price.gold);
         ImGui::TableNextColumn();
-        ImGui::Text("%d", price.silver);
+        ImGui::TextColored(Theme::SILVER_COLOR, "%d", price.silver);
         ImGui::TableNextColumn();
-        ImGui::Text("%d", price.copper);
+        ImGui::TextColored(Theme::COPPER_COLOR, "%d", price.copper);
+    }
+
+    void render_api_keys()
+    {
+        static char main_key[256] = {};
+        static char new_label[64] = {};
+        static char new_key[256] = {};
+        static auto hide_keys = false;
+        static auto initialized = false;
+        if (!initialized)
+        {
+            strncpy_s(main_key, Settings::APIKey.c_str(), _TRUNCATE);
+            initialized = true;
+        }
+
+        const auto key_flags = hide_keys ? ImGuiInputTextFlags_Password : ImGuiInputTextFlags_None;
+        ImGui::TextDisabled("API keys: \"Main\" is used in all tabs, the others in Completions and Characters.");
+
+        const ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
+        if (ImGui::BeginTable("APIKeysTable", 3, flags))
+        {
+            ImGui::TableSetupColumn("Account", ImGuiTableColumnFlags_WidthFixed, 150.0f);
+            ImGui::TableSetupColumn("API Key", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableSetupColumn("##Action", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("Remove").x + ImGui::GetStyle().FramePadding.x * 2.0f);
+            ImGui::TableHeadersRow();
+
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted("Main");
+            ImGui::TableNextColumn();
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            ImGui::InputTextWithHint("##MainKey", "No API key set", main_key, sizeof(main_key), key_flags);
+            ImGui::TableNextColumn();
+            if (ImGui::Button("Save", ImVec2(-FLT_MIN, 0.0f)))
+            {
+                Settings::APIKey = main_key;
+                Settings::Save(Globals::SettingsPath);
+            }
+
+            auto remove_index = -1;
+            for (auto i = 0; i < static_cast<int>(Settings::SecondaryAPIKeys.size()); ++i)
+            {
+                auto &account = Settings::SecondaryAPIKeys[i];
+                ImGui::PushID(i);
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextUnformatted(account.name.c_str());
+                ImGui::TableNextColumn();
+                ImGui::SetNextItemWidth(-FLT_MIN);
+                ImGui::InputText("##Key", account.api_key.data(), account.api_key.size() + 1, key_flags | ImGuiInputTextFlags_ReadOnly);
+                ImGui::TableNextColumn();
+                if (ImGui::Button("Remove", ImVec2(-FLT_MIN, 0.0f)))
+                    remove_index = i;
+                ImGui::PopID();
+            }
+
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            ImGui::InputTextWithHint("##NewLabel", "Account name", new_label, sizeof(new_label));
+            ImGui::TableNextColumn();
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            ImGui::InputTextWithHint("##NewKey", "API key of another account", new_key, sizeof(new_key), key_flags);
+            ImGui::TableNextColumn();
+            if (ImGui::Button("Add", ImVec2(-FLT_MIN, 0.0f)) && new_key[0] != '\0')
+            {
+                const auto label = new_label[0] != '\0'
+                                       ? std::string(new_label)
+                                       : "Account " + std::to_string(Settings::SecondaryAPIKeys.size() + 1);
+                Settings::SecondaryAPIKeys.push_back(SecondaryAccount{label, new_key});
+                Settings::Save(Globals::SettingsPath);
+                new_label[0] = '\0';
+                new_key[0] = '\0';
+            }
+            ImGui::EndTable();
+
+            if (remove_index != -1)
+            {
+                Settings::SecondaryAPIKeys.erase(Settings::SecondaryAPIKeys.begin() + remove_index);
+                Settings::Save(Globals::SettingsPath);
+            }
+        }
+
+        ImGui::Checkbox("Hide API Keys", &hide_keys);
     }
 
     Price copper_to_price(int copper)
@@ -825,14 +913,11 @@ namespace
         {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted("No outdated orders found.");
+            ImGui::TextDisabled(show_difference ? "No outdated orders found." : "No orders found.");
         }
 
         for (const auto &order : orders)
         {
-            const auto my_price = copper_to_price(order.my_price);
-            const auto curr_price = copper_to_price(order.curr_price);
-
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(order.item_name.c_str());
@@ -845,14 +930,16 @@ namespace
             ImGui::TableNextColumn();
             ImGui::Text("%d", order.quantity);
             ImGui::TableNextColumn();
-            ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "%dg %ds %dc", my_price.gold, my_price.silver, my_price.copper);
+            if (show_difference)
+                Theme::CoinText(order.my_price, Theme::WARNING_TEXT_COLOR);
+            else
+                Theme::CoinText(order.my_price);
             ImGui::TableNextColumn();
-            ImGui::Text("%dg %ds %dc", curr_price.gold, curr_price.silver, curr_price.copper);
+            Theme::CoinText(order.curr_price);
             if (show_difference)
             {
-                const auto difference = copper_to_price(std::abs(order.curr_price - order.my_price));
                 ImGui::TableNextColumn();
-                ImGui::Text("%dg %ds %dc", difference.gold, difference.silver, difference.copper);
+                Theme::CoinText(std::abs(order.curr_price - order.my_price));
             }
         }
 
@@ -905,7 +992,7 @@ namespace
         {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted("No tracked materials in outdated orders.");
+            ImGui::TextDisabled("No tracked materials in outdated orders.");
         }
 
         for (const auto &[name, qty] : totals)
@@ -1064,18 +1151,18 @@ namespace
 
 }
 
-int Render::render_table(const std::string &request_id)
+void Render::render_table(const std::string &request_id, const float width)
 {
     const auto &kv = data.api_data[request_id];
     if (API::COMMANDS.find(request_id) == API::COMMANDS.end() || data.api_data.find(request_id) == data.api_data.end() || data.api_data[request_id].empty())
     {
         ImGui::Text("No data yet for %s", request_id.c_str());
 
-        return -1;
+        return;
     }
 
     ImGuiTableFlags flags = ImGuiTableFlags_Borders;
-    if (ImGui::BeginTable(("Prices##" + request_id).c_str(), 4, flags))
+    if (ImGui::BeginTable(("Prices##" + request_id).c_str(), 4, flags, ImVec2(width, 0.0f)))
     {
         const std::string url = get_url_for_request_id(request_id);
         RenderUI::render_table_header(request_id, url);
@@ -1085,22 +1172,20 @@ int Render::render_table(const std::string &request_id)
 
         ImGui::EndTable();
     }
-
-    return static_cast<int>(ImGui::GetCursorPosY());
 }
 
-int Render::render_custom_item_table(const std::string &request_id, const std::string &display_name)
+void Render::render_custom_item_table(const std::string &request_id, const std::string &display_name, const float width)
 {
     const auto it = data.api_data.find(request_id);
     if (it == data.api_data.end() || it->second.empty())
     {
         ImGui::Text("No data yet for item %s", display_name.c_str());
 
-        return -1;
+        return;
     }
 
     ImGuiTableFlags flags = ImGuiTableFlags_Borders;
-    if (ImGui::BeginTable(("Prices##" + request_id).c_str(), 4, flags))
+    if (ImGui::BeginTable(("Prices##" + request_id).c_str(), 4, flags, ImVec2(width, 0.0f)))
     {
         RenderUI::render_table_header(display_name, "", true);
 
@@ -1110,8 +1195,6 @@ int Render::render_custom_item_table(const std::string &request_id, const std::s
 
         ImGui::EndTable();
     }
-
-    return static_cast<int>(ImGui::GetCursorPosY());
 }
 
 void Render::top_section_child()
@@ -1135,7 +1218,8 @@ void Render::top_section_child()
     }
 
     const auto window_width = ImGui::GetWindowContentRegionWidth();
-    ImGui::BeginChild("TopSection", ImVec2(window_width, 64.0f), false, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    const auto top_section_height = ImGui::GetFrameHeightWithSpacing() * 2.0f + ImGui::GetStyle().ItemSpacing.y * 4.0f;
+    ImGui::BeginChild("TopSection", ImVec2(window_width, top_section_height), false, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
     RenderUI::render_top_controls(data, last_refresh_time);
     ImGui::Spacing();
@@ -1145,13 +1229,8 @@ void Render::top_section_child()
     ImGui::EndChild();
 }
 
-void Render::render_tables_for_commands(const std::set<std::string> &commands, uint32_t &idx)
+void Render::render_tables_for_commands(const std::set<std::string> &commands, Theme::ColumnLayout &layout)
 {
-    const auto window_width = ImGui::GetWindowContentRegionWidth();
-    const auto large_window = window_width > 450.0F;
-    const auto very_large_window = window_width > 750.0F;
-    const auto child_size = ImVec2(window_width * (very_large_window ? 0.33f : (large_window ? 0.5f : 1.0F)), TABLE_HEIGHT_PX);
-
     for (const auto command : commands)
     {
         const auto category_it = API::COMMAND_CATEGORY.find(command);
@@ -1166,14 +1245,9 @@ void Render::render_tables_for_commands(const std::set<std::string> &commands, u
         if (!matches_filter)
             continue;
 
-        ImGui::BeginChild(("tableChild" + std::to_string(idx)).c_str(), child_size, false, ImGuiWindowFlags_AlwaysAutoResize);
-        const auto table_height = render_table(command);
-        ImGui::EndChild();
-        if (very_large_window && (idx % 3 != 2))
-            ImGui::SameLine();
-        else if (!very_large_window && large_window && (idx % 2 == 0))
-            ImGui::SameLine();
-        ++idx;
+        layout.BeginItem();
+        render_table(command, layout.ItemWidth());
+        layout.EndItem();
     }
 }
 
@@ -1193,13 +1267,14 @@ void Render::table_child()
 
     ImGui::BeginChild("ScrollableContent", ImVec2(window_width, -1.0), false, ImGuiWindowFlags_AlwaysAutoResize);
 
-    auto idx = 0U;
-    render_tables_for_commands(API::CRAFT_COMMANDS, idx);
-    render_tables_for_commands(API::GEAR_COMMANDS, idx);
-    render_tables_for_commands(API::FORGE_COMMANDS, idx);
-    render_tables_for_commands(API::RUNE_COMMANDS, idx);
-    render_tables_for_commands(API::SIGIL_COMMANDS, idx);
-    render_tables_for_commands(API::RELIC_COMMANDS, idx);
+    auto layout = Theme::ColumnLayout{};
+    render_tables_for_commands(API::CRAFT_COMMANDS, layout);
+    render_tables_for_commands(API::GEAR_COMMANDS, layout);
+    render_tables_for_commands(API::FORGE_COMMANDS, layout);
+    render_tables_for_commands(API::RUNE_COMMANDS, layout);
+    render_tables_for_commands(API::SIGIL_COMMANDS, layout);
+    render_tables_for_commands(API::RELIC_COMMANDS, layout);
+    layout.End();
 
     ImGui::Spacing();
     ImGui::Separator();
@@ -1235,43 +1310,33 @@ void Render::my_orders_child()
         ImGui::TextColored(ImVec4(1.0f, 0.0f, 0.0f, 1.0f), "%s", data.my_orders_error.c_str());
 
     ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::Spacing();
 
     ImGui::SetNextItemOpen(true, ImGuiCond_Once);
-    if (ImGui::CollapsingHeader(("Buy Orders (Not Highest Bid) (" + std::to_string(data.my_orders_buys.size()) + ")###MyOrdersBuysHeader").c_str()))
+    if (render_section_header("Buy Orders (Not Highest Bid) (" + std::to_string(data.my_orders_buys.size()) + ")###MyOrdersBuysHeader", Theme::OUTDATED_SECTION_COLOR))
         render_my_orders_table("MyOrdersBuysTable", data.my_orders_buys, true);
 
     ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::Spacing();
 
     ImGui::SetNextItemOpen(true, ImGuiCond_Once);
-    if (ImGui::CollapsingHeader(("Sell Orders (Not Lowest Sell) (" + std::to_string(data.my_orders_sells.size()) + ")###MyOrdersSellsHeader").c_str()))
+    if (render_section_header("Sell Orders (Not Lowest Sell) (" + std::to_string(data.my_orders_sells.size()) + ")###MyOrdersSellsHeader", Theme::OUTDATED_SECTION_COLOR))
         render_my_orders_table("MyOrdersSellsTable", data.my_orders_sells, true);
 
     ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::Spacing();
 
     ImGui::SetNextItemOpen(false, ImGuiCond_Once);
-    if (ImGui::CollapsingHeader(("Buy Orders (Highest Bid) (" + std::to_string(data.my_orders_buys_current.size()) + ")###MyOrdersBuysCurrentHeader").c_str()))
+    if (render_section_header("Buy Orders (Highest Bid) (" + std::to_string(data.my_orders_buys_current.size()) + ")###MyOrdersBuysCurrentHeader", Theme::CURRENT_SECTION_COLOR))
         render_my_orders_table("MyOrdersBuysCurrentTable", data.my_orders_buys_current, false);
 
     ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::Spacing();
 
     ImGui::SetNextItemOpen(false, ImGuiCond_Once);
-    if (ImGui::CollapsingHeader(("Sell Orders (Lowest Sell) (" + std::to_string(data.my_orders_sells_current.size()) + ")###MyOrdersSellsCurrentHeader").c_str()))
+    if (render_section_header("Sell Orders (Lowest Sell) (" + std::to_string(data.my_orders_sells_current.size()) + ")###MyOrdersSellsCurrentHeader", Theme::CURRENT_SECTION_COLOR))
         render_my_orders_table("MyOrdersSellsCurrentTable", data.my_orders_sells_current, false);
 
     ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::Spacing();
 
     ImGui::SetNextItemOpen(false, ImGuiCond_Once);
-    if (ImGui::CollapsingHeader("Tracked Material Totals (Elder Wood, Mithril, T5 & T6 Mats)###MyOrdersMaterialTotalsHeader"))
+    if (render_section_header("Tracked Material Totals (Elder Wood, Mithril, T5 & T6 Mats)###MyOrdersMaterialTotalsHeader", ImGui::GetStyleColorVec4(ImGuiCol_Header)))
         render_my_orders_material_totals_table(data.my_orders_buys, data.my_orders_sells);
 
     if (copied_name_popup_requested)
@@ -1969,24 +2034,38 @@ void Render::characters_child()
 
     ImGui::Spacing();
 
-    /* the name column takes the remaining width, unless the columns have to be scrolled sideways */
-    const auto is_narrow = ImGui::GetContentRegionAvail().x < characters_table_width;
+    /* the name column takes a quarter of the width and the others share the rest, unless the columns have to be scrolled sideways */
+    const auto available_width = ImGui::GetContentRegionAvail().x;
+    const auto is_narrow = available_width < characters_table_width;
+    auto column_widths = characters_column_widths;
+    if (is_narrow)
+        column_widths.fill(0.0f);
+    else
+    {
+        const auto content_width = std::accumulate(column_widths.begin(), column_widths.end(), 0.0f);
+        const auto other_columns_width = content_width - column_widths[0];
+        const auto usable_width = available_width - (characters_table_width - content_width);
+        column_widths[0] = max(column_widths[0], min(available_width * 0.25f, usable_width - other_columns_width));
+        const auto extra_width = (usable_width - column_widths[0] - other_columns_width) / static_cast<float>(column_widths.size() - 1);
+        for (auto &width : column_widths | std::views::drop(1))
+            width += extra_width;
+    }
+    const auto column_flags = is_narrow ? ImGuiTableColumnFlags_WidthFixed : ImGuiTableColumnFlags_WidthStretch;
     const ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg |
                                   ImGuiTableFlags_Sortable | ImGuiTableFlags_ScrollY |
                                   (is_narrow ? ImGuiTableFlags_ScrollX : ImGuiTableFlags_None);
-    const auto table_width = min(ImGui::GetContentRegionAvail().x, max(characters_table_width, 1000.0f));
-    if (ImGui::BeginTable(is_narrow ? "CharactersTable" : "WideCharactersTable", 9, flags, ImVec2(table_width, 400.0f)))
+    if (ImGui::BeginTable(is_narrow ? "CharactersTable" : "WideCharactersTable", 9, flags, ImVec2(0.0f, 400.0f)))
     {
         ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableSetupColumn("Name", (is_narrow ? ImGuiTableColumnFlags_WidthFixed : ImGuiTableColumnFlags_WidthStretch) | ImGuiTableColumnFlags_DefaultSort, 0.0f, 0);
-        ImGui::TableSetupColumn("Lvl", ImGuiTableColumnFlags_WidthFixed, 0.0f, 1);
-        ImGui::TableSetupColumn("Profession", ImGuiTableColumnFlags_WidthFixed, 0.0f, 2);
-        ImGui::TableSetupColumn("Race", ImGuiTableColumnFlags_WidthFixed, 0.0f, 3);
-        ImGui::TableSetupColumn("Played", ImGuiTableColumnFlags_WidthFixed, 0.0f, 4);
-        ImGui::TableSetupColumn("Created", ImGuiTableColumnFlags_WidthFixed, 0.0f, 5);
-        ImGui::TableSetupColumn("Deaths", ImGuiTableColumnFlags_WidthFixed, 0.0f, 6);
-        ImGui::TableSetupColumn("Deaths/h", ImGuiTableColumnFlags_WidthFixed, 0.0f, 7);
-        ImGui::TableSetupColumn("Slots", ImGuiTableColumnFlags_WidthFixed, 0.0f, 8);
+        ImGui::TableSetupColumn("Name", column_flags | ImGuiTableColumnFlags_DefaultSort, column_widths[0], 0);
+        ImGui::TableSetupColumn("Lvl", column_flags, column_widths[1], 1);
+        ImGui::TableSetupColumn("Profession", column_flags, column_widths[2], 2);
+        ImGui::TableSetupColumn("Race", column_flags, column_widths[3], 3);
+        ImGui::TableSetupColumn("Played", column_flags, column_widths[4], 4);
+        ImGui::TableSetupColumn("Created", column_flags, column_widths[5], 5);
+        ImGui::TableSetupColumn("Deaths", column_flags, column_widths[6], 6);
+        ImGui::TableSetupColumn("Deaths/h", column_flags, column_widths[7], 7);
+        ImGui::TableSetupColumn("Slots", column_flags, column_widths[8], 8);
         ImGui::TableHeadersRow();
 
         if (auto *sort_specs = ImGui::TableGetSortSpecs();
@@ -2061,8 +2140,10 @@ void Render::characters_child()
                 ImGui::TextDisabled("-");
         }
 
-        const auto *table = ImGui::GetCurrentContext()->CurrentTable;
+        auto *table = ImGui::GetCurrentContext()->CurrentTable;
         ImGui::EndTable();
+        for (auto column = 0; column < table->ColumnsCount; ++column)
+            characters_column_widths[column] = ImGui::TableGetColumnWidthAuto(table, &table->Columns[column]);
         characters_table_width = table->ColumnsAutoFitWidth + ImGui::GetStyle().ScrollbarSize;
     }
 
@@ -2165,7 +2246,7 @@ void Render::render_infinite_gathering_tools()
     }
 
     constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
-    if (ImGui::BeginTable("InfiniteGatheringToolsTable", 4, flags, ImVec2(min(ImGui::GetContentRegionAvail().x, 1000.0f), 0.0f)))
+    if (ImGui::BeginTable("InfiniteGatheringToolsTable", 4, flags))
     {
         ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("Harvesting", ImGuiTableColumnFlags_WidthStretch);
@@ -2414,12 +2495,6 @@ void Render::initialize_memory_reader()
             Settings::Settings["MemoryBookmarks"] = bookmarks;
             Settings::Save(Globals::SettingsPath);
         },
-        .http_get = [](const std::wstring &url)
-        { return HTTPClient::GetRequestAsync(url); },
-        .subscribe_event = Globals::APIDefs->Events_Subscribe,
-        .unsubscribe_event = Globals::APIDefs->Events_Unsubscribe,
-        .is_rtapi_loaded = []
-        { return Globals::RTAPIData != nullptr && Globals::RTAPIData->GameBuild != 0; },
     });
 #endif
 }
@@ -3318,9 +3393,6 @@ void Render::collections_child()
     if (ImGui::Combo("##CollectionsSortDirection", &direction_index, direction_labels, IM_ARRAYSIZE(direction_labels)))
         collections_sort_ascending = direction_index == 0;
 
-    ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "All open weapon collections  Order: %s | Insta: %s | Diff: %s",
-                       coins_str(grand_total_buy_order).c_str(), coins_str(grand_total_instant_buy).c_str(),
-                       signed_coins_str(grand_total_diff).c_str());
     ImGui::Separator();
 
     ImGui::BeginChild("CollectionsContent");
@@ -3329,18 +3401,25 @@ void Render::collections_child()
     {
         ImGui::Indent();
 
+        ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "All open weapon collections  Order: %s | Insta: %s | Diff: %s",
+                           coins_str(grand_total_buy_order).c_str(), coins_str(grand_total_instant_buy).c_str(),
+                           signed_coins_str(grand_total_diff).c_str());
+        ImGui::Spacing();
         ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), "Locked (%zu)", priced.size());
         ImGui::Separator();
 
         for (const auto &entry : priced)
             render_locked_collection(entry, true);
 
-        ImGui::Spacing();
-        ImGui::TextColored(ImVec4(0.7f, 0.7f, 0.7f, 1.0f), "Locked - No Price Data (%zu)", no_price.size());
-        ImGui::Separator();
+        if (!no_price.empty())
+        {
+            ImGui::Spacing();
+            ImGui::TextColored(ImVec4(0.7f, 0.7f, 0.7f, 1.0f), "Locked - No Price Data (%zu)", no_price.size());
+            ImGui::Separator();
 
-        for (const auto &entry : no_price)
-            render_locked_collection(entry, true);
+            for (const auto &entry : no_price)
+                render_locked_collection(entry, true);
+        }
 
         ImGui::Spacing();
         ImGui::Separator();
@@ -3509,15 +3588,13 @@ void Render::delivery_child()
         ImGui::TextColored(ImVec4(1.0f, 0.0f, 0.0f, 1.0f), "%s", delivery_error.c_str());
 
     ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::Spacing();
 
     if (!delivery_loaded || !delivery_error.empty())
         return;
 
-    const auto coins = copper_to_price(static_cast<int>(delivery_coins));
-    ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "Coins to collect: %dg %ds %dc",
-                       coins.gold, coins.silver, coins.copper);
+    ImGui::TextUnformatted("Coins to collect:");
+    ImGui::SameLine();
+    Theme::CoinText(delivery_coins);
 
     ImGui::Spacing();
 
@@ -3533,7 +3610,7 @@ void Render::delivery_child()
     {
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
-        ImGui::TextUnformatted("No items to pick up.");
+        ImGui::TextDisabled("No items to pick up.");
     }
 
     for (const auto &[id, count] : delivery_items)
@@ -3593,11 +3670,6 @@ void Render::watchlist_child()
         return;
     }
 
-    const auto window_width = ImGui::GetWindowContentRegionWidth();
-    const auto large_window = window_width > 450.0F;
-    const auto very_large_window = window_width > 750.0F;
-    const auto child_size = ImVec2(window_width * (very_large_window ? 0.33f : (large_window ? 0.5f : 1.0F)), TABLE_HEIGHT_PX + 90.0f);
-
     auto settings_changed = false;
     for (const auto &custom_item : Settings::CustomItems)
     {
@@ -3611,12 +3683,13 @@ void Render::watchlist_child()
     }
 
     auto remove_id = -1;
-    auto idx = 0U;
+    auto layout = Theme::ColumnLayout{};
     for (const auto &custom_item : Settings::CustomItems)
     {
         const auto item_id = custom_item.item_id;
         const auto display_name = custom_item.name.empty() ? std::to_string(item_id) : custom_item.name;
-        ImGui::BeginChild(("watchlistChild" + std::to_string(idx)).c_str(), child_size, false, ImGuiWindowFlags_AlwaysAutoResize);
+        layout.BeginItem();
+        ImGui::PushID(item_id);
 
         if (ImGui::SmallButton(("Remove##" + std::to_string(item_id)).c_str()))
             remove_id = item_id;
@@ -3638,15 +3711,12 @@ void Render::watchlist_child()
             settings_changed = true;
         }
 
-        render_custom_item_table("custom_" + std::to_string(item_id), display_name);
+        render_custom_item_table("custom_" + std::to_string(item_id), display_name, layout.ItemWidth());
 
-        ImGui::EndChild();
-        if (very_large_window && (idx % 3 != 2))
-            ImGui::SameLine();
-        else if (!very_large_window && large_window && (idx % 2 == 0))
-            ImGui::SameLine();
-        ++idx;
+        ImGui::PopID();
+        layout.EndItem();
     }
+    layout.End();
 
     if (remove_id != -1)
     {
@@ -4130,109 +4200,57 @@ void Render::calculators_child()
     const auto side_by_side = available_width >= 688.0f;
     const auto child_width = side_by_side ? (available_width - item_spacing) * 0.5f : available_width;
 
-    ImGui::BeginChild("ProfitCalculator", ImVec2(child_width, 170.0f), false);
-    RenderUI::render_profit_calculator();
-    ImGui::EndChild();
-
+    RenderUI::render_profit_calculator(child_width);
     if (side_by_side)
         ImGui::SameLine();
+    RenderUI::render_gem_gold_calculator(child_width);
 
-    ImGui::BeginChild("GemExchangeCalculator", ImVec2(child_width, 170.0f), false);
-    RenderUI::render_gem_gold_calculator();
-    ImGui::EndChild();
-
-    ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::Spacing();
-    RenderUI::render_krait_materials_calculator();
+    RenderUI::render_krait_materials_calculator(data, child_width, side_by_side);
 
     ImGui::EndChild();
 }
 
 void Render::settings_child()
 {
-    static char api_key[256] = {};
-    static bool initialized = false;
-    if (!initialized)
+    const auto checkbox = [](const char *label, bool &value)
     {
-        strncpy_s(api_key, Settings::APIKey.c_str(), _TRUNCATE);
-        initialized = true;
-    }
-
-    ImGui::TextUnformatted("API Key");
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(300.0f);
-    ImGui::InputText("##APIKey", api_key, sizeof(api_key));
-    ImGui::SameLine();
-
-    if (ImGui::Button("Save API Key"))
-    {
-        Settings::APIKey = api_key;
-        Settings::Save(Globals::SettingsPath);
-    }
-
-    ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::Spacing();
-
-    ImGui::TextUnformatted("Secondary API Keys (used only for the Completions tab)");
-
-    static char secondary_label[64] = {};
-    static char secondary_key[256] = {};
-    ImGui::TextUnformatted("Label");
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(120.0f);
-    ImGui::InputText("##SecondaryLabel", secondary_label, sizeof(secondary_label));
-    ImGui::SameLine();
-    ImGui::TextUnformatted("Key");
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(260.0f);
-    ImGui::InputText("##SecondaryKey", secondary_key, sizeof(secondary_key));
-    ImGui::SameLine();
-    if (ImGui::Button("Add##SecondaryKey"))
-    {
-        if (secondary_key[0] != '\0')
-        {
-            const auto label = secondary_label[0] != '\0'
-                                   ? std::string(secondary_label)
-                                   : "Account " + std::to_string(Settings::SecondaryAPIKeys.size() + 1);
-            Settings::SecondaryAPIKeys.push_back(SecondaryAccount{label, secondary_key});
+        if (ImGui::Checkbox(label, &value))
             Settings::Save(Globals::SettingsPath);
-            secondary_label[0] = '\0';
-            secondary_key[0] = '\0';
-        }
-    }
+    };
 
-    auto remove_secondary = -1;
-    for (auto i = 0; i < static_cast<int>(Settings::SecondaryAPIKeys.size()); ++i)
-    {
-        const auto &account = Settings::SecondaryAPIKeys[i];
-        ImGui::BulletText("%s", account.name.c_str());
-        ImGui::SameLine();
-        if (ImGui::SmallButton(("Remove##Secondary" + std::to_string(i)).c_str()))
-            remove_secondary = i;
-    }
+    const auto available_width = ImGui::GetContentRegionAvail().x;
+    const auto side_by_side = available_width >= 688.0f;
+    const auto card_width = side_by_side ? (available_width - ImGui::GetStyle().ItemSpacing.x) * 0.5f : available_width;
+    const auto card_size = ImVec2(card_width, Theme::CardHeight(0, 3));
 
-    if (remove_secondary != -1)
-    {
-        Settings::SecondaryAPIKeys.erase(Settings::SecondaryAPIKeys.begin() + remove_secondary);
-        Settings::Save(Globals::SettingsPath);
-    }
-
+    /* header, main account, the other accounts and the row to add one */
+    const auto &style = ImGui::GetStyle();
+    const auto api_keys_table_height = ImGui::GetTextLineHeight() + style.CellPadding.y * 2.0f +
+                                       (ImGui::GetFrameHeight() + style.CellPadding.y * 2.0f) * static_cast<float>(Settings::SecondaryAPIKeys.size() + 2);
+    Theme::BeginCard("General", ImVec2(available_width, Theme::CardHeight(1, 3, api_keys_table_height + style.ItemSpacing.y * 3.0f)));
+    render_api_keys();
     ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::Spacing();
-
+    checkbox("Hide Notifications While In Combat", Settings::HideNotificationsInCombat);
     if (ImGui::Button("Open Settings Folder"))
     {
         const auto settings_folder = Globals::SettingsPath.parent_path().string();
         ShellExecuteA(nullptr, "open", settings_folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     }
+    Theme::EndCard();
 
-    ImGui::Spacing();
+    Theme::BeginCard("Prices", card_size);
+    checkbox("Launch Scripts in Background", Settings::ScriptsInBackground);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Ecto Rate for Salvaging");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(120.0f);
+    if (ImGui::InputFloat("##EctoRate", &Settings::EctoRate, 0.01f, 1.0f, "%.2f"))
+    {
+        Settings::EctoRate = std::clamp(Settings::EctoRate, 0.0f, 1.0f);
+        Settings::Save(Globals::SettingsPath);
+    }
     if (ImGui::Button("Update Scripts"))
         ImGui::OpenPopup("Confirm Script Update");
-
     if (ImGui::BeginPopupModal("Confirm Script Update", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
     {
         ImGui::TextUnformatted("Download the latest scripts?");
@@ -4246,39 +4264,26 @@ void Render::settings_child()
             ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
+    Theme::EndCard();
 
-    if (ImGui::Checkbox("Launch Scripts in Background", &Settings::ScriptsInBackground))
-        Settings::Save(Globals::SettingsPath);
+    if (side_by_side)
+        ImGui::SameLine();
+    Theme::BeginCard("Orders", card_size);
+    checkbox("Show Outdated Orders Popup", Settings::ShowOutdatedOrders);
+    Theme::EndCard();
 
-    if (ImGui::Checkbox("Show Outdated Orders Popup", &Settings::ShowOutdatedOrders))
-        Settings::Save(Globals::SettingsPath);
+    Theme::BeginCard("Collections", card_size);
+    checkbox("Show Silver in Prices", Settings::ShowCollectionPriceSilver);
+    checkbox("Show Copper in Prices", Settings::ShowCollectionPriceCopper);
+    Theme::EndCard();
 
-    if (ImGui::Checkbox("Hide Notifications While In Combat", &Settings::HideNotificationsInCombat))
-        Settings::Save(Globals::SettingsPath);
-
-    if (ImGui::Checkbox("Show Silver in Collection Prices", &Settings::ShowCollectionPriceSilver))
-        Settings::Save(Globals::SettingsPath);
-
-    if (ImGui::Checkbox("Show Copper in Collection Prices", &Settings::ShowCollectionPriceCopper))
-        Settings::Save(Globals::SettingsPath);
-
-    if (ImGui::Checkbox("Show Only Bosses of Raids in Completions", &Settings::RaidBossesOnly))
-        Settings::Save(Globals::SettingsPath);
-
-    if (ImGui::Checkbox("Show Dungeons in Completions", &Settings::ShowDungeons))
-        Settings::Save(Globals::SettingsPath);
-
-    if (ImGui::Checkbox("Show World Bosses in Completions", &Settings::ShowWorldBosses))
-        Settings::Save(Globals::SettingsPath);
-
-    ImGui::TextUnformatted("Ecto rate for salvaging");
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(100.0f);
-    if (ImGui::InputFloat("##EctoRate", &Settings::EctoRate, 0.01f, 1.0f, "%.2f"))
-    {
-        Settings::EctoRate = std::clamp(Settings::EctoRate, 0.0f, 1.0f);
-        Settings::Save(Globals::SettingsPath);
-    }
+    if (side_by_side)
+        ImGui::SameLine();
+    Theme::BeginCard("Completions", card_size);
+    checkbox("Show Only Bosses of Raids", Settings::RaidBossesOnly);
+    checkbox("Show Dungeons", Settings::ShowDungeons);
+    checkbox("Show World Bosses", Settings::ShowWorldBosses);
+    Theme::EndCard();
 }
 
 void Render::render()
@@ -4289,13 +4294,10 @@ void Render::render()
     render_watchlist_price_alert_notifications();
     apply_picked_squad_notes_path();
     update_squad_notes_sync();
-#ifdef GW2HB_WITH_GW2_RE
-    MemoryReaderPanel::Update();
-#endif
-
     if (!show_window)
         return;
 
+    const auto theme = Theme::Scope{};
     if (ImGui::Begin("GW2 HelperBox++", &show_window))
     {
         /* ImGui would keep the mouse wheel on the list it started in for 2 seconds, even when another one is under the mouse by now */

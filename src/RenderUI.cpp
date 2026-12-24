@@ -35,6 +35,7 @@
 #include "RenderUI.h"
 #include "Settings.h"
 #include "Shared.h"
+#include "Theme.h"
 
 namespace
 {
@@ -178,11 +179,32 @@ namespace
         }
     }
 
-    void center_next_element(const char *label, bool is_text = false)
+    constexpr auto CARD_LABEL_WIDTH_PX = 90.0f;
+
+    void render_profit(const long long copper)
     {
-        const float windowWidth = ImGui::GetWindowContentRegionWidth();
-        const float elementWidth = is_text ? ImGui::CalcTextSize(label).x : ImGui::CalcTextSize(label).x + ImGui::GetStyle().FramePadding.x * 2.0f;
-        ImGui::SetCursorPosX((windowWidth - elementWidth) * 0.5f);
+        if (copper < 0)
+            Theme::CoinText(copper, Theme::WARNING_TEXT_COLOR);
+        else
+            Theme::CoinText(copper);
+    }
+
+    /* The backend sends gold, silver and copper of a price as separate values, all of them are negative for a loss. */
+    std::optional<long long> find_price(const Data &data, const std::string &request_id, const std::string &name)
+    {
+        const auto values = data.api_data.find(request_id);
+        if (values == data.api_data.end())
+            return std::nullopt;
+
+        auto copper = 0LL;
+        for (const auto &[suffix, factor] : {std::pair{"_g", 10000LL}, std::pair{"_s", 100LL}, std::pair{"_c", 1LL}})
+        {
+            const auto value = std::ranges::find(values->second, name + suffix, &std::pair<std::string, int>::first);
+            if (value == values->second.end())
+                return std::nullopt;
+            copper += value->second * factor;
+        }
+        return copper;
     }
 
     void center_group_with_width(const float total_width)
@@ -406,7 +428,7 @@ void RenderUI::render_table_header(const std::string &name, const std::string &u
 {
     const auto transformed_name = raw_name ? name : get_clean_category_name(name, false);
 
-    ImGui::TableSetupColumn(transformed_name.c_str(), ImGuiTableColumnFlags_WidthFixed, Render::NAME_COLUMN_WIDTH_PX);
+    ImGui::TableSetupColumn(transformed_name.c_str(), ImGuiTableColumnFlags_WidthStretch);
     ImGui::TableSetupColumn("G", ImGuiTableColumnFlags_WidthFixed, Render::NUMBER_COLUMN_WIDTH_PX);
     ImGui::TableSetupColumn("S", ImGuiTableColumnFlags_WidthFixed, Render::NUMBER_COLUMN_WIDTH_PX);
     ImGui::TableSetupColumn("C", ImGuiTableColumnFlags_WidthFixed, Render::NUMBER_COLUMN_WIDTH_PX);
@@ -442,124 +464,74 @@ void RenderUI::render_table_header(const std::string &name, const std::string &u
     }
 }
 
-void RenderUI::render_profit_calculator()
+void RenderUI::render_profit_calculator(const float width)
 {
-    static char buy_gold_str[10] = "0";
-    static char buy_silver_str[3] = "0";
-    static char buy_copper_str[3] = "0";
-    static char sell_gold_str[10] = "0";
-    static char sell_silver_str[3] = "0";
-    static char sell_copper_str[3] = "0";
-    static int profit_gold = 0, profit_silver = 0, profit_copper = 0, profit_total = 0;
+    struct PriceInput
+    {
+        char gold[10] = "0";
+        char silver[3] = "0";
+        char copper[3] = "0";
 
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f, 4.0f));
+        int total() const { return atoi(gold) * 10000 + atoi(silver) * 100 + atoi(copper); }
+    };
+    static PriceInput buy_price;
+    static PriceInput sell_price;
+    static auto profit_total = 0;
 
-    center_next_element("Profit Calculator", true);
-    ImGui::TextUnformatted("Profit Calculator");
-    ImGui::Spacing();
+    const auto render_price_input = [](const char *label, PriceInput &price)
+    {
+        const auto render_coin_input = [](const char *id, char *text, const size_t size, const char *unit, const ImVec4 &color, const float input_width)
+        {
+            ImGui::SetNextItemWidth(input_width);
+            ImGui::InputText(id, text, size, ImGuiInputTextFlags_CharsDecimal);
+            ImGui::SameLine(0.0f, 4.0f);
+            ImGui::TextColored(color, "%s", unit);
+        };
 
-    const float start_x = ImGui::GetCursorPosX();
-    const float window_width = ImGui::GetWindowContentRegionWidth();
-    const float total_width = 300.0f;
-    ImGui::SetCursorPosX(start_x + (window_width - total_width) * 0.5f);
+        ImGui::PushID(label);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(label);
+        ImGui::SameLine(CARD_LABEL_WIDTH_PX);
+        render_coin_input("##gold", price.gold, sizeof(price.gold), "g", Theme::GOLD_COLOR, 70.0f);
+        ImGui::SameLine();
+        render_coin_input("##silver", price.silver, sizeof(price.silver), "s", Theme::SILVER_COLOR, 40.0f);
+        ImGui::SameLine();
+        render_coin_input("##copper", price.copper, sizeof(price.copper), "c", Theme::COPPER_COLOR, 40.0f);
+        ImGui::PopID();
+    };
 
-    ImGui::BeginGroup();
-    ImGui::TextUnformatted("Buy Price:");
-    ImGui::SameLine();
-    ImGui::PushItemWidth(60.0f);
-    ImGui::InputText("##buy-g", buy_gold_str, sizeof(buy_gold_str), ImGuiInputTextFlags_CharsDecimal);
-    ImGui::SameLine();
-    ImGui::TextUnformatted("g");
-    ImGui::SameLine();
-    ImGui::InputText("##buy-s", buy_silver_str, sizeof(buy_silver_str), ImGuiInputTextFlags_CharsDecimal);
-    ImGui::SameLine();
-    ImGui::TextUnformatted("s");
-    ImGui::SameLine();
-    ImGui::InputText("##buy-c", buy_copper_str, sizeof(buy_copper_str), ImGuiInputTextFlags_CharsDecimal);
-    ImGui::SameLine();
-    ImGui::TextUnformatted("c");
-    ImGui::PopItemWidth();
-    ImGui::EndGroup();
+    Theme::BeginCard("Profit Calculator", ImVec2(width, Theme::CardHeight(2, 2)));
+    render_price_input("Buy Price", buy_price);
+    render_price_input("Sell Price", sell_price);
 
-    ImGui::SetCursorPosX(start_x + (window_width - total_width) * 0.5f);
-    ImGui::BeginGroup();
-    ImGui::TextUnformatted("Sell Price:");
-    ImGui::SameLine();
-    ImGui::PushItemWidth(60.0f);
-    ImGui::InputText("##sell-g", sell_gold_str, sizeof(sell_gold_str), ImGuiInputTextFlags_CharsDecimal);
-    ImGui::SameLine();
-    ImGui::TextUnformatted("g");
-    ImGui::SameLine();
-    ImGui::InputText("##sell-s", sell_silver_str, sizeof(sell_silver_str), ImGuiInputTextFlags_CharsDecimal);
-    ImGui::SameLine();
-    ImGui::TextUnformatted("s");
-    ImGui::SameLine();
-    ImGui::InputText("##sell-c", sell_copper_str, sizeof(sell_copper_str), ImGuiInputTextFlags_CharsDecimal);
-    ImGui::SameLine();
-    ImGui::TextUnformatted("c");
-    ImGui::PopItemWidth();
-    ImGui::EndGroup();
-
-    const float child_width = 300.0f;
-    ImGui::SetCursorPosX((window_width - child_width) * 0.5f);
-    ImGui::BeginChild("calcButtonAndResult", ImVec2(child_width, 50));
-    const float button_width = 100.0f;
-    if (ImGui::Button("Calculate", ImVec2(button_width, 0)))
+    if (ImGui::Button("Calculate"))
     {
         (void)Globals::APIDefs->Log(LOGL_DEBUG, Globals::ADDON_NAME, "Calculating profit...");
-
-        const auto buy_gold = atoi(buy_gold_str);
-        const auto buy_silver = atoi(buy_silver_str);
-        const auto buy_copper = atoi(buy_copper_str);
-        const auto sell_gold = atoi(sell_gold_str);
-        const auto sell_silver = atoi(sell_silver_str);
-        const auto sell_copper = atoi(sell_copper_str);
-
-        const auto buy_total = (buy_gold * 10000) + (buy_silver * 100) + buy_copper;
-        const auto sell_total = (sell_gold * 10000) + (sell_silver * 100) + sell_copper;
-        profit_total = static_cast<int>(sell_total * TAX_RATE - buy_total);
-        profit_gold = static_cast<int>(profit_total / 10000);
-        profit_total %= 10000;
-        profit_silver = static_cast<int>(profit_total / 100);
-        profit_copper = static_cast<int>(profit_total % 100);
+        profit_total = static_cast<int>(sell_price.total() * TAX_RATE - buy_price.total());
     }
 
-    char profit_text[50];
-    snprintf(profit_text, sizeof(profit_text), "Profit: %dg %ds %dc", profit_gold, profit_silver, profit_copper);
     ImGui::SameLine();
-    if (profit_total > 0)
-        ImGui::TextColored(ImVec4(1.0f, 0.843f, 0.0f, 1.0f), "%s", profit_text);
-    else if (profit_total < 0)
-        ImGui::TextColored(ImVec4(1.0f, 0.0f, 0.0f, 1.0f), "%s", profit_text);
-    else
-        ImGui::TextUnformatted(profit_text);
-
-    ImGui::PopStyleVar();
-    ImGui::Spacing();
-    ImGui::EndChild();
+    ImGui::TextUnformatted("Profit:");
+    ImGui::SameLine();
+    render_profit(profit_total);
+    Theme::EndCard();
 }
 
-void RenderUI::render_krait_materials_calculator()
+void RenderUI::render_krait_materials_calculator(const Data &data, const float width, const bool side_by_side)
 {
     // Per Krait item (any T5 mat), both share 15 T5 mats + 2 dowels + 1 inscription.
     // Shield: 10 Mithril Ingots, 4 Elder Wood Planks. Trident: 8 Mithril Ingots, 6 Elder Wood Planks.
     // 1 Mithril Ingot = 2 Mithril Ore, 1 Elder Wood Plank = 3 Elder Wood Log.
-    const auto render_item = [](const char *title, const char *id, int *num_items, int ingots_per, int planks_per)
+    const auto render_item = [&data, width](const char *title, const char *id, const char *price_request_id, int *num_items, int ingots_per, int planks_per)
     {
-        center_next_element(title, true);
-        ImGui::TextUnformatted(title);
-        ImGui::Spacing();
+        const auto table_height = (ImGui::GetTextLineHeight() + ImGui::GetStyle().CellPadding.y * 2.0f) * 8.0f;
+        Theme::BeginCard(title, ImVec2(width, Theme::CardHeight(2, 1, table_height + ImGui::GetStyle().ItemSpacing.y * 3.0f)));
 
-        const float window_width = ImGui::GetWindowContentRegionWidth();
-
-        const float input_total_width = 200.0f;
-        ImGui::SetCursorPosX((window_width - input_total_width) * 0.5f);
-        ImGui::BeginGroup();
-        ImGui::TextUnformatted("Amount:");
-        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Amount");
+        ImGui::SameLine(CARD_LABEL_WIDTH_PX);
         ImGui::SetNextItemWidth(120.0f);
         ImGui::InputInt((std::string("##") + id + "-amount").c_str(), num_items, 1, 10);
-        ImGui::EndGroup();
 
         if (*num_items < 0)
             *num_items = 0;
@@ -604,30 +576,35 @@ void RenderUI::render_krait_materials_calculator()
 
             ImGui::EndTable();
         }
+
+        ImGui::Spacing();
+        const auto cost = find_price(data, price_request_id, "crafting_cost");
+        const auto profit = find_price(data, price_request_id, "profit");
+        ImGui::TextUnformatted("Total Cost");
+        ImGui::SameLine(CARD_LABEL_WIDTH_PX);
+        if (cost.has_value())
+            Theme::CoinText(*cost * count);
+        else
+            ImGui::TextDisabled("No price data yet");
+        ImGui::TextUnformatted("Total Profit");
+        ImGui::SameLine(CARD_LABEL_WIDTH_PX);
+        if (profit.has_value())
+            render_profit(*profit * count);
+        else
+            ImGui::TextDisabled("No price data yet");
+        Theme::EndCard();
     };
 
     static int num_shields = 1;
     static int num_tridents = 1;
 
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f, 4.0f));
-
-    const auto available_width = ImGui::GetContentRegionAvail().x;
-    const auto child_height = ImGui::GetTextLineHeightWithSpacing() * 11.0f +
-                              ImGui::GetStyle().WindowPadding.y * 2.0f;
-
-    ImGui::BeginChild("KraitShieldCalculator", ImVec2(available_width, child_height), false);
-    render_item("Krait Shield Materials", "krait-shield", &num_shields, 10, 4);
-    ImGui::EndChild();
-
-    ImGui::BeginChild("KraitTridentCalculator", ImVec2(available_width, child_height), false);
-    render_item("Krait Trident Materials", "krait-trident", &num_tridents, 8, 6);
-    ImGui::EndChild();
-
-    ImGui::PopStyleVar();
-    ImGui::Spacing();
+    render_item("Krait Shield Materials", "krait-shield", "krait_shield_craft", &num_shields, 10, 4);
+    if (side_by_side)
+        ImGui::SameLine();
+    render_item("Krait Trident Materials", "krait-trident", "krait_trident_craft", &num_tridents, 8, 6);
 }
 
-void RenderUI::render_gem_gold_calculator()
+void RenderUI::render_gem_gold_calculator(const float width)
 {
     using json = nlohmann::json;
 
@@ -672,24 +649,19 @@ void RenderUI::render_gem_gold_calculator()
         future.reset();
     };
 
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f, 4.0f));
+    const auto render_amount_input = [](const char *label, const char *id, char *text, const size_t size)
+    {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(label);
+        ImGui::SameLine(CARD_LABEL_WIDTH_PX);
+        ImGui::SetNextItemWidth(90.0f);
+        ImGui::InputText(id, text, size, ImGuiInputTextFlags_CharsDecimal);
+        ImGui::SameLine();
+    };
 
-    center_next_element("Gem <-> Gold Exchange", true);
-    ImGui::TextUnformatted("Gem <-> Gold Exchange");
-    ImGui::Spacing();
+    Theme::BeginCard("Gem <-> Gold Exchange", ImVec2(width, Theme::CardHeight(2, 2)));
 
-    const float window_width = ImGui::GetWindowContentRegionWidth();
-    const float total_width = 340.0f;
-    const ImVec4 gold_color = ImVec4(1.0f, 0.843f, 0.0f, 1.0f);
-
-    /* gold -> gems */
-    ImGui::SetCursorPosX((window_width - total_width) * 0.5f);
-    ImGui::BeginGroup();
-    ImGui::TextUnformatted("Gold:");
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(90.0f);
-    ImGui::InputText("##exchange-gold", gold_input, sizeof(gold_input), ImGuiInputTextFlags_CharsDecimal);
-    ImGui::SameLine();
+    render_amount_input("Gold", "##exchange-gold", gold_input, sizeof(gold_input));
     if (ImGui::Button("Convert to Gems"))
     {
         const long long copper = (std::max)(0LL, atoll(gold_input) * 10000LL);
@@ -697,24 +669,10 @@ void RenderUI::render_gem_gold_calculator()
         coins_future = HTTPClient::GetRequestAsync(url);
         gold_to_gems_result.clear();
     }
-    ImGui::EndGroup();
     if (!gold_to_gems_result.empty())
-    {
-        ImGui::SetCursorPosX((window_width - total_width) * 0.5f);
-        ImGui::TextColored(gold_color, "%s", gold_to_gems_result.c_str());
-    }
+        ImGui::TextColored(Theme::GOLD_COLOR, "%s", gold_to_gems_result.c_str());
 
-    ImGui::Spacing();
-    ImGui::Spacing();
-
-    /* gems -> gold */
-    ImGui::SetCursorPosX((window_width - total_width) * 0.5f);
-    ImGui::BeginGroup();
-    ImGui::TextUnformatted("Gems:");
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(90.0f);
-    ImGui::InputText("##exchange-gems", gems_input, sizeof(gems_input), ImGuiInputTextFlags_CharsDecimal);
-    ImGui::SameLine();
+    render_amount_input("Gems", "##exchange-gems", gems_input, sizeof(gems_input));
     if (ImGui::Button("Convert to Gold"))
     {
         const long long gems = (std::max)(0LL, atoll(gems_input));
@@ -722,18 +680,13 @@ void RenderUI::render_gem_gold_calculator()
         gems_future = HTTPClient::GetRequestAsync(url);
         gems_to_gold_result.clear();
     }
-    ImGui::EndGroup();
     if (!gems_to_gold_result.empty())
-    {
-        ImGui::SetCursorPosX((window_width - total_width) * 0.5f);
-        ImGui::TextColored(gold_color, "%s", gems_to_gold_result.c_str());
-    }
+        ImGui::TextColored(Theme::GOLD_COLOR, "%s", gems_to_gold_result.c_str());
+
+    Theme::EndCard();
 
     poll(coins_future, gold_to_gems_result, true);
     poll(gems_future, gems_to_gold_result, false);
-
-    ImGui::PopStyleVar();
-    ImGui::Spacing();
 }
 
 void RenderUI::render_top_controls(Data &data, std::chrono::steady_clock::time_point &last_refresh_time)

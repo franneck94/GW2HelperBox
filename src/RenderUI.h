@@ -21,9 +21,9 @@ namespace RenderUI
     void open_url_in_browser(const std::string &url);
 
     void render_top_controls(Data &data, std::chrono::steady_clock::time_point &last_refresh_time);
-    void render_profit_calculator();
-    void render_krait_materials_calculator();
-    void render_gem_gold_calculator();
+    void render_profit_calculator(float width);
+    void render_krait_materials_calculator(const Data &data, float width, bool side_by_side);
+    void render_gem_gold_calculator(float width);
     void render_last_update(char *time_text, size_t buffer_size, const std::chrono::steady_clock::time_point &last_refresh_time);
     void render_table_header(const std::string &name, const std::string &url = "", bool raw_name = false);
 }

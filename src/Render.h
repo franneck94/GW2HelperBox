@@ -15,13 +15,12 @@
 #include "Data.h"
 #include "Settings.h"
 #include "SquadNotes.h"
+#include "Theme.h"
 #include "Types.h"
 
 class Render
 {
 public:
-    constexpr static auto TABLE_HEIGHT_PX = 150.0F;
-    constexpr static auto NAME_COLUMN_WIDTH_PX = 140.0F;
     constexpr static auto NUMBER_COLUMN_WIDTH_PX = 25.0F;
     constexpr static auto OFFSET_PX = 40.0F;
 
@@ -54,11 +53,11 @@ private:
         TotalDiff,
     };
 
-    int render_table(const std::string &request_id);
+    void render_table(const std::string &request_id, float width);
     void top_section_child();
 
     void table_child();
-    void render_tables_for_commands(const std::set<std::string> &commands, uint32_t &idx);
+    void render_tables_for_commands(const std::set<std::string> &commands, Theme::ColumnLayout &layout);
     void my_orders_child();
     void collections_child();
     void request_minis();
@@ -82,7 +81,7 @@ private:
     void merge_squad_notes(SharedNotes shared);
     void render_note_input(const std::string &account_name);
 
-    int render_custom_item_table(const std::string &request_id, const std::string &display_name);
+    void render_custom_item_table(const std::string &request_id, const std::string &display_name, float width);
     void watchlist_child();
 
     void update_outdated_order_notifications();
@@ -186,6 +185,7 @@ private:
     std::map<int, std::string> infinite_gathering_tools; // item id and name
     bool gathering_tools_failed = false;
     float characters_table_width = 0.0f; // to show all columns in full, measured in the previous frame
+    std::array<float, 9> characters_column_widths = {};
 
     static constexpr std::size_t NOTE_BUFFER_SIZE = 512;
     std::map<std::string, std::vector<char>> note_buffers; // account name -> editable note text

@@ -9,6 +9,7 @@ if(DEFINED ENV{GW2_INSTALL_PATH})
 else()
     set(GW2_INSTALL_PATH "D:/GW2" CACHE PATH "Path to the Guild Wars 2 installation directory")
 endif()
+set(GW2_SECOND_INSTALL_PATH "D:/GW2_2" CACHE PATH "Path to a second Guild Wars 2 installation directory, skipped if it has no addons directory")
 
 include(FetchContent)
 FetchContent_Declare(
@@ -72,6 +73,7 @@ add_library(first_party_libs STATIC
     "src/FileDialog.cpp"
     "src/Render.cpp"
     "src/RenderUI.cpp"
+    "src/Theme.cpp"
     "src/Data.cpp"
     "src/KeyboardCapture.cpp"
 )
@@ -133,3 +135,11 @@ add_custom_command(TARGET GW2HB POST_BUILD
         ${GW2_INSTALL_PATH}/addons
     COMMENT "Copying $<CONFIG> files to GW2 addons directory"
 )
+if(IS_DIRECTORY "${GW2_SECOND_INSTALL_PATH}/addons")
+    add_custom_command(TARGET GW2HB POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_SOURCE_DIR}/bin/$<CONFIG>"
+            "${GW2_SECOND_INSTALL_PATH}/addons"
+        COMMENT "Copying $<CONFIG> files to the second GW2 addons directory"
+    )
+endif()
