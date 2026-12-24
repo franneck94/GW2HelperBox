@@ -117,7 +117,8 @@ namespace Settings
             Settings[WHEEL_OPEN_BOSSES_ONLY].get_to<bool>(WheelOpenBossesOnly);
         if (!Settings[FASHION_MALE].is_null())
             Settings[FASHION_MALE].get_to<bool>(FashionMale);
-        if (!Settings[WINGMAN_PLAYER].is_null())
+        /* older versions saved an empty name instead of the default player */
+        if (Settings[WINGMAN_PLAYER].is_string() && !Settings[WINGMAN_PLAYER].get<std::string>().empty())
             Settings[WINGMAN_PLAYER].get_to<std::string>(WingmanPlayer);
         if (!Settings[WHEEL_EXCLUDED_SPECS].is_null())
             Settings[WHEEL_EXCLUDED_SPECS].get_to<std::set<std::string>>(WheelExcludedSpecs);
@@ -238,7 +239,7 @@ namespace Settings
     bool WheelStrikes = true;
     bool WheelOpenBossesOnly = false;
     bool FashionMale = false;
-    std::string WingmanPlayer;
+    std::string WingmanPlayer = "Kerkhoven.8264";
     std::set<std::string> WheelExcludedSpecs;
     std::string SquadNotesSyncFolder;
     std::string SquadNotesName;

@@ -72,6 +72,7 @@ private:
     void request_dyes();
     void store_dyes();
     void render_missing_unlocks(const std::string &title, const char *column_name, const ImVec4 &color, MissingUnlocks &unlocks);
+    void render_affordable_collections();
     void sort_collections(std::vector<LockedCollection> &collections) const;
     void render_locked_collection(const LockedCollection &entry, bool can_skip);
     void delivery_child();
@@ -108,7 +109,9 @@ private:
     bool outdated_order_baseline_initialized = false;
     std::vector<PriceAlertNotification> watchlist_price_alert_notifications;
     std::vector<PriceAlertNotification> pending_watchlist_price_alert_notifications;
-    bool watchlist_alerts_evaluated_for_load = false;
+    ItemPrices watchlist_prices; // only for the alerts, the tables have their own ones
+    std::optional<std::chrono::steady_clock::time_point> watchlist_poll_time;
+    bool watchlist_alerts_evaluated = true;
 
     std::optional<std::future<std::string>> account_skins_future;
     std::set<int> unlocked_skins;
@@ -122,6 +125,7 @@ private:
     bool collection_prices_loaded = false;
     CollectionSort collection_sort = CollectionSort::InstantBuy;
     bool collections_sort_ascending = true;
+    std::vector<std::pair<long long, std::string>> buyable_collections; // price and name, collected in the previous frame
 
     std::optional<std::future<std::string>> account_minis_future;
     std::optional<std::future<std::string>> minis_def_future;
@@ -166,6 +170,8 @@ private:
     std::string wizard_vault_weekly_error;
     int completions_account_index = 0; // 0 = main account, 1..N = secondary keys
     std::string loaded_completions_account_key;
+    std::chrono::sys_seconds shown_completions_reset{};         // the last reset before the shown data
+    std::map<std::string, long long> completions_request_times; // unix time by API key
     std::string weekly_request_account_key;
     std::string weekly_request_account_name;
     std::vector<std::pair<std::string, std::string>> completions_refresh_queue; // name and API key

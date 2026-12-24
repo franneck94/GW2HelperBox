@@ -61,7 +61,7 @@ namespace
     Texture_t *get_texture(const std::string &name, const std::string &url, const bool is_item_url)
     {
         const auto identifier = "GW2HB_ICON_" + name;
-        const auto cache_path = Globals::AddonPath / "item_icons" / (name + ".png");
+        const auto cache_path = Icons::Path(name);
         const auto [entry, is_new] = states.try_emplace(name);
         auto &state = entry->second;
 
@@ -105,6 +105,11 @@ Texture_t *Icons::FromItem(const int item_id)
 Texture_t *Icons::FromUrl(const std::string &name, const std::string &url)
 {
     return get_texture(name, url, false);
+}
+
+std::filesystem::path Icons::Path(const std::string &name)
+{
+    return Globals::AddonPath / "item_icons" / (name + ".png");
 }
 
 bool Icons::IsLoading(const std::string &name)

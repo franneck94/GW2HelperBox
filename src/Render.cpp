@@ -49,6 +49,7 @@
 #include "Data.h"
 #include "Fashion.h"
 #include "FileDialog.h"
+#include "GearDoctor.h"
 #include "Icons.h"
 #include "ItemIDs.h"
 #include "Popup.h"
@@ -62,6 +63,7 @@
 #include "SquadNotesSync.h"
 #include "Types.h"
 #include "Theme.h"
+#include "WingmanTab.h"
 
 #ifdef GW2HB_WITH_GW2_RE
 #include "gw2re/ui/BlockListExport.h"
@@ -160,6 +162,13 @@ namespace
         constexpr auto achievement_id = 9125;
         const json *progress = nullptr;
 
+        /* the achievement is missing as long as no strike was done */
+        if (response.is_object() && response.value("text", std::string{}) == "no such id")
+        {
+            cleared_events.clear();
+            return true;
+        }
+
         if (response.is_object() && response.value("id", 0) == achievement_id)
             progress = &response;
         else if (response.is_array())
@@ -170,11 +179,19 @@ namespace
                 progress = &*entry;
         }
 
-        if (progress == nullptr || !progress->contains("bits") || !(*progress)["bits"].is_array())
+        if (progress == nullptr)
             return false;
 
         cleared_events.clear();
-        for (const auto &bit : (*progress)["bits"])
+        /* the bits are left out when all strikes are done */
+        if (progress->value("done", false))
+        {
+            for (const auto &encounter : WEEKLY_STRIKE_ACHIEVEMENT_ENCOUNTERS)
+                cleared_events.insert(encounter.id);
+            return true;
+        }
+
+        for (const auto &bit : progress->value("bits", json::array()))
         {
             if (!bit.is_number_unsigned() && !bit.is_number_integer())
                 continue;
@@ -346,6 +363,17 @@ namespace
         default:
             return false;
         }
+    }
+
+    std::vector<std::string> squad_accounts()
+    {
+        std::vector<std::string> accounts;
+        for (const auto &member : SquadNotes::CurrentSquad())
+        {
+            if (!member.account_name.empty())
+                accounts.push_back(member.account_name);
+        }
+        return accounts;
     }
 
     /* https://gw2wingman.nevermindcreations.de/api/bosses, 0 if it is not there */
@@ -927,6 +955,35 @@ namespace
         ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, ImGui::GetColorU32(account_index % 2 == 0 ? ImGuiCol_TableRowBg : ImGuiCol_TableRowBgAlt));
     }
 
+    std::chrono::sys_seconds last_daily_reset(const std::chrono::sys_seconds time)
+    {
+        return std::chrono::floor<std::chrono::days>(time);
+    }
+
+    /* Raids, strikes and the Wizard's Vault reset on Monday at 07:30 UTC. */
+    std::chrono::sys_seconds last_weekly_reset(const std::chrono::sys_seconds time)
+    {
+        constexpr auto reset_time = std::chrono::hours{7} + std::chrono::minutes{30};
+        const auto day = std::chrono::floor<std::chrono::days>(time - reset_time);
+        return day - (std::chrono::weekday{day} - std::chrono::Monday) + reset_time;
+    }
+
+    void remove_outdated_completions(CompletionCache &cache, const std::chrono::sys_seconds now)
+    {
+        const auto refreshed = std::chrono::sys_seconds{std::chrono::seconds{cache.refreshed}};
+        if (refreshed < last_weekly_reset(now))
+        {
+            cache.cleared_raid_events.clear();
+            cache.cleared_strike_events.clear();
+            cache.wizard_vault_weekly.clear();
+        }
+        if (refreshed < last_daily_reset(now))
+        {
+            cache.cleared_dungeon_paths.clear();
+            cache.killed_world_bosses.clear();
+        }
+    }
+
     using AccountKeys = std::vector<std::pair<std::string, std::string>>; // name and API key
 
     /* The buttons to refresh the selected account or all of them. The accounts are requested one after another. */
@@ -1030,13 +1087,6 @@ namespace
     bool is_ready(const std::future<std::string> &future)
     {
         return future.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
-    }
-
-    std::optional<int> get_api_int_value(const OrderedIntValues &values, const std::string &key)
-    {
-        const auto value = std::find_if(values.begin(), values.end(), [&](const auto &entry)
-                                        { return entry.first == key; });
-        return value == values.end() ? std::nullopt : std::optional<int>{value->second};
     }
 
     bool render_price_threshold_input(const char *label, const char *id, int &total_copper)
@@ -1485,14 +1535,20 @@ void Render::table_child()
     if (price_filter == PriceFilter::Favourites && Settings::FavouritePrices.empty())
         ImGui::TextDisabled("No favourites yet. Click the star of a table to add it here.");
 
-    auto layout = Theme::ColumnLayout{};
-    render_tables_for_commands(API::CRAFT_COMMANDS, layout);
-    render_tables_for_commands(API::GEAR_COMMANDS, layout);
-    render_tables_for_commands(API::FORGE_COMMANDS, layout);
-    render_tables_for_commands(API::RUNE_COMMANDS, layout);
-    render_tables_for_commands(API::SIGIL_COMMANDS, layout);
-    render_tables_for_commands(API::RELIC_COMMANDS, layout);
-    layout.End();
+    if (data.api_data.empty() && !data.loaded)
+        ImGui::TextWrapped("%s", data.is_server_missing ? "Waiting for the price server, a small program on your computer. The first start takes longer, because it has to be downloaded. The prices appear here on their own."
+                                                        : "Loading the prices...");
+    else
+    {
+        auto layout = Theme::ColumnLayout{};
+        render_tables_for_commands(API::CRAFT_COMMANDS, layout);
+        render_tables_for_commands(API::GEAR_COMMANDS, layout);
+        render_tables_for_commands(API::FORGE_COMMANDS, layout);
+        render_tables_for_commands(API::RUNE_COMMANDS, layout);
+        render_tables_for_commands(API::SIGIL_COMMANDS, layout);
+        render_tables_for_commands(API::RELIC_COMMANDS, layout);
+        layout.End();
+    }
 
     ImGui::Spacing();
     ImGui::Separator();
@@ -1505,12 +1561,6 @@ void Render::table_child()
 
 void Render::my_orders_child()
 {
-    if (!data.loaded)
-    {
-        ImGui::TextUnformatted("Loading price data before requesting orders...");
-        return;
-    }
-
     if (!data.my_orders_requested)
         data.request_my_orders();
     data.store_my_orders();
@@ -1623,10 +1673,13 @@ void Render::weekly_child()
     }
 
     const auto &selected_key = accounts[completions_account_index].second;
+    const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
+    const auto last_reset = (std::max)(last_daily_reset(now), last_weekly_reset(now));
 
-    if (loaded_completions_account_key != selected_key)
+    if (loaded_completions_account_key != selected_key || shown_completions_reset != last_reset)
     {
         loaded_completions_account_key = selected_key;
+        shown_completions_reset = last_reset;
         weekly_loaded = false;
         weekly_error.clear();
         weekly_strikes_error.clear();
@@ -1643,6 +1696,7 @@ void Render::weekly_child()
         const auto cached = Settings::CompletionCaches.find(selected_key);
         if (cached != Settings::CompletionCaches.end())
         {
+            remove_outdated_completions(cached->second, now);
             raid_wings = cached->second.raid_wings;
             dungeon_defs = cached->second.dungeon_defs;
             world_bosses = cached->second.world_bosses;
@@ -1658,7 +1712,16 @@ void Render::weekly_child()
     if (selected_key.empty())
         ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "Set an API key for this account in the Settings tab to check its completions.");
     else
+    {
         queue_account_refresh(accounts, completions_account_index, weekly_requested, completions_refresh_queue, failed_completions_accounts);
+
+        constexpr auto refresh_interval = std::chrono::seconds{std::chrono::minutes{5}}.count();
+        const auto cached = Settings::CompletionCaches.find(selected_key);
+        const auto refreshed = cached != Settings::CompletionCaches.end() ? cached->second.refreshed : 0;
+        const auto last_request = (std::max)(refreshed, completions_request_times[selected_key]);
+        if (!weekly_requested && completions_refresh_queue.empty() && now.time_since_epoch().count() - last_request >= refresh_interval)
+            completions_refresh_queue.push_back(accounts[completions_account_index]);
+    }
 
     if (!weekly_requested && !completions_refresh_queue.empty())
     {
@@ -1675,6 +1738,7 @@ void Render::weekly_child()
         account_worldbosses_future = HTTPClient::GetRequestAsync(L"https://api.guildwars2.com/v2/account/worldbosses?access_token=" + token);
         wizard_vault_weekly_future = HTTPClient::GetRequestAsync(L"https://api.guildwars2.com/v2/account/wizardsvault/weekly?access_token=" + token);
         weekly_requested = true;
+        completions_request_times[weekly_request_account_key] = now.time_since_epoch().count();
         if (selected_key == weekly_request_account_key)
         {
             weekly_error.clear();
@@ -1708,6 +1772,12 @@ void Render::weekly_child()
             try
             {
                 CompletionCache refreshed;
+                refreshed.refreshed = completions_request_times[weekly_request_account_key];
+                /* what could not be loaded now stays as it was, unless there was a reset */
+                CompletionCache previous;
+                if (const auto cached = Settings::CompletionCaches.find(weekly_request_account_key); cached != Settings::CompletionCaches.end())
+                    previous = cached->second;
+                remove_outdated_completions(previous, now);
                 std::string refresh_error;
                 for (const auto &raid : json::parse(raids_def_future->get()))
                     for (const auto &wing : raid.value("wings", json::array()))
@@ -1751,9 +1821,7 @@ void Render::weekly_child()
                         weekly_strikes_error = weekly_strikes.is_object()
                                                    ? weekly_strikes.value("text", "Unexpected weekly strike achievement response.")
                                                    : "Unexpected weekly strike achievement response.";
-                    const auto cached = Settings::CompletionCaches.find(weekly_request_account_key);
-                    if (cached != Settings::CompletionCaches.end())
-                        refreshed.cleared_strike_events = cached->second.cleared_strike_events;
+                    refreshed.cleared_strike_events = previous.cleared_strike_events;
                 }
 
                 const auto acc_dungeons = json::parse(account_dungeons_future->get());
@@ -1791,9 +1859,7 @@ void Render::weekly_child()
                     failed_completions_accounts.insert(weekly_request_account_name);
                     if (selected_key == weekly_request_account_key)
                         wizard_vault_weekly_error = vault_weekly.value("text", "Unexpected Wizard's Vault response.");
-                    const auto cached = Settings::CompletionCaches.find(weekly_request_account_key);
-                    if (cached != Settings::CompletionCaches.end())
-                        refreshed.wizard_vault_weekly = cached->second.wizard_vault_weekly;
+                    refreshed.wizard_vault_weekly = previous.wizard_vault_weekly;
                 }
 
                 if (refresh_error.empty())
@@ -2375,6 +2441,8 @@ void Render::characters_child()
             characters_column_widths[column] = ImGui::TableGetColumnWidthAuto(table, &table->Columns[column]);
         characters_table_width = table->ColumnsAutoFitWidth + ImGui::GetStyle().ScrollbarSize;
     }
+
+    GearDoctor::Render(selected_key);
 
     ImGui::Spacing();
     ImGui::TextColored(Theme::AccentColor(), "Crafting");
@@ -3473,6 +3541,75 @@ void Render::refresh_collections()
     account_skins_requested = false;
     collection_prices_requested = false;
     collection_prices_loaded = false;
+    Conversions::refresh_wallet();
+}
+
+/* How many of the open collections the player could finish right now, the cheapest ones first. */
+void Render::render_affordable_collections()
+{
+    static constexpr auto SHOWN_NAMES = size_t{4};
+
+    auto collections = std::exchange(buyable_collections, {});
+    if (!account_skins_loaded || !account_skins_error.empty() || !collection_prices_loaded)
+        return;
+
+    const auto wallet = Conversions::wallet_value();
+    if (wallet.is_loading || !wallet.error.empty())
+    {
+        ImGui::TextDisabled("%s", wallet.is_loading ? "Loading your wallet..." : (wallet.error + " (needed to see which collections you can afford)").c_str());
+        return;
+    }
+    if (collections.empty())
+        return;
+
+    std::ranges::sort(collections);
+    const auto affordable_count = [&collections](long long budget)
+    {
+        const auto end = std::ranges::find_if(collections, [&budget](const auto &collection)
+                                              { return (budget -= collection.first) < 0; });
+        return static_cast<size_t>(end - collections.begin());
+    };
+    /* Only names the collections that were not named by the previous budget. */
+    const auto render_budget = [&collections](const char *label, const char *tooltip, const long long budget, const size_t named_count, const size_t count)
+    {
+        ImGui::TextUnformatted(label);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", tooltip);
+        ImGui::SameLine(Theme::Scaled(150.0f));
+        render_collection_price(budget);
+        ImGui::SameLine(Theme::Scaled(240.0f));
+        if (count == 0)
+        {
+            const auto &[price, name] = collections.front();
+            ImGui::TextDisabled("not enough yet, the cheapest is %s for", name.c_str());
+            ImGui::SameLine(0.0f, Theme::Scaled(5.0f));
+            Theme::CoinText(price);
+            return;
+        }
+
+        ImGui::TextColored(Theme::AccentColor(), count == 1 ? "enough for %zu collection" : "enough for %zu collections", count);
+        const auto names = collections | std::views::values | std::views::take(count) | std::views::drop(named_count);
+        if (names.empty())
+            return;
+
+        std::string text = named_count > 0 ? "also " : "";
+        for (const auto &name : names | std::views::take(SHOWN_NAMES))
+            text += (&name == &names.front() ? "" : ", ") + name;
+        if (names.size() > SHOWN_NAMES)
+            text += std::format(" and {} more", names.size() - SHOWN_NAMES);
+        ImGui::SameLine(0.0f, Theme::Scaled(8.0f));
+        ImGui::TextWrapped("%s", text.c_str());
+        if (names.size() > SHOWN_NAMES && ImGui::IsItemHovered())
+        {
+            ImGui::BeginTooltip();
+            for (const auto &name : names)
+                ImGui::TextUnformatted(name.c_str());
+            ImGui::EndTooltip();
+        }
+    };
+    const auto currencies_count = affordable_count(wallet.currencies);
+    render_budget("Your currencies", "What the currencies in your wallet bring on the trading post after tax.\nThe Currency Converter in the Calculators tab shows how.", wallet.currencies, 0, currencies_count);
+    render_budget("Together with gold", "Your currencies and the gold in your wallet", wallet.currencies + wallet.gold, currencies_count, affordable_count(wallet.currencies + wallet.gold));
 }
 
 NeededRow Render::find_needed_row(const int skin_id, const std::string &skin_name) const
@@ -3520,6 +3657,9 @@ void Render::render_skin_collections(const std::string &title, const SkinCollect
         }
         total_buy_order += entry.total_buy_order;
         total_instant_buy += entry.total_instant_buy;
+        if (!entry.rows.empty() && std::ranges::all_of(entry.rows, [](const NeededRow &row)
+                                                       { return row.instant_buy > 0; }))
+            buyable_collections.emplace_back(entry.total_instant_buy, name);
         (entry.has_any_price ? priced : no_price).push_back(std::move(entry));
     }
 
@@ -3782,6 +3922,7 @@ void Render::collections_child()
     auto direction_index = collections_sort_ascending ? 0 : 1;
     if (ImGui::Combo("##CollectionsSortDirection", &direction_index, direction_labels, IM_ARRAYSIZE(direction_labels)))
         collections_sort_ascending = direction_index == 0;
+    render_affordable_collections();
 
     ImGui::Separator();
 
@@ -4046,13 +4187,13 @@ void Render::watchlist_child()
         if (render_price_threshold_input("Buy >=", "BuyAlert", alert.buy_threshold))
         {
             alert.buy_crossed = false;
-            watchlist_alerts_evaluated_for_load = false;
+            watchlist_poll_time.reset();
             settings_changed = true;
         }
         if (render_price_threshold_input("Sell <=", "SellAlert", alert.sell_threshold))
         {
             alert.sell_crossed = false;
-            watchlist_alerts_evaluated_for_load = false;
+            watchlist_poll_time.reset();
             settings_changed = true;
         }
 
@@ -4091,34 +4232,47 @@ void Render::watchlist_child()
 
 void Render::update_watchlist_price_alerts()
 {
-    if (!data.loaded)
-    {
-        watchlist_alerts_evaluated_for_load = false;
+    static constexpr auto POLL_INTERVAL = std::chrono::seconds(60);
+
+    /* wait until a threshold is typed to the end */
+    if (ImGui::IsAnyItemActive())
         return;
+
+    const auto now = std::chrono::steady_clock::now();
+    if (!watchlist_poll_time.has_value() || now - *watchlist_poll_time >= POLL_INTERVAL)
+    {
+        std::vector<int> item_ids;
+        for (const auto &alert : Settings::WatchlistPriceAlerts)
+        {
+            if ((alert.buy_threshold > 0 && !alert.buy_crossed) || (alert.sell_threshold > 0 && !alert.sell_crossed))
+                item_ids.push_back(alert.item_id);
+        }
+        watchlist_prices.Request(item_ids);
+        watchlist_poll_time = now;
+        watchlist_alerts_evaluated = item_ids.empty();
     }
 
-    if (watchlist_alerts_evaluated_for_load)
+    if (watchlist_alerts_evaluated || watchlist_prices.IsLoading())
         return;
 
-    watchlist_alerts_evaluated_for_load = true;
-    const auto now = std::chrono::steady_clock::now();
+    watchlist_alerts_evaluated = true;
     auto settings_changed = false;
 
     for (auto &alert : Settings::WatchlistPriceAlerts)
     {
         const auto custom_item = std::find_if(Settings::CustomItems.begin(), Settings::CustomItems.end(), [&](const auto &item)
                                               { return item.item_id == alert.item_id; });
-        const auto prices = data.api_data.find("custom_" + std::to_string(alert.item_id));
-        if (custom_item == Settings::CustomItems.end() || prices == data.api_data.end())
+        const auto *price = watchlist_prices.Find(alert.item_id);
+        if (custom_item == Settings::CustomItems.end() || price == nullptr || watchlist_prices.HasFailed(alert.item_id))
             continue;
 
         const auto item_name = custom_item->name.empty() ? "Item #" + std::to_string(alert.item_id) : custom_item->name;
-        const auto evaluate = [&](const std::optional<int> current_price, const int threshold, bool &was_crossed, const bool is_buy_alert)
+        const auto evaluate = [&](const int current_price, const int threshold, bool &was_crossed, const bool is_buy_alert)
         {
-            if (!current_price.has_value() || *current_price <= 0)
+            if (current_price <= 0)
                 return;
 
-            const auto crossed = threshold > 0 && (is_buy_alert ? *current_price >= threshold : *current_price <= threshold);
+            const auto crossed = threshold > 0 && (is_buy_alert ? current_price >= threshold : current_price <= threshold);
             /* only once, until the threshold is changed */
             if (crossed && !was_crossed)
             {
@@ -4127,7 +4281,7 @@ void Render::update_watchlist_price_alerts()
                 pending_watchlist_price_alert_notifications.push_back(PriceAlertNotification{
                     .item_id = alert.item_id,
                     .item_name = item_name,
-                    .current_price = *current_price,
+                    .current_price = current_price,
                     .threshold = threshold,
                     .is_buy_alert = is_buy_alert,
                     .created_at = now,
@@ -4135,8 +4289,8 @@ void Render::update_watchlist_price_alerts()
             }
         };
 
-        evaluate(get_api_int_value(prices->second, "buy"), alert.buy_threshold, alert.buy_crossed, true);
-        evaluate(get_api_int_value(prices->second, "sell"), alert.sell_threshold, alert.sell_crossed, false);
+        evaluate(price->buy_order, alert.buy_threshold, alert.buy_crossed, true);
+        evaluate(price->instant_buy, alert.sell_threshold, alert.sell_crossed, false);
     }
 
     if (settings_changed)
@@ -4344,11 +4498,7 @@ void Render::update_wheel_clears()
         if (raids.is_array())
             wheel_raid_clears = raids.get<std::set<std::string>>();
         const auto has_strikes = parse_weekly_strike_achievement(strikes, wheel_strike_clears);
-        /* the achievement is missing as long as no strike was done */
-        const auto no_strikes_yet = strikes.is_object() && strikes.value("text", std::string{}) == "no such id";
-        if (no_strikes_yet)
-            wheel_strike_clears.clear();
-        wheel_clears_hint = raids.is_array() && (has_strikes || no_strikes_yet) ? "" : "Some clears could not be loaded.";
+        wheel_clears_hint = raids.is_array() && has_strikes ? "" : "Some clears could not be loaded.";
     }
     catch (const std::exception &)
     {
@@ -4385,7 +4535,7 @@ void Render::roulette_child()
         squad_hint = std::format("{} members joined before the addon was loaded. You can add them by hand.", rtapi->GroupMemberCount - players.size());
 
     BossWheel::Render(ImGui::GetContentRegionAvail().x, bosses, wheel_clears_hint, players, squad_hint);
-    PlayerWheel::Render(ImGui::GetContentRegionAvail().x, bosses, players);
+    PlayerWheel::Render(ImGui::GetContentRegionAvail().x, bosses, squad_accounts());
 }
 
 void Render::calculators_child()
@@ -4557,6 +4707,8 @@ void Render::render()
                        { squad_notes_child(); });
             render_tab("Roulette", [this]
                        { roulette_child(); });
+            render_tab("Wingman", []
+                       { WingmanTab::Render(squad_accounts()); });
             render_tab("Fashion", []
                        { Fashion::Render(ImGui::GetContentRegionAvail().x); });
 #ifdef GW2HB_WITH_GW2_RE

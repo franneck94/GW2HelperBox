@@ -1,8 +1,10 @@
+#include <chrono>
 #include <iostream>
 #include <list>
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 
 #include "nlohmann/json.hpp"
 
@@ -14,6 +16,8 @@
 #include "Settings.h"
 
 using json = nlohmann::json;
+
+static constexpr auto RETRY_INTERVAL = std::chrono::seconds(2);
 
 static OrderedIntValues _collect_json(const json &jval, const std::string &prefix)
 {
@@ -74,14 +78,27 @@ static OrderedStringValues _collect_json_strings(const json &jval, const std::st
     return kv;
 }
 
+void Data::request_prices(std::string request_id)
+{
+    const auto custom_prefix = std::string{"custom_"};
+    const auto path = request_id.starts_with(custom_prefix) ? "price?item_id=" + request_id.substr(custom_prefix.size()) : request_id;
+    auto future = HTTPClient::GetRequestAsync(API::LOCAL_API_URL + L"/" + std::wstring(path.begin(), path.end()));
+    futures.push_back(Request(std::move(request_id), std::move(future)));
+}
+
 void Data::requesting()
 {
+    if (futures.empty() && !unanswered_requests.empty() && std::chrono::steady_clock::now() >= retry_time)
+    {
+        for (auto &request_id : std::exchange(unanswered_requests, {}))
+            request_prices(std::move(request_id));
+    }
+
     if (!requested)
     {
         std::wcout << "Requesting data from API...\n";
         futures.clear();
-
-        const auto &base_url = API::LOCAL_API_URL;
+        unanswered_requests.clear();
 
         for (auto command : API::COMMANDS)
         {
@@ -96,20 +113,11 @@ void Data::requesting()
             else if (command == "krait_focus_craft" && Settings::EctoRate != 0.90F)
                 command = "krait_focus_craft?ecto_rate=" + std::to_string(Settings::EctoRate);
 
-            const auto wstr_url = base_url + L"/" + std::wstring(command.begin(), command.end());
-            auto future = HTTPClient::GetRequestAsync(wstr_url);
-            auto req = Request(std::move(command), std::move(future));
-            futures.push_back(std::move(req));
+            request_prices(std::move(command));
         }
 
         for (const auto &custom_item : Settings::CustomItems)
-        {
-            auto request_id = "custom_" + std::to_string(custom_item.item_id);
-            const auto wstr_url = base_url + L"/price?item_id=" + std::to_wstring(custom_item.item_id);
-            auto future = HTTPClient::GetRequestAsync(wstr_url);
-            auto req = Request(std::move(request_id), std::move(future));
-            futures.push_back(std::move(req));
-        }
+            request_prices("custom_" + std::to_string(custom_item.item_id));
 
         requested = true;
         api_data.clear();
@@ -119,10 +127,7 @@ void Data::requesting()
 
 void Data::storing()
 {
-    if (futures.size() == 0)
-        loaded = true;
-    else
-        loaded = false;
+    loaded = futures.empty() && unanswered_requests.empty();
 
     auto it = futures.begin();
 
@@ -136,6 +141,14 @@ void Data::storing()
             try
             {
                 request = it->future.get();
+                is_server_missing = request.empty();
+                if (is_server_missing)
+                {
+                    unanswered_requests.push_back(std::move(request_id));
+                    retry_time = std::chrono::steady_clock::now() + RETRY_INTERVAL;
+                    it = futures.erase(it);
+                    return;
+                }
                 j = json::parse(request);
             }
             catch (const std::exception &e)

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <future>
 #include <list>
 #include <map>
@@ -15,6 +16,8 @@ class Data
 public:
     bool requested = false;
     bool loaded = false;
+    /* The local server did not answer, because it still has to be downloaded or to start. */
+    bool is_server_missing = false;
 
     std::list<Request> futures;
     std::map<std::string, OrderedIntValues> api_data;
@@ -37,6 +40,11 @@ public:
     void shutdown();
 
 private:
+    void request_prices(std::string request_id);
+
+    std::vector<std::string> unanswered_requests; // are sent again at the retry time
+    std::chrono::steady_clock::time_point retry_time{};
+
     /* fetching orders from the official GW2 API is a two-stage pipeline: first the current
        transactions, then the item names and market prices needed to display and filter them */
     enum class MyOrdersStage

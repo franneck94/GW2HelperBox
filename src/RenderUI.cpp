@@ -64,8 +64,13 @@ namespace
         {
             (void)Globals::APIDefs->Log(LOGL_DEBUG, Globals::ADDON_NAME, "Started Downloading");
 
-            const auto hr = URLDownloadToFileA(nullptr, url.c_str(), outputPath.string().c_str(), 0, nullptr);
-            return SUCCEEDED(hr);
+            /* an executable must not be started before it is complete */
+            auto partial_path = outputPath;
+            partial_path += ".part";
+            if (FAILED(URLDownloadToFileA(nullptr, url.c_str(), partial_path.string().c_str(), 0, nullptr)))
+                return false;
+            std::filesystem::rename(partial_path, outputPath);
+            return true;
         }
         catch (...)
         {
@@ -264,24 +269,7 @@ bool RenderUI::version_is_lower(const std::string current_version, const std::st
 
 bool RenderUI::download_file(const std::string &url, const std::filesystem::path &outputPath)
 {
-    try
-    {
-        (void)Globals::APIDefs->Log(LOGL_DEBUG, Globals::ADDON_NAME, "Started Downloading");
-
-        if (std::filesystem::exists(outputPath))
-        {
-            (void)Globals::APIDefs->Log(LOGL_INFO, Globals::ADDON_NAME, ("Deleting old file before download: " + outputPath.string()).c_str());
-            std::filesystem::remove(outputPath);
-        }
-
-        const auto hr = URLDownloadToFileA(nullptr, url.c_str(), outputPath.string().c_str(), 0, nullptr);
-        return SUCCEEDED(hr);
-    }
-    catch (...)
-    {
-        (void)Globals::APIDefs->Log(LOGL_CRITICAL, Globals::ADDON_NAME, "Downloading failed.");
-        return false;
-    }
+    return DownloadFile(url, outputPath);
 }
 
 bool RenderUI::extract_zip_file(const std::filesystem::path &zipPath, const std::filesystem::path &extractPath)
@@ -771,7 +759,7 @@ void RenderUI::render_top_controls(Data &data, std::chrono::steady_clock::time_p
 
     const auto *forge_button_label = "Start Forge Script";
     const auto *refresh_button_label = "Refresh Data";
-    const auto *loading_label = "Loading...";
+    const auto *loading_label = data.is_server_missing ? "Waiting for the price server..." : "Loading...";
     const auto *clicker_button_label = "Start Auto Clicker";
     char time_text[50];
     RenderUI::render_last_update(time_text, sizeof(time_text), last_refresh_time);

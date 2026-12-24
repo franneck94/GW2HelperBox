@@ -87,6 +87,9 @@ add_library(first_party_libs STATIC
     "src/PlayerWheel.cpp"
     "src/Wheel.cpp"
     "src/Wingman.cpp"
+    "src/WingmanTab.cpp"
+    "src/RaiderCard.cpp"
+    "src/GearDoctor.cpp"
 )
 target_include_directories(first_party_libs PUBLIC
     "src"
@@ -95,6 +98,7 @@ target_include_directories(first_party_libs PUBLIC
 target_link_libraries(first_party_libs PRIVATE
     third_party_libs
     bcrypt
+    gdiplus
 )
 
 # Private submodule, only debug builds use it and everything else works without it.

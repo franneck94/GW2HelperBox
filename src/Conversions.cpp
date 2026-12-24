@@ -38,6 +38,7 @@ namespace
     const auto ERROR_COLOR = ImVec4(1.0f, 0.6f, 0.2f, 1.0f);
     const auto PROFIT_COLOR = ImVec4(0.4f, 1.0f, 0.4f, 1.0f);
 
+    constexpr auto COIN_ID = 1; // the currency
     constexpr auto ECTO_ID = 19721;
     constexpr auto LUCENT_MOTE_ID = 89140;
     constexpr std::array CHARM_IDS = {89103, 89258, 89216};  // Brilliance, Potence, Skill
@@ -661,6 +662,25 @@ namespace
         else
             ImGui::TextDisabled("-");
     }
+}
+
+Conversions::WalletValue Conversions::wallet_value()
+{
+    update_data();
+    auto value = WalletValue{prices.IsLoading() || wallet_future.has_value(), wallet_error};
+    if (value.is_loading || wallet.empty())
+        return value;
+
+    if (const auto coins = wallet.find(COIN_ID); coins != wallet.end())
+        value.gold = coins->second;
+    for (const auto &currency : rate_currencies())
+        value.currencies += static_cast<long long>(currency.total_value);
+    return value;
+}
+
+void Conversions::refresh_wallet()
+{
+    request_wallet();
 }
 
 void Conversions::render_currency_converter(const float width)

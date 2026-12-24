@@ -232,10 +232,11 @@ struct CompletionCache
     std::set<std::string> cleared_dungeon_paths;
     std::set<std::string> killed_world_bosses;
     std::vector<WizardVaultObjective> wizard_vault_weekly;
+    long long refreshed = 0; // unix time in seconds, everything from before a reset is outdated
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CompletionCache, raid_wings, dungeon_defs, world_bosses,
                                                 cleared_raid_events, cleared_strike_events, cleared_dungeon_paths,
-                                                killed_world_bosses, wizard_vault_weekly)
+                                                killed_world_bosses, wizard_vault_weekly, refreshed)
 
 struct OutdatedOrderNotification
 {

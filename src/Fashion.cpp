@@ -22,9 +22,11 @@
 
 #include "Fashion.h"
 #include "Icons.h"
+#include "ItemPrices.h"
 #include "Professions.h"
 #include "Settings.h"
 #include "Shared.h"
+#include "SkinItemData.h"
 #include "SkinPictures.h"
 #include "Theme.h"
 
@@ -129,6 +131,8 @@ namespace
     bool use_dyes = true;
     bool keep_dyes = false;
     bool unlocked_only = true; // for rolls
+    ItemPrices item_prices;
+    std::set<int> priced_skins; // skins whose items have a price or a request for it
     double roll_time = 0.0;
     std::string copied_text;
 
@@ -404,6 +408,35 @@ namespace
         return slot < Aquabreather && !pieces[slot].keep && ImGui::GetTime() - roll_time < FIRST_STOP_SECONDS + STOP_INTERVAL_SECONDS * slot;
     }
 
+    auto items_with(const Skin &skin)
+    {
+        return std::ranges::equal_range(SkinItemData::ITEMS, skin.id, {}, &SkinItemData::SkinItem::skin_id);
+    }
+
+    void request_missing_prices()
+    {
+        std::vector<int> item_ids;
+        for (const auto &piece : pieces)
+        {
+            if (piece.skin.has_value() && !is_unlocked(*piece.skin) && priced_skins.insert(piece.skin->id).second)
+                item_ids.append_range(items_with(*piece.skin) | std::views::transform(&SkinItemData::SkinItem::item_id));
+        }
+        item_prices.Request(item_ids);
+    }
+
+    /* The cheapest item with this skin on the trading post, nothing if nobody sells one right now */
+    std::optional<int> price_of(const Skin &skin)
+    {
+        std::optional<int> lowest;
+        for (const auto &entry : items_with(skin))
+        {
+            const auto *price = item_prices.Find(entry.item_id);
+            if (price != nullptr && price->instant_buy > 0)
+                lowest = (std::min)(lowest.value_or(price->instant_buy), price->instant_buy);
+        }
+        return lowest;
+    }
+
     std::string encode_base64(const std::vector<uint8_t> &bytes)
     {
         constexpr std::string_view CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -531,6 +564,76 @@ namespace
         ImGui::NewLine();
     }
 
+    void render_skin_price(const Skin &skin)
+    {
+        if (const auto price = price_of(skin); price.has_value())
+            Theme::CoinText(*price);
+        else
+            ImGui::TextDisabled(items_with(skin).empty() ? "not on the trading post" : "nobody sells it right now");
+    }
+
+    /* What the skins cost that are not unlocked, or all of them if the unlocked ones are not known. */
+    void render_outfit_price(const float width)
+    {
+        std::map<int, const Skin *> missing; // the same skin can be in both hands
+        auto has_skins = false;
+        auto spins = false;
+        for (auto slot = 0; slot < SlotCount; ++slot)
+        {
+            const auto &skin = pieces[slot].skin;
+            if (!skin.has_value())
+                continue;
+            has_skins = true;
+            spins = spins || is_spinning(slot);
+            if (!is_unlocked(*skin))
+                missing[skin->id] = &*skin;
+        }
+        if (!has_skins)
+            return;
+
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+        if (spins || item_prices.IsLoading())
+            ImGui::TextDisabled(spins ? "Rolling..." : "Loading the prices...");
+        else if (missing.empty())
+            ImGui::TextColored(Theme::AccentColor(), "You have all of these skins.");
+        else
+        {
+            auto total = 0LL;
+            size_t sold_count = 0;
+            for (const auto *skin : missing | std::views::values)
+            {
+                const auto price = price_of(*skin);
+                total += price.value_or(0);
+                sold_count += price.has_value() ? 1 : 0;
+            }
+
+            ImGui::BeginGroup();
+            ImGui::TextUnformatted(unlocked_skins.empty() ? "Price of the skins" : "Price of the missing skins");
+            ImGui::SameLine(0.0f, Theme::Scaled(6.0f));
+            if (sold_count > 0)
+                Theme::CoinText(total);
+            else
+                ImGui::TextDisabled("-");
+            if (sold_count < missing.size())
+                ImGui::TextDisabled("%zu of %zu can't be bought on the trading post", missing.size() - sold_count, missing.size());
+            ImGui::EndGroup();
+            if (ImGui::IsItemHovered())
+            {
+                ImGui::BeginTooltip();
+                for (const auto *skin : missing | std::views::values)
+                {
+                    ImGui::TextUnformatted(skin->name.c_str());
+                    ImGui::SameLine(Theme::Scaled(220.0f));
+                    render_skin_price(*skin);
+                }
+                ImGui::EndTooltip();
+            }
+            if (item_prices.HasFailures())
+                ImGui::TextColored(ERROR_COLOR, "Some prices could not be loaded.");
+        }
+        ImGui::PopTextWrapPos();
+    }
+
     void render_outfit(const float width)
     {
         constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
@@ -564,6 +667,7 @@ namespace
         if (use_dyes && palette.front().id != DYE_REMOVER_ID)
             render_row("Dyes", SlotCount, render_palette, &keep_dyes);
         ImGui::EndTable();
+        render_outfit_price(width);
     }
 
     void copy_link(const std::string &link, const char *hint)
@@ -802,6 +906,12 @@ namespace
             ImGui::PushTextWrapPos(0.0f);
             ImGui::TextColored(Theme::AccentColor(), "%s", skin->name.c_str());
             ImGui::PopTextWrapPos();
+            if (is_unlocked(*skin))
+                ImGui::TextDisabled("Unlocked");
+            else if (item_prices.IsLoading())
+                ImGui::TextDisabled("Loading the price...");
+            else
+                render_skin_price(*skin);
             if (ImGui::Button("Copy Skin Link"))
                 copy_link(skin_link(skin->id), "Copied the skin! Paste it into the chat, send it, then click the link.");
             const auto file = render_picture_controls(*skin);
@@ -823,6 +933,7 @@ namespace
 
         render_controls();
         ImGui::Spacing();
+        request_missing_prices();
 
         /* the outfit is next to the skins if there is enough space */
         const auto &style = ImGui::GetStyle();
