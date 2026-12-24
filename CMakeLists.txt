@@ -81,7 +81,6 @@ add_library(first_party_libs STATIC
     "src/Professions.cpp"
     "src/Icons.cpp"
     "src/Popup.cpp"
-    "src/Fashion.cpp"
     "src/BossWheel.cpp"
 )
 target_include_directories(first_party_libs PUBLIC

@@ -1,9 +1,13 @@
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <numbers>
 #include <optional>
 #include <random>
+#include <ranges>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "imgui.h"
@@ -18,11 +22,14 @@ namespace
 {
     constexpr auto PI = std::numbers::pi_v<float>;
     constexpr auto POINTER_ANGLE = -PI * 0.5f;
-    constexpr auto MAX_RADIUS = 200.0f;
+    constexpr auto MAX_RADIUS = 260.0f;
     constexpr auto HUB_SHARE = 0.16f;
     constexpr auto FULL_TURNS = 6.0f;
     constexpr auto BOSS_SPIN_SECONDS = 4.0;
-    constexpr auto CLASS_SPIN_SECONDS = 5.5;
+    constexpr auto SPEC_SPIN_SECONDS = 5.5;
+    constexpr auto REROLL_SECONDS = 0.8;
+    constexpr auto MAX_REVEAL_INTERVAL = 0.3; // between two players
+    constexpr auto MAX_REVEAL_SECONDS = 5.0;  // for all players
     const auto RAID_COLOR = ImVec4(0.30f, 0.42f, 0.66f, 1.0f);
     const auto STRIKE_COLOR = ImVec4(0.52f, 0.33f, 0.62f, 1.0f);
 
@@ -54,9 +61,12 @@ namespace
         /* nullptr until it has stopped */
         const Entry *Result() const { return winner.has_value() && !IsSpinning() ? &entries[*winner] : nullptr; }
 
-        void Spin(const double seconds)
+        size_t RandomIndex() const { return std::uniform_int_distribution<size_t>{0, entries.size() - 1}(random_engine); }
+        const std::string &NameOf(const size_t index) const { return entries[index].name; }
+
+        void SpinTo(const size_t index, const double seconds)
         {
-            winner = std::uniform_int_distribution<size_t>{0, entries.size() - 1}(random_engine);
+            winner = index;
             const auto position_in_segment = std::uniform_real_distribution<float>{0.15f, 0.85f}(random_engine);
             const auto target = POINTER_ANGLE - (static_cast<float>(*winner) + position_in_segment) * segment_angle();
             start_angle = std::fmod(end_angle, 2.0f * PI);
@@ -120,13 +130,11 @@ namespace
             /* the text is drawn horizontally at a place that is never clipped and then rotated to its place */
             const auto text_end = radius * 0.88f; // the pointer covers the rest
             const auto max_width = text_end - radius * (HUB_SHARE + 0.05f);
-            auto font_size = (std::min)(ImGui::GetFontSize(), segment_angle() * radius * 0.75f);
-            auto text_size = ImGui::GetFont()->CalcTextSizeA(font_size, FLT_MAX, 0.0f, entry.name.c_str());
-            if (text_size.x > max_width)
-            {
-                font_size *= max_width / text_size.x;
-                text_size = ImGui::GetFont()->CalcTextSizeA(font_size, FLT_MAX, 0.0f, entry.name.c_str());
-            }
+            const auto full_width = ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize(), FLT_MAX, 0.0f, entry.name.c_str()).x;
+            /* the segment gets narrower towards the center, so long names have to be smaller to fit at their inner end */
+            const auto fitting_scale = segment_angle() * text_end / (ImGui::GetFontSize() * 0.95f + segment_angle() * full_width);
+            const auto font_size = ImGui::GetFontSize() * (std::min)({1.0f, max_width / full_width, fitting_scale});
+            const auto text_size = ImGui::GetFont()->CalcTextSizeA(font_size, FLT_MAX, 0.0f, entry.name.c_str());
             const auto origin = draw_list->GetClipRectMin();
             const auto first_vertex = draw_list->VtxBuffer.Size;
             draw_list->AddText(ImGui::GetFont(), font_size, origin, IM_COL32(255, 255, 255, is_loser ? 110 : 255), entry.name.c_str());
@@ -149,8 +157,134 @@ namespace
         double duration = 0.0;
     };
 
+    struct Result
+    {
+        const Specialization *spec = nullptr;
+        double reveal_time = 0.0;
+
+        bool IsRevealed() const { return ImGui::GetTime() >= reveal_time; }
+    };
+
     Wheel boss_wheel;
-    Wheel class_wheel;
+    Wheel spec_wheel;
+
+    std::string rolled_boss; // empty before the first spin
+    double boss_reveal_time = 0.0;
+    std::optional<Result> solo_result;
+    std::map<std::string, Result> squad_results; // by player
+    std::vector<std::string> added_players;      // by hand
+    bool copied = false;
+
+    bool is_excluded(const Specialization &spec)
+    {
+        return Settings::WheelExcludedSpecs.contains(spec.name);
+    }
+
+    std::vector<const Specialization *> allowed_specs()
+    {
+        std::vector<const Specialization *> specs;
+        for (const auto &spec : Professions::Specializations())
+        {
+            if (!is_excluded(spec))
+                specs.push_back(&spec);
+        }
+        return specs;
+    }
+
+    /* Everybody gets a different one, as long as there are enough. */
+    std::vector<const Specialization *> draw_specs(const size_t count)
+    {
+        const auto specs = allowed_specs();
+        std::vector<const Specialization *> drawn;
+        while (drawn.size() < count)
+        {
+            auto shuffled = specs;
+            std::ranges::shuffle(shuffled, random_engine);
+            shuffled.resize((std::min)(shuffled.size(), count - drawn.size()));
+            drawn.insert(drawn.end(), shuffled.begin(), shuffled.end());
+        }
+        return drawn;
+    }
+
+    bool is_rolling()
+    {
+        const auto is_hidden = [](const auto &entry)
+        { return !entry.second.IsRevealed(); };
+        return boss_wheel.IsSpinning() || spec_wheel.IsSpinning() || std::ranges::any_of(squad_results, is_hidden);
+    }
+
+    void spin_wheels(const Specialization &spec)
+    {
+        const auto now = ImGui::GetTime();
+        const auto boss = boss_wheel.RandomIndex();
+        boss_wheel.SpinTo(boss, BOSS_SPIN_SECONDS);
+        rolled_boss = boss_wheel.NameOf(boss);
+        boss_reveal_time = now + BOSS_SPIN_SECONDS;
+
+        const auto specs = allowed_specs();
+        spec_wheel.SpinTo(static_cast<size_t>(std::ranges::find(specs, &spec) - specs.begin()), SPEC_SPIN_SECONDS);
+        solo_result.reset();
+        squad_results.clear();
+        copied = false;
+    }
+
+    void spin_for_one()
+    {
+        const auto *spec = draw_specs(1).front();
+        spin_wheels(*spec);
+        solo_result = Result{spec, ImGui::GetTime() + SPEC_SPIN_SECONDS};
+    }
+
+    /* The wheel shows the own specialization, the others are revealed one after another. */
+    void spin_for_squad(const std::vector<BossWheel::Player> &players)
+    {
+        const auto specs = draw_specs(players.size());
+        const auto self = std::ranges::find(players, true, &BossWheel::Player::is_self);
+        const auto wheel_index = self != players.end() ? static_cast<size_t>(self - players.begin()) : 0;
+        spin_wheels(*specs[wheel_index]);
+
+        const auto now = ImGui::GetTime();
+        const auto interval = (std::min)(MAX_REVEAL_INTERVAL, MAX_REVEAL_SECONDS / static_cast<double>(players.size()));
+        for (size_t index = 0; index < players.size(); ++index)
+            squad_results[players[index].name] = Result{specs[index], now + (index == wheel_index ? SPEC_SPIN_SECONDS : BOSS_SPIN_SECONDS + interval * static_cast<double>(index + 1))};
+    }
+
+    void reroll_player(const std::string &name)
+    {
+        /* nobody gets the same one as before or as somebody else, as long as there are enough */
+        const auto is_taken = [](const Specialization *spec)
+        { return std::ranges::any_of(squad_results, [spec](const auto &entry)
+                                     { return entry.second.spec == spec; }); };
+        auto specs = draw_specs(allowed_specs().size());
+        std::ranges::stable_partition(specs, [&is_taken](const Specialization *spec)
+                                      { return !is_taken(spec); });
+        if (specs.empty())
+            return;
+        squad_results[name] = Result{specs.front(), ImGui::GetTime() + REROLL_SECONDS};
+        copied = false;
+    }
+
+    /* With the formatting of Discord */
+    std::string result_text(const std::vector<BossWheel::Player> &players)
+    {
+        if (solo_result.has_value())
+            return "**" + rolled_boss + "** as **" + solo_result->spec->name + "**";
+
+        auto text = "**" + rolled_boss + "**\n";
+        std::map<int, std::string> subgroups;
+        for (const auto &player : players)
+        {
+            if (const auto result = squad_results.find(player.name); result != squad_results.end())
+                subgroups[player.subgroup] += "- " + player.name + ": " + result->second.spec->name + "\n";
+        }
+        for (const auto &[subgroup, lines] : subgroups)
+        {
+            if (subgroups.size() > 1)
+                text += subgroup > 0 ? "__Subgroup " + std::to_string(subgroup) + "__\n" : "__Others__\n";
+            text += lines;
+        }
+        return text;
+    }
 
     void render_boss_filters(const std::string &done_hint)
     {
@@ -171,64 +305,212 @@ namespace
         }
     }
 
-    void render_class_filters()
+    void set_excluded(const Specialization &spec, const bool excluded)
+    {
+        if (excluded)
+            Settings::WheelExcludedSpecs.insert(spec.name);
+        else
+            Settings::WheelExcludedSpecs.erase(spec.name);
+    }
+
+    void render_spec_filter(const Specialization &spec, const float size)
+    {
+        const auto excluded = is_excluded(spec);
+        const auto position = ImGui::GetCursorScreenPos();
+        Professions::RenderIcon(spec, size, excluded ? 0.2f : 1.0f);
+        auto border_color = Professions::Find(spec.profession)->color;
+        border_color.w = excluded ? 0.15f : 0.8f;
+        ImGui::GetWindowDrawList()->AddRect(position, ImVec2(position.x + size, position.y + size), ImGui::GetColorU32(border_color), 4.0f);
+        if (!ImGui::IsItemHovered())
+            return;
+
+        ImGui::SetTooltip("%s\nClick to %s, right-click for all of %s", spec.name, excluded ? "add" : "remove", spec.profession);
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+            set_excluded(spec, !excluded);
+        else if (ImGui::IsMouseClicked(ImGuiMouseButton_Right))
+        {
+            for (const auto &other : Professions::Specializations())
+            {
+                if (std::string_view{other.profession} == spec.profession)
+                    set_excluded(other, !excluded);
+            }
+        }
+        else
+            return;
+        Settings::Save(Globals::SettingsPath);
+    }
+
+    /* One group of icons per profession, as many in a row as there is space for */
+    void render_spec_filters()
     {
         const auto size = Theme::Scaled(26.0f);
+        const auto icon_spacing = Theme::Scaled(3.0f);
+        const auto group_spacing = Theme::Scaled(16.0f);
+        const auto line_end = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+
         ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted("Classes");
-        for (const auto &profession : Professions::All())
+        ImGui::TextUnformatted("Specs");
+        for (const auto &[label, excluded] : {std::pair{"All", false}, std::pair{"None", true}})
         {
             ImGui::SameLine();
-            const auto excluded = Settings::WheelExcludedClasses.contains(profession.name);
-            const auto position = ImGui::GetCursorScreenPos();
-            ImGui::BeginGroup();
-            Professions::RenderIcon(profession, size, excluded ? 0.25f : 1.0f);
-            ImGui::EndGroup();
-            const auto end = ImVec2(position.x + size, position.y + size);
-            const auto &color = profession.color;
-            ImGui::GetWindowDrawList()->AddRect(position, end, ImGui::GetColorU32(ImVec4(color.x, color.y, color.z, excluded ? 0.15f : 0.8f)), 4.0f);
-            if (!ImGui::IsItemHovered())
+            if (!ImGui::Button(label))
                 continue;
+            for (const auto &spec : Professions::Specializations())
+                set_excluded(spec, excluded);
+            Settings::Save(Globals::SettingsPath);
+        }
 
-            ImGui::SetTooltip("%s\n%s", profession.name, excluded ? "Click to add to the wheel" : "Click to remove from the wheel");
-            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        for (const auto &profession : Professions::All())
+        {
+            const auto belongs_to_profession = [&profession](const Specialization &spec)
+            { return std::string_view{spec.profession} == profession.name; };
+            const auto count = static_cast<float>(std::ranges::count_if(Professions::Specializations(), belongs_to_profession));
+            const auto group_width = count * size + (count - 1.0f) * icon_spacing;
+            if (&profession != &Professions::All().front() && ImGui::GetItemRectMax().x + group_spacing + group_width <= line_end)
+                ImGui::SameLine(0.0f, group_spacing);
+
+            auto is_first = true;
+            for (const auto &spec : Professions::Specializations() | std::views::filter(belongs_to_profession))
             {
-                if (excluded)
-                    Settings::WheelExcludedClasses.erase(profession.name);
-                else
-                    Settings::WheelExcludedClasses.insert(profession.name);
-                Settings::Save(Globals::SettingsPath);
+                if (!std::exchange(is_first, false))
+                    ImGui::SameLine(0.0f, icon_spacing);
+                render_spec_filter(spec, size);
             }
         }
     }
 
-    void render_result()
+    void render_spec(const Specialization &spec)
     {
-        const auto *boss = boss_wheel.Result();
-        const auto *entry = class_wheel.Result();
-        if (boss_wheel.IsEmpty() || class_wheel.IsEmpty())
-            ImGui::TextDisabled("%s", boss_wheel.IsEmpty() ? "No boss is left with these filters." : "Choose at least one class.");
-        else if (boss_wheel.IsSpinning() || class_wheel.IsSpinning())
+        Professions::RenderIcon(spec, ImGui::GetFrameHeight());
+        ImGui::SameLine(0.0f, Theme::Scaled(4.0f));
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(Professions::Find(spec.profession)->color, "%s", spec.name);
+    }
+
+    void render_controls(const std::vector<BossWheel::Player> &players)
+    {
+        const auto can_spin = !boss_wheel.IsEmpty() && !spec_wheel.IsEmpty() && !is_rolling();
+        if (ImGui::Button("Spin") && can_spin)
+            spin_for_one();
+        ImGui::SameLine();
+        if (ImGui::Button(("Spin for Squad (" + std::to_string(players.size()) + ")###SpinSquad").c_str()) && can_spin && !players.empty())
+            spin_for_squad(players);
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+
+        if (is_rolling())
             ImGui::TextDisabled("Spinning...");
-        else if (boss == nullptr || entry == nullptr)
+        else if (boss_wheel.IsEmpty() || spec_wheel.IsEmpty())
+            ImGui::TextDisabled("%s", boss_wheel.IsEmpty() ? "No boss is left with these filters." : "Choose at least one spec.");
+        else if (rolled_boss.empty())
             ImGui::TextDisabled("What should I do?");
         else
         {
-            ImGui::TextColored(Theme::AccentColor(), "%s", boss->name.c_str());
-            ImGui::SameLine();
-            ImGui::TextUnformatted("as");
-            ImGui::SameLine();
-            if (const auto *profession = Professions::Find(entry->name); profession != nullptr)
+            if (ImGui::Button("Copy for Discord"))
             {
-                Professions::RenderIcon(*profession, ImGui::GetFrameHeight());
-                ImGui::SameLine(0.0f, Theme::Scaled(4.0f));
+                ImGui::SetClipboardText(result_text(players).c_str());
+                copied = true;
             }
-            ImGui::TextColored(entry->color, "%s", entry->name.c_str());
+            ImGui::SameLine();
+            ImGui::TextColored(Theme::AccentColor(), "%s", rolled_boss.c_str());
+            if (solo_result.has_value())
+            {
+                ImGui::SameLine();
+                ImGui::TextUnformatted("as");
+                ImGui::SameLine();
+                render_spec(*solo_result->spec);
+            }
+            if (copied)
+            {
+                ImGui::SameLine();
+                ImGui::TextDisabled("Copied!");
+            }
         }
+    }
+
+    void render_player_result(const std::string &name)
+    {
+        const auto result = squad_results.find(name);
+        if (result == squad_results.end())
+        {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("-");
+        }
+        else if (result->second.IsRevealed())
+            render_spec(*result->second.spec);
+        else
+        {
+            const auto specs = Professions::Specializations();
+            const auto step = static_cast<size_t>(ImGui::GetTime() * 15.0) * 7 + std::hash<std::string>{}(name) % specs.size();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("%s", specs[step % specs.size()].name);
+        }
+    }
+
+    void render_squad(const std::vector<BossWheel::Player> &players, const std::string &squad_hint, const float width)
+    {
+        ImGui::BeginGroup();
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+        ImGui::TextColored(Theme::AccentColor(), "Squad");
+        if (!squad_hint.empty())
+            ImGui::TextDisabled("%s", squad_hint.c_str());
+        ImGui::PopTextWrapPos();
+
+        const auto button_width = ImGui::CalcTextSize("Reroll").x + ImGui::GetStyle().FramePadding.x * 2.0f;
+        const auto can_reroll = !rolled_boss.empty() && !solo_result.has_value() && !spec_wheel.IsEmpty() && !is_rolling();
+        std::string removed_player;
+        constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
+        if (!players.empty() && ImGui::BeginTable("WheelSquadTable", 4, flags, ImVec2(width, 0.0f)))
+        {
+            ImGui::TableSetupColumn("Player", ImGuiTableColumnFlags_WidthStretch, 1.3f);
+            ImGui::TableSetupColumn("Sub", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(28.0f));
+            ImGui::TableSetupColumn("Spec", ImGuiTableColumnFlags_WidthStretch, 0.9f);
+            ImGui::TableSetupColumn("##Action", ImGuiTableColumnFlags_WidthFixed, button_width);
+            ImGui::TableHeadersRow();
+            for (const auto &player : players)
+            {
+                ImGui::PushID(player.name.c_str());
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextUnformatted(player.name.c_str());
+                ImGui::TableNextColumn();
+                if (player.subgroup > 0)
+                    ImGui::Text("%d", player.subgroup);
+                else if (!is_rolling() && std::ranges::find(added_players, player.name) != added_players.end())
+                {
+                    if (ImGui::Button("x", ImVec2(-FLT_MIN, 0.0f)))
+                        removed_player = player.name;
+                    if (ImGui::IsItemHovered())
+                        ImGui::SetTooltip("Remove this player");
+                }
+                ImGui::TableNextColumn();
+                render_player_result(player.name);
+                ImGui::TableNextColumn();
+                if (can_reroll && ImGui::Button("Reroll", ImVec2(-FLT_MIN, 0.0f)))
+                    reroll_player(player.name);
+                ImGui::PopID();
+            }
+            ImGui::EndTable();
+        }
+        if (!removed_player.empty())
+            std::erase(added_players, removed_player);
+
+        static char new_player[64] = {};
+        ImGui::SetNextItemWidth(width - button_width - ImGui::GetStyle().ItemSpacing.x);
+        const auto submitted = ImGui::InputTextWithHint("##NewWheelPlayer", "Add a player", new_player, sizeof(new_player), ImGuiInputTextFlags_EnterReturnsTrue);
+        ImGui::SameLine();
+        if ((ImGui::Button("Add", ImVec2(button_width, 0.0f)) || submitted) && new_player[0] != '\0')
+        {
+            if (std::ranges::find(players, new_player, &BossWheel::Player::name) == players.end())
+                added_players.push_back(new_player);
+            new_player[0] = '\0';
+        }
+        ImGui::EndGroup();
     }
 }
 
-void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const std::string &done_hint)
+void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const std::string &done_hint, const std::vector<Player> &squad, const std::string &squad_hint)
 {
     /* the card is as high as its content was in the previous frame */
     static auto content_height = 0.0f;
@@ -236,7 +518,7 @@ void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const
     const auto content_start = ImGui::GetCursorPosY();
 
     render_boss_filters(done_hint);
-    render_class_filters();
+    render_spec_filters();
 
     std::vector<Entry> boss_entries;
     for (const auto &boss : bosses)
@@ -246,28 +528,30 @@ void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const
     }
     boss_wheel.SetEntries(std::move(boss_entries));
 
-    std::vector<Entry> class_entries;
-    for (const auto &profession : Professions::All())
+    std::vector<Entry> spec_entries;
+    for (const auto *spec : allowed_specs())
+        spec_entries.push_back(Entry{spec->name, Professions::Find(spec->profession)->color});
+    spec_wheel.SetEntries(std::move(spec_entries));
+
+    auto players = squad;
+    /* somebody who was added by hand can join later */
+    for (const auto &name : added_players)
     {
-        if (!Settings::WheelExcludedClasses.contains(profession.name))
-            class_entries.push_back(Entry{profession.name, profession.color});
+        if (std::ranges::find(players, name, &Player::name) == players.end())
+            players.push_back(Player{name});
     }
-    class_wheel.SetEntries(std::move(class_entries));
 
     ImGui::Spacing();
-    if (ImGui::Button("Spin") && !boss_wheel.IsEmpty() && !class_wheel.IsEmpty() && !boss_wheel.IsSpinning() && !class_wheel.IsSpinning())
-    {
-        boss_wheel.Spin(BOSS_SPIN_SECONDS);
-        class_wheel.Spin(CLASS_SPIN_SECONDS);
-    }
-    ImGui::SameLine();
-    ImGui::AlignTextToFramePadding();
-    render_result();
+    render_controls(players);
     ImGui::Spacing();
 
+    /* the squad is next to the wheels if there is enough space */
     const auto available_width = ImGui::GetContentRegionAvail().x;
-    const auto side_by_side = available_width >= Theme::Scaled(500.0f);
-    const auto wheel_space = side_by_side ? available_width * 0.5f : available_width;
+    const auto squad_beside = available_width >= Theme::Scaled(900.0f);
+    const auto squad_width = squad_beside ? available_width * 0.3f : (std::min)(available_width, Theme::Scaled(500.0f));
+    const auto wheels_width = squad_beside ? available_width - squad_width - ImGui::GetStyle().ItemSpacing.x : available_width;
+    const auto side_by_side = wheels_width >= Theme::Scaled(500.0f);
+    const auto wheel_space = side_by_side ? wheels_width * 0.5f : wheels_width;
     const auto radius = (std::min)(wheel_space * 0.5f - Theme::Scaled(6.0f), Theme::Scaled(MAX_RADIUS));
     const auto start = ImGui::GetCursorPos();
     ImGui::SetCursorPosX(start.x + wheel_space * 0.5f - radius);
@@ -276,8 +560,13 @@ void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const
         ImGui::SetCursorPos(ImVec2(start.x + wheel_space * 1.5f - radius, start.y));
     else
         ImGui::SetCursorPosX(start.x + wheel_space * 0.5f - radius);
-    class_wheel.Draw(radius);
+    spec_wheel.Draw(radius);
 
-    content_height = ImGui::GetCursorPosY() - content_start;
+    const auto wheels_end = ImGui::GetCursorPosY();
+    if (squad_beside)
+        ImGui::SetCursorPos(ImVec2(start.x + available_width - squad_width, start.y));
+    render_squad(players, squad_hint, squad_width);
+
+    content_height = (std::max)(wheels_end, ImGui::GetCursorPosY()) - content_start;
     Theme::EndCard();
 }

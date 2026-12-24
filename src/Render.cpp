@@ -47,7 +47,6 @@
 #include "Constants.h"
 #include "Conversions.h"
 #include "Data.h"
-#include "Fashion.h"
 #include "FileDialog.h"
 #include "Icons.h"
 #include "ItemIDs.h"
@@ -4291,9 +4290,18 @@ void Render::roulette_child()
                                          std::ranges::any_of(wheel_raid_clears, matches) || std::ranges::any_of(wheel_strike_clears, matches)});
     }
 
-    const auto width = ImGui::GetContentRegionAvail().x;
-    BossWheel::Render(width, bosses, wheel_clears_hint);
-    Fashion::Render(width);
+    std::vector<BossWheel::Player> players;
+    for (const auto &member : SquadNotes::CurrentSquad())
+        players.push_back(BossWheel::Player{member.account_name.empty() ? member.character_name : member.account_name, member.subgroup, member.is_self});
+
+    const auto *rtapi = Globals::RTAPIData;
+    std::string squad_hint;
+    if (rtapi == nullptr || rtapi->GameBuild == 0)
+        squad_hint = "Your squad can only be seen while RTAPI is running, but you can add players by hand.";
+    else if (rtapi->GroupMemberCount > players.size())
+        squad_hint = std::format("{} members joined before the addon was loaded. You can add them by hand.", rtapi->GroupMemberCount - players.size());
+
+    BossWheel::Render(ImGui::GetContentRegionAvail().x, bosses, wheel_clears_hint, players, squad_hint);
 }
 
 void Render::calculators_child()

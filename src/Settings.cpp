@@ -27,7 +27,7 @@ const char *SHOW_OTHER_COLLECTIONS = "ShowOtherWeaponCollections";
 const char *WHEEL_RAIDS = "WheelRaids";
 const char *WHEEL_STRIKES = "WheelStrikes";
 const char *WHEEL_OPEN_BOSSES_ONLY = "WheelOpenBossesOnly";
-const char *WHEEL_EXCLUDED_CLASSES = "WheelExcludedClasses";
+const char *WHEEL_EXCLUDED_SPECS = "WheelExcludedSpecs";
 const char *SQUAD_NOTES_SYNC_FOLDER = "SquadNotesSyncFolder";
 const char *SQUAD_NOTES_NAME = "SquadNotesName";
 const char *SQUAD_NOTES_ID = "SquadNotesId";
@@ -113,8 +113,8 @@ namespace Settings
             Settings[WHEEL_STRIKES].get_to<bool>(WheelStrikes);
         if (!Settings[WHEEL_OPEN_BOSSES_ONLY].is_null())
             Settings[WHEEL_OPEN_BOSSES_ONLY].get_to<bool>(WheelOpenBossesOnly);
-        if (!Settings[WHEEL_EXCLUDED_CLASSES].is_null())
-            Settings[WHEEL_EXCLUDED_CLASSES].get_to<std::set<std::string>>(WheelExcludedClasses);
+        if (!Settings[WHEEL_EXCLUDED_SPECS].is_null())
+            Settings[WHEEL_EXCLUDED_SPECS].get_to<std::set<std::string>>(WheelExcludedSpecs);
         if (!Settings[SQUAD_NOTES_SYNC_FOLDER].is_null())
             Settings[SQUAD_NOTES_SYNC_FOLDER].get_to<std::string>(SquadNotesSyncFolder);
         if (!Settings[SQUAD_NOTES_NAME].is_null())
@@ -179,7 +179,7 @@ namespace Settings
             Settings[WHEEL_RAIDS] = WheelRaids;
             Settings[WHEEL_STRIKES] = WheelStrikes;
             Settings[WHEEL_OPEN_BOSSES_ONLY] = WheelOpenBossesOnly;
-            Settings[WHEEL_EXCLUDED_CLASSES] = WheelExcludedClasses;
+            Settings[WHEEL_EXCLUDED_SPECS] = WheelExcludedSpecs;
             Settings[SQUAD_NOTES_SYNC_FOLDER] = SquadNotesSyncFolder;
             Settings[SQUAD_NOTES_NAME] = SquadNotesName;
             Settings[SQUAD_NOTES_ID] = SquadNotesId;
@@ -229,7 +229,7 @@ namespace Settings
     bool WheelRaids = true;
     bool WheelStrikes = true;
     bool WheelOpenBossesOnly = false;
-    std::set<std::string> WheelExcludedClasses;
+    std::set<std::string> WheelExcludedSpecs;
     std::string SquadNotesSyncFolder;
     std::string SquadNotesName;
     std::string SquadNotesId;

@@ -21,6 +21,13 @@ namespace
         ImVec4 surface_tint; // multiplied with SURFACE_COLORS
     };
 
+    /* Lighter backgrounds in the hue of the accent color. The divisors remove the blue tone of SURFACE_COLORS. */
+    Palette pastel_palette(const char *name, const ImVec4 &accent)
+    {
+        constexpr auto BRIGHTNESS = 1.9f;
+        return Palette{name, accent, ImVec4(accent.x * BRIGHTNESS / 0.84f, accent.y * BRIGHTNESS, accent.z * BRIGHTNESS / 1.32f, 1.0f)};
+    }
+
     const Palette PALETTES[] = {
         {Theme::DEFAULT_NAME, Theme::GOLD_COLOR, ImVec4(1.0f, 1.0f, 1.0f, 1.0f)},
         {"Blue", ImVec4(0.45f, 0.74f, 1.0f, 1.0f), ImVec4(0.85f, 1.0f, 1.25f, 1.0f)},
@@ -28,6 +35,12 @@ namespace
         {"Red", ImVec4(1.0f, 0.50f, 0.45f, 1.0f), ImVec4(1.30f, 0.95f, 0.88f, 1.0f)},
         {"Purple", ImVec4(0.79f, 0.62f, 1.0f, 1.0f), ImVec4(1.15f, 0.92f, 1.20f, 1.0f)},
         {"Black", ImVec4(0.85f, 0.87f, 0.90f, 1.0f), ImVec4(0.60f, 0.53f, 0.42f, 1.0f)},
+        pastel_palette("Pastel Rosa", ImVec4(1.00f, 0.74f, 0.83f, 1.0f)),
+        pastel_palette("Pastel Peach", ImVec4(1.00f, 0.80f, 0.68f, 1.0f)),
+        pastel_palette("Pastel Lemon", ImVec4(0.98f, 0.93f, 0.67f, 1.0f)),
+        pastel_palette("Pastel Mint", ImVec4(0.70f, 0.94f, 0.81f, 1.0f)),
+        pastel_palette("Pastel Sky", ImVec4(0.69f, 0.87f, 1.00f, 1.0f)),
+        pastel_palette("Pastel Lavender", ImVec4(0.84f, 0.77f, 1.00f, 1.0f)),
     };
     constexpr auto CLASS_THEME_NAME = "My Class";
     constexpr auto NEXUS_STYLE_NAME = "Nexus Style";

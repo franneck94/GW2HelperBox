@@ -53,7 +53,7 @@ namespace Settings
     extern bool WheelRaids;
     extern bool WheelStrikes;
     extern bool WheelOpenBossesOnly;
-    extern std::set<std::string> WheelExcludedClasses;
+    extern std::set<std::string> WheelExcludedSpecs;
     extern std::string SquadNotesSyncFolder;
     extern std::string SquadNotesName;
     extern std::string SquadNotesId;
