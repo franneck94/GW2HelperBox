@@ -7,12 +7,15 @@
 #include <filesystem>
 #include <functional>
 #include <future>
+#include <iterator>
 #include <map>
 #include <numeric>
 #include <optional>
 #include <ranges>
 #include <string>
 #include <string_view>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include <Windows.h>
@@ -46,6 +49,41 @@ namespace
     };
     constexpr auto CONTENTS = std::array{Content{"All Bosses", ""}, Content{"Raids", "raid"}, Content{"Strikes", "strike"},
                                          Content{"Fractals", "fractal"}, Content{"Golems", "golem"}};
+    /* Each has its own table, the last one is for bosses that Wingman does not describe. */
+    constexpr auto BOSS_TABLES = std::array{Content{"Raids", "raid"}, Content{"Strikes", "strike"}, Content{"Fractals", "fractal"},
+                                            Content{"Golems", "golem"}, Content{"Other Bosses", ""}};
+
+    struct Wing
+    {
+        const char *name;
+        ImVec4 color; // similar to the boss icons of Wingman
+    };
+    const auto WINGS = std::array{
+        Wing{"Spirit Vale", ImVec4(0.86f, 0.38f, 0.38f, 1.0f)},
+        Wing{"Salvation Pass", ImVec4(0.88f, 0.58f, 0.30f, 1.0f)},
+        Wing{"Stronghold of the Faithful", ImVec4(0.85f, 0.78f, 0.44f, 1.0f)},
+        Wing{"Bastion of the Penitent", ImVec4(0.45f, 0.78f, 0.40f, 1.0f)},
+        Wing{"Hall of Chains", ImVec4(0.40f, 0.78f, 0.73f, 1.0f)},
+        Wing{"Mythwright Gambit", ImVec4(0.45f, 0.60f, 0.95f, 1.0f)},
+        Wing{"The Key of Ahdashim", ImVec4(0.85f, 0.48f, 0.80f, 1.0f)},
+        Wing{"Mount Balrior", ImVec4(0.63f, 0.52f, 0.98f, 1.0f)},
+    };
+
+    /* Strikes have no wings, so they are grouped by expansion. */
+    struct StrikeGroup
+    {
+        const char *name;
+        const char *tag;
+        ImVec4 color;
+        std::vector<int> boss_ids;
+    };
+    const auto STRIKE_GROUPS = std::array{
+        StrikeGroup{"The Icebrood Saga", "IBS", ImVec4(0.50f, 0.76f, 0.95f, 1.0f), {22154, 22343, 22492, 22521, 22711}},
+        StrikeGroup{"End of Dragons", "EoD", ImVec4(0.36f, 0.78f, 0.66f, 1.0f), {24033, 23957, 24485, 24375}},
+        StrikeGroup{"Secrets of the Obscure", "SotO", ImVec4(0.88f, 0.76f, 0.42f, 1.0f), {25705, 25989}},
+        StrikeGroup{"Visions of Eternity", "VoE", ImVec4(0.90f, 0.54f, 0.44f, 1.0f), {27124, 28106}},
+        StrikeGroup{"Core Game", "Core", ImVec4(0.76f, 0.79f, 0.84f, 1.0f), {25413, 21333}},
+    };
 
     struct Tile
     {
@@ -54,11 +92,22 @@ namespace
         ImVec4 color;
     };
 
+    /* A raid wing, or the strikes of an expansion */
+    struct BossGroup
+    {
+        int order = 0;
+        std::string name; // empty for bosses without a group
+        std::string tag;  // short, like "W1"
+        ImVec4 color;
+    };
+
     struct BossRow
     {
         Wingman::BossKey key;
         std::string name;
+        std::string type; // as in Content
         std::string icon_url;
+        BossGroup group;
         int order = 0;
         std::vector<Wingman::SpecKills> specs; // most played first
         int kills = 0;
@@ -208,6 +257,105 @@ namespace
         ImGui::TextColored(Professions::Find(spec.profession)->color, "%s", spec.name);
     }
 
+    enum class Role
+    {
+        Dps,
+        BoonDps,
+        Healer
+    };
+
+    /* Wingman does not tell the role. In the logs healers have much less DPS than all others who give boons. */
+    Role role_of(const Wingman::Kill &kill, const Wingman::BossDps &boss)
+    {
+        constexpr auto MIN_BOONS = 30.0;
+        constexpr auto MAX_HEALER_DPS = 0.35f; // of the median of all players
+        if (kill.boons < MIN_BOONS)
+            return Role::Dps;
+        return static_cast<float>(kill.dps) < MAX_HEALER_DPS * static_cast<float>(boss.median) ? Role::Healer : Role::BoonDps;
+    }
+
+    /* How often a player was far below the top log of the same specialization and role at the same boss */
+    struct LowDps
+    {
+        int kills = 0; // without those as healer
+        int low = 0;
+        int healer_kills = 0;
+
+        LowDps &operator+=(const LowDps &other)
+        {
+            kills += other.kills;
+            low += other.low;
+            healer_kills += other.healer_kills;
+            return *this;
+        }
+    };
+    using LowDpsBySpec = std::map<const Specialization *, LowDps>;
+
+    LowDpsBySpec compare_with_top_logs(const Wingman::PatchKills &player, const Wingman::LatestPatch &patch, const Wingman::Bosses &bosses, const Content &content)
+    {
+        constexpr auto MIN_SHARE = 0.65f; // of the top log
+        LowDpsBySpec by_spec;
+        for (const auto &kill : player.latest)
+        {
+            const auto boss = patch.dps_at.find(kill.boss);
+            if (kill.patch != patch.name || !is_shown(bosses, kill.boss.id, content) || boss == patch.dps_at.end())
+                continue;
+
+            const auto role = role_of(kill, boss->second);
+            if (role == Role::Healer)
+            {
+                ++by_spec[kill.spec].healer_kills;
+                continue;
+            }
+            const auto &top_logs = role == Role::BoonDps ? boss->second.top_boon : boss->second.top;
+            if (const auto top = top_logs.find(kill.spec); top != top_logs.end())
+            {
+                auto &result = by_spec[kill.spec];
+                ++result.kills;
+                result.low += static_cast<float>(kill.dps) < MIN_SHARE * static_cast<float>(top->second) ? 1 : 0;
+            }
+        }
+        return by_spec;
+    }
+
+    std::string low_percentage(const LowDps &result)
+    {
+        return std::format("{:.0f}%", 100.0f * static_cast<float>(result.low) / static_cast<float>(result.kills));
+    }
+
+    void render_low_dps_summary(const Wingman::Bosses &bosses)
+    {
+        const auto &player = Wingman::PatchKillsOf(Settings::WingmanPlayer);
+        const auto &patch = Wingman::CurrentPatch();
+        if (player.is_loading || patch.is_loading)
+        {
+            ImGui::TextDisabled("Loading the DPS of the last kills...");
+            return;
+        }
+
+        LowDps total;
+        for (const auto &result : compare_with_top_logs(player, patch, bosses, CONTENTS[content_index]) | std::views::values)
+            total += result;
+        ImGui::BeginGroup();
+        ImGui::TextUnformatted("More than 35% below the top log:");
+        ImGui::SameLine();
+        if (total.kills == 0)
+            ImGui::TextDisabled("no kills to compare");
+        else
+        {
+            ImGui::TextColored(Theme::AccentColor(), "%s", low_percentage(total).c_str());
+            ImGui::SameLine();
+            ImGui::TextDisabled("of %d %s", total.kills, total.kills == 1 ? "kill" : "kills");
+        }
+        ImGui::EndGroup();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("How many kills had more than 35%% less DPS than the top log of the same spec at the same boss.\n"
+                              "Kills with quickness or alacrity are compared with the top log of the boon supports.\n"
+                              "Kills as healer are not counted, here %d.\n"
+                              "Only kills of the current patch in the last 250 logs, as Wingman does not send more.",
+                              total.healer_kills);
+    }
+
     /* As many next to each other as there is space for. */
     void render_tiles(const std::vector<Tile> &tiles)
     {
@@ -265,6 +413,7 @@ namespace
     void render_summary(const Wingman::PlayerKills &player, const Wingman::Bosses &bosses)
     {
         render_ranks(Wingman::RanksOf(Settings::WingmanPlayer));
+        render_low_dps_summary(bosses);
         ImGui::Spacing();
 
         std::vector<Tile> tiles;
@@ -290,6 +439,28 @@ namespace
             ImGui::TextColored(ERROR_COLOR, "Wingman says that these kills are outdated.");
     }
 
+    BossGroup group_of(const int boss_id, const Wingman::Boss &boss)
+    {
+        if (boss.type == "raid" && boss.wing > 0)
+        {
+            const auto tag = std::format("W{}", boss.wing);
+            const auto index = static_cast<size_t>(boss.wing) - 1;
+            if (index >= WINGS.size())
+                return BossGroup{boss.wing, std::format("Wing {}", boss.wing), tag, Theme::SILVER_COLOR};
+            return BossGroup{boss.wing, std::format("Wing {} - {}", boss.wing, WINGS[index].name), tag, WINGS[index].color};
+        }
+        if (boss.type == "strike")
+        {
+            const auto group = std::ranges::find_if(STRIKE_GROUPS, [boss_id](const StrikeGroup &entry)
+                                                    { return std::ranges::contains(entry.boss_ids, boss_id); });
+            const auto order = static_cast<int>(group - STRIKE_GROUPS.begin());
+            if (group == STRIKE_GROUPS.end())
+                return BossGroup{order, "Other Strikes", "", Theme::SILVER_COLOR};
+            return BossGroup{order, group->name, group->tag, group->color};
+        }
+        return {};
+    }
+
     std::vector<BossRow> boss_rows(const Wingman::KillsByBoss &kills_by_boss, const Wingman::PlayerRecords &records, const Wingman::PlayerRanks &ranks, const KillProof::Player &proofs, const Wingman::Bosses &bosses)
     {
         std::vector<BossRow> rows;
@@ -300,10 +471,19 @@ namespace
 
             BossRow row;
             row.key = key;
-            const auto boss = bosses.by_id.find(key.id);
-            row.name = boss != bosses.by_id.end() ? boss->second.name : std::format("Boss {}", key.id);
-            row.icon_url = boss != bosses.by_id.end() ? boss->second.icon_url : "";
-            row.order = boss != bosses.by_id.end() ? boss->second.order : key.id;
+            if (const auto boss = bosses.by_id.find(key.id); boss != bosses.by_id.end())
+            {
+                row.name = boss->second.name;
+                row.type = boss->second.type;
+                row.icon_url = boss->second.icon_url;
+                row.group = group_of(key.id, boss->second);
+                row.order = boss->second.order;
+            }
+            else
+            {
+                row.name = std::format("Boss {}", key.id);
+                row.order = key.id;
+            }
             row.name += mode_suffix(key.mode);
             for (const auto &[spec, kills] : specs)
                 row.specs.push_back(Wingman::SpecKills{spec, kills});
@@ -319,15 +499,16 @@ namespace
             rows.push_back(std::move(row));
         }
         std::ranges::sort(rows, {}, [](const BossRow &row)
-                          { return std::pair{row.order, row.key}; });
+                          { return std::tuple{row.group.order, row.order, row.key}; });
         return rows;
     }
 
-    void sort_rows(std::vector<BossRow> &rows)
+    /* Returns whether the bosses of a group are still next to each other. */
+    bool sort_rows(std::vector<BossRow> &rows)
     {
         const auto *sort_specs = ImGui::TableGetSortSpecs();
         if (sort_specs == nullptr || sort_specs->SpecsCount == 0)
-            return;
+            return true;
 
         const auto column = sort_specs->Specs[0].ColumnUserID;
         const auto descending = sort_specs->Specs[0].SortDirection == ImGuiSortDirection_Descending;
@@ -335,14 +516,14 @@ namespace
         {
             if (descending)
                 std::ranges::reverse(rows);
-            return;
+            return true;
         }
         if (column == COLUMN_SPEC)
         {
             std::ranges::stable_sort(rows, [descending](const std::string_view lhs, const std::string_view rhs)
                                      { return descending ? rhs < lhs : lhs < rhs; }, [](const BossRow &row)
                                      { return std::string_view{row.specs.front().spec->name}; });
-            return;
+            return false;
         }
 
         const auto value = [column](const BossRow &row)
@@ -367,6 +548,7 @@ namespace
                                      if (lhs <= 0 || rhs <= 0)
                                          return lhs > 0;
                                      return descending ? lhs > rhs : lhs < rhs; }, value);
+        return false;
     }
 
     /* A value that opens its log. */
@@ -406,20 +588,52 @@ namespace
         ImGui::EndTooltip();
     }
 
-    void render_boss_row(const BossRow &row, const KillProof::Player &proofs, const bool with_ranks)
+    /* Starts a row with a stripe at the left side, both in the color of the group. */
+    void begin_group_row(const ImVec4 &color, const float background_alpha)
+    {
+        ImGui::TableNextRow();
+        ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, ImGui::GetColorU32(ImVec4(color.x, color.y, color.z, background_alpha)));
+        ImGui::TableNextColumn();
+
+        const auto &padding = ImGui::GetStyle().CellPadding;
+        const auto position = ImGui::GetCursorScreenPos();
+        const auto start = ImVec2(position.x - padding.x, position.y - padding.y);
+        const auto end = ImVec2(start.x + Theme::Scaled(3.0f), position.y + ImGui::GetTextLineHeight() + padding.y);
+        ImGui::GetWindowDrawList()->AddRectFilled(start, end, ImGui::GetColorU32(color));
+    }
+
+    void render_group_header(const BossGroup &group, const int kills)
+    {
+        begin_group_row(group.color, 0.26f);
+        ImGui::TextUnformatted(group.name.c_str());
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(with_separators(kills).c_str());
+    }
+
+    void render_boss_row(const BossRow &row, const KillProof::Player &proofs, const bool with_ranks, const bool with_tag)
     {
         const auto size = ImGui::GetTextLineHeight();
-        ImGui::TableNextRow();
+        if (row.group.name.empty())
+        {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+        }
+        else
+            begin_group_row(row.group.color, 0.06f);
         ImGui::PushID(row.key.id);
         ImGui::PushID(static_cast<int>(row.key.mode));
 
-        ImGui::TableNextColumn();
         const auto *icon = row.icon_url.empty() ? nullptr : Icons::FromUrl(std::format("wingman_{}", row.key.id), row.icon_url);
         if (icon != nullptr && icon->Resource != nullptr)
             ImGui::Image(icon->Resource, ImVec2(size, size));
         else
             ImGui::Dummy(ImVec2(size, size));
         ImGui::SameLine(0.0f, Theme::Scaled(4.0f));
+        if (with_tag && !row.group.tag.empty())
+        {
+            ImGui::TextColored(row.group.color, "%s", row.group.tag.c_str());
+            ImGui::SameLine(0.0f, Theme::Scaled(4.0f));
+        }
         ImGui::TextUnformatted(row.name.c_str());
 
         ImGui::TableNextColumn();
@@ -471,6 +685,40 @@ namespace
         ImGui::PopID();
     }
 
+    void render_boss_table(std::vector<BossRow> rows, const KillProof::Player &proofs, const bool with_ranks)
+    {
+        constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_Sortable;
+        if (!ImGui::BeginTable(with_ranks ? "WingmanBosses" : "WingmanBossesAllTime", with_ranks ? 7 : 6, flags))
+            return;
+
+        constexpr auto descending = ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_PreferSortDescending;
+        ImGui::TableSetupColumn("Boss", ImGuiTableColumnFlags_WidthStretch | ImGuiTableColumnFlags_DefaultSort, 1.35f, COLUMN_BOSS);
+        ImGui::TableSetupColumn("Kills", descending, Theme::Scaled(48.0f), COLUMN_KILLS);
+        ImGui::TableSetupColumn("KP", descending, Theme::Scaled(48.0f), COLUMN_PROOFS);
+        ImGui::TableSetupColumn("Most Played", ImGuiTableColumnFlags_WidthStretch, 1.0f, COLUMN_SPEC);
+        ImGui::TableSetupColumn("Best DPS", descending, Theme::Scaled(76.0f), COLUMN_DPS);
+        if (with_ranks)
+            ImGui::TableSetupColumn("Rank", descending, Theme::Scaled(44.0f), COLUMN_RANK);
+        ImGui::TableSetupColumn("Fastest", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(58.0f), COLUMN_TIME);
+        ImGui::TableHeadersRow();
+
+        const auto is_grouped = sort_rows(rows);
+        std::map<int, int> group_kills;
+        for (const auto &row : rows)
+            group_kills[row.group.order] += row.kills;
+        std::optional<int> shown_group;
+        for (const auto &row : rows)
+        {
+            if (is_grouped && !row.group.name.empty() && shown_group != row.group.order)
+            {
+                render_group_header(row.group, group_kills[row.group.order]);
+                shown_group = row.group.order;
+            }
+            render_boss_row(row, proofs, with_ranks, !is_grouped);
+        }
+        ImGui::EndTable();
+    }
+
     void render_bosses(const Wingman::PlayerKills &player, const Wingman::Bosses &bosses)
     {
         if (ImGui::RadioButton("Current Patch", !all_patches))
@@ -483,7 +731,7 @@ namespace
         static const auto no_patch_kills = Wingman::PatchKills{};
         const auto &patch_kills = all_patches ? no_patch_kills : Wingman::PatchKillsOf(Settings::WingmanPlayer);
         const auto &error = records.error.empty() ? patch_kills.error : records.error;
-        if (records.is_loading || patch_kills.is_loading || !error.empty())
+        if (records.is_loading || patch_kills.is_loading || bosses.is_loading || !error.empty())
         {
             ImGui::SameLine();
             ImGui::TextDisabled("%s", error.empty() ? "Loading..." : error.c_str());
@@ -497,34 +745,33 @@ namespace
         const auto patch = patch_kills.by_patch.find(records.patch);
         const auto &kills = !with_patch_kills ? player.by_boss : (patch != patch_kills.by_patch.end() ? patch->second : no_kills);
         const auto &proofs = KillProof::Of(Settings::WingmanPlayer);
-        auto rows = boss_rows(kills, records, Wingman::RanksOf(Settings::WingmanPlayer), proofs, bosses);
+        const auto rows = boss_rows(kills, records, Wingman::RanksOf(Settings::WingmanPlayer), proofs, bosses);
         if (rows.empty())
         {
             ImGui::TextDisabled(with_patch_kills ? "There are no kills in the current patch." : "There are no kills on Wingman.");
             return;
         }
 
-        /* the ranks are only known for the current patch */
-        const auto with_ranks = !all_patches;
-        constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_Sortable | ImGuiTableFlags_ScrollY;
-        if (!ImGui::BeginTable(with_ranks ? "WingmanBosses" : "WingmanBossesAllTime", with_ranks ? 7 : 6, flags, ImVec2(0.0f, -FLT_MIN)))
-            return;
+        ImGui::BeginChild("##BossTables");
+        for (const auto &[label, type] : BOSS_TABLES)
+        {
+            std::vector<BossRow> table_rows;
+            std::ranges::copy_if(rows, std::back_inserter(table_rows), [type](const BossRow &row)
+                                 { return row.type == type; });
+            if (table_rows.empty())
+                continue;
 
-        constexpr auto descending = ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_PreferSortDescending;
-        ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableSetupColumn("Boss", ImGuiTableColumnFlags_WidthStretch | ImGuiTableColumnFlags_DefaultSort, 1.35f, COLUMN_BOSS);
-        ImGui::TableSetupColumn("Kills", descending, Theme::Scaled(48.0f), COLUMN_KILLS);
-        ImGui::TableSetupColumn("KP", descending, Theme::Scaled(48.0f), COLUMN_PROOFS);
-        ImGui::TableSetupColumn("Most Played", ImGuiTableColumnFlags_WidthStretch, 1.0f, COLUMN_SPEC);
-        ImGui::TableSetupColumn("Best DPS", descending, Theme::Scaled(76.0f), COLUMN_DPS);
-        if (with_ranks)
-            ImGui::TableSetupColumn("Rank", descending, Theme::Scaled(44.0f), COLUMN_RANK);
-        ImGui::TableSetupColumn("Fastest", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(58.0f), COLUMN_TIME);
-        ImGui::TableHeadersRow();
-        sort_rows(rows);
-        for (const auto &row : rows)
-            render_boss_row(row, proofs, with_ranks);
-        ImGui::EndTable();
+            ImGui::PushStyleColor(ImGuiCol_Text, Theme::AccentColor());
+            const auto is_open = ImGui::CollapsingHeader(label, ImGuiTreeNodeFlags_DefaultOpen);
+            ImGui::PopStyleColor();
+            if (!is_open)
+                continue;
+            ImGui::PushID(label);
+            render_boss_table(std::move(table_rows), proofs, !all_patches); /* the ranks are only known for the current patch */
+            ImGui::PopID();
+            ImGui::Spacing();
+        }
+        ImGui::EndChild();
     }
 
     /* Requests the icon, the path is empty as long as it is loading. */
@@ -736,7 +983,7 @@ namespace
 
         if (begin_picks("Top 10 in Raids", true))
         {
-            const auto &top = Wingman::TopPlayers();
+            const auto &top = Wingman::CurrentPatch();
             if (top.is_loading)
                 ImGui::TextDisabled("Loading the players...");
             else if (!top.error.empty())
@@ -781,18 +1028,38 @@ namespace
             show_player(account);
     }
 
-    void render_specs(const std::vector<Wingman::SpecKills> &specs)
+    void render_low_dps_cell(const LowDps &result)
+    {
+        if (result.kills == 0)
+            ImGui::TextDisabled("-");
+        else
+            ImGui::TextUnformatted(low_percentage(result).c_str());
+        if (!ImGui::IsItemHovered())
+            return;
+        ImGui::BeginTooltip();
+        if (result.kills > 0)
+            ImGui::Text("%d of the last %d %s in the current patch had more than 35%% less DPS\nthan the top log of this spec at the same boss.",
+                        result.low, result.kills, result.kills == 1 ? "kill" : "kills");
+        else
+            ImGui::TextUnformatted("No kills of the current patch to compare.");
+        if (result.healer_kills > 0)
+            ImGui::TextDisabled("%d %s as healer not counted", result.healer_kills, result.healer_kills == 1 ? "kill" : "kills");
+        ImGui::EndTooltip();
+    }
+
+    void render_specs(const std::vector<Wingman::SpecKills> &specs, LowDpsBySpec low_dps)
     {
         constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
-        if (!ImGui::BeginTable("WingmanSpecs", 3, flags))
+        if (!ImGui::BeginTable("WingmanSpecs", 4, flags))
             return;
 
         ImGui::TableSetupColumn("Spec", ImGuiTableColumnFlags_WidthStretch, 1.0f);
         ImGui::TableSetupColumn("Kills", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(55.0f));
         ImGui::TableSetupColumn("Share", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::TableSetupColumn("Low DPS", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("Low DPS").x);
         ImGui::TableHeadersRow();
         const auto total = total_of(specs);
-        const auto render_row = [total](const Specialization *spec, const std::string &name, const int kills)
+        const auto render_row = [total](const Specialization *spec, const std::string &name, const int kills, const LowDps &low)
         {
             const auto share = static_cast<float>(kills) / static_cast<float>(total);
             const auto color = spec != nullptr ? Professions::Find(spec->profession)->color : Theme::MUTED_TEXT_COLOR;
@@ -808,15 +1075,21 @@ namespace
             ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(color.x * 0.65f, color.y * 0.65f, color.z * 0.65f, 1.0f));
             ImGui::ProgressBar(share, ImVec2(-FLT_MIN, ImGui::GetTextLineHeight()), std::format("{:.0f}%", share * 100.0f).c_str());
             ImGui::PopStyleColor();
+            ImGui::TableNextColumn();
+            render_low_dps_cell(low);
         };
         for (const auto &[spec, kills] : specs | std::views::take(SHOWN_SPECS))
-            render_row(spec, spec->name, kills);
+            render_row(spec, spec->name, kills, low_dps[spec]);
         if (specs.size() > SHOWN_SPECS)
         {
             auto other_kills = 0;
+            LowDps others;
             for (const auto &entry : specs | std::views::drop(SHOWN_SPECS))
+            {
                 other_kills += entry.kills;
-            render_row(nullptr, std::format("{} others", specs.size() - SHOWN_SPECS), other_kills);
+                others += low_dps[entry.spec];
+            }
+            render_row(nullptr, std::format("{} others", specs.size() - SHOWN_SPECS), other_kills, others);
         }
         ImGui::EndTable();
     }
@@ -887,6 +1160,6 @@ void WingmanTab::Render(const std::string &own_account, const std::vector<std::s
     Theme::EndCard();
     if (const auto specs = specs_of(player, bosses, CONTENTS[content_index]); !specs.empty())
         render_card("Most Played Specs", 0.0f, specs_height, [&]
-                    { render_specs(specs); });
+                    { render_specs(specs, compare_with_top_logs(Wingman::PatchKillsOf(account), Wingman::CurrentPatch(), bosses, CONTENTS[content_index])); });
     ImGui::EndGroup();
 }

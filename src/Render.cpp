@@ -2391,17 +2391,22 @@ void Render::characters_child()
     ImGui::TextColored(Theme::AccentColor(), "Crafting");
     ImGui::Separator();
 
+    constexpr auto MIN_SHOWN_RATING = 400;
+    auto has_crafting = false;
     for (const auto &info : characters)
     {
-        if (info.crafting.empty())
+        auto shown_crafting = info.crafting | std::views::filter([](const CharacterCrafting &craft)
+                                                                 { return craft.rating >= MIN_SHOWN_RATING; });
+        if (shown_crafting.empty())
             continue;
 
+        has_crafting = true;
         render_character_name(info);
         ImGui::SameLine(Theme::Scaled(180.0f));
-        for (auto craft_index = 0; craft_index < static_cast<int>(info.crafting.size()); ++craft_index)
+        auto is_first = true;
+        for (const auto &craft : shown_crafting)
         {
-            const auto &craft = info.crafting[craft_index];
-            if (craft_index > 0)
+            if (!std::exchange(is_first, false))
                 ImGui::SameLine();
             /* inactive disciplines are still learned but cost gold to swap back in */
             if (craft.active)
@@ -2410,6 +2415,8 @@ void Render::characters_child()
                 ImGui::TextDisabled("%s %d", craft.discipline.c_str(), craft.rating);
         }
     }
+    if (!has_crafting)
+        ImGui::TextDisabled("No discipline is at level %d or higher.", MIN_SHOWN_RATING);
 
     render_infinite_gathering_tools();
 }

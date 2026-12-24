@@ -289,13 +289,13 @@ namespace
             ImGui::TextColored(Theme::WARNING_TEXT_COLOR, "%zu %s", report.findings.size(), report.findings.size() == 1 ? "problem" : "problems");
     }
 
-    void render_report(const GearDoctor::Report &report, const bool is_open)
+    void render_report(const GearDoctor::Report &report)
     {
         const auto *profession = Professions::Find(report.profession);
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         ImGui::PushStyleColor(ImGuiCol_Text, profession != nullptr ? profession->color : ImGui::GetStyleColorVec4(ImGuiCol_Text));
-        auto flags = ImGuiTreeNodeFlags_SpanFullWidth | (is_open ? ImGuiTreeNodeFlags_DefaultOpen : 0);
+        auto flags = ImGuiTreeNodeFlags_SpanFullWidth | ImGuiTreeNodeFlags_DefaultOpen;
         if (report.findings.empty())
             flags |= ImGuiTreeNodeFlags_Leaf;
         const auto open = ImGui::TreeNodeEx("##Report", flags, "%s", report.character.c_str());
@@ -372,7 +372,7 @@ std::vector<GearDoctor::Report> GearDoctor::Examine(const json &characters, cons
 void GearDoctor::RenderReports(const std::vector<Report> &reports)
 {
     static auto only_active = true;
-    static auto only_findings = false;
+    static auto only_findings = true;
     ImGui::Checkbox("Only active templates", &only_active);
     ImGui::SameLine();
     ImGui::Checkbox("Hide the ones that are ready", &only_findings);
@@ -385,7 +385,12 @@ void GearDoctor::RenderReports(const std::vector<Report> &reports)
     }
     if (shown.empty())
     {
-        ImGui::TextDisabled(reports.empty() ? "There are no level 80 characters with gear." : "Nothing to show with these filters.");
+        if (reports.empty())
+            ImGui::TextDisabled("There are no level 80 characters with gear.");
+        else if (only_findings)
+            ImGui::TextColored(OK_COLOR, "Nothing is missing, everybody is ready to raid.");
+        else
+            ImGui::TextDisabled("Nothing to show with these filters.");
         return;
     }
     /* cut off after 19 bytes */
@@ -400,10 +405,10 @@ void GearDoctor::RenderReports(const std::vector<Report> &reports)
     ImGui::TableSetupColumn("Template", ImGuiTableColumnFlags_WidthStretch, 0.9f);
     ImGui::TableSetupColumn("Result", ImGuiTableColumnFlags_WidthStretch, 2.4f);
     ImGui::TableHeadersRow();
-    for (auto index = 0; index < static_cast<int>(shown.size()); ++index)
+    for (const auto *report : shown)
     {
-        ImGui::PushID(shown[index]);
-        render_report(*shown[index], index == 0);
+        ImGui::PushID(report);
+        render_report(*report);
         ImGui::PopID();
     }
     ImGui::EndTable();

@@ -31,7 +31,7 @@ namespace
     using Requests = std::map<std::string, Request<T>>; // by account
 
     Requests<Wingman::Bosses> boss_requests; // only one, without an account
-    Requests<Wingman::Leaderboard> leaderboard_requests; // only one, without an account
+    Requests<Wingman::LatestPatch> latest_patch_requests; // only one, without an account
     Requests<Wingman::PlayerKills> kill_requests;
     Requests<Wingman::PatchKills> patch_kill_requests;
     Requests<Wingman::PlayerRecords> patch_record_requests;
@@ -109,14 +109,55 @@ namespace
                 boss.name = text_of(entry, "name");
             boss.type = text_of(entry, "type");
             boss.icon_url = BASE_URL + text_of(entry, "icon");
+            boss.wing = entry.value("wing", boss.wing);
             boss.order = entry.value("sort", boss.order);
             bosses.by_id[std::atoi(id.c_str())] = std::move(boss);
         }
     }
 
-    void parse_leaderboard(Wingman::Leaderboard &leaderboard, const json &data)
+    /* 0 if it is missing or null */
+    double number_of(const json &object, const char *key)
+    {
+        const auto entry = object.find(key);
+        return entry != object.end() && entry->is_number() ? entry->get<double>() : 0.0;
+    }
+
+    std::map<const Specialization *, int> parse_dps_by_spec(const json &statistics, const char *key)
+    {
+        std::map<const Specialization *, int> dps_by_spec;
+        const auto entry = statistics.find(key);
+        if (entry == statistics.end() || !entry->is_object())
+            return dps_by_spec;
+        for (const auto &[name, dps] : entry->items())
+        {
+            /* 0 if nobody has played it */
+            if (const auto *spec = find_spec(name); spec != nullptr && dps.is_number() && dps.get<int>() > 0)
+                dps_by_spec[spec] = dps.get<int>();
+        }
+        return dps_by_spec;
+    }
+
+    void parse_boss_dps(Wingman::LatestPatch &patch, const json &data)
+    {
+        const auto bosses = data.find("bosses");
+        if (bosses == data.end() || !bosses->is_object())
+            return;
+        for (const auto &[boss, statistics] : bosses->items())
+        {
+            auto &dps = patch.dps_at[parse_boss_key(boss)];
+            if (const auto medians = statistics.find("professions_med"); medians != statistics.end())
+                dps.median = static_cast<int>(number_of(*medians, "*"));
+            dps.top = parse_dps_by_spec(statistics, "professions_top");
+            dps.top_boon = parse_dps_by_spec(statistics, "professions_support_top");
+        }
+    }
+
+    void parse_latest_patch(Wingman::LatestPatch &patch, const json &data)
     {
         constexpr auto TOP_PLAYERS = size_t{10};
+
+        patch.name = text_of(data, "era");
+        parse_boss_dps(patch, data);
 
         /* "*" is the ranking over all specs. Its names have an underscore instead of the dot. */
         for (const auto &[name, score] : data.at("profession_leaderboard").at("raid").at("*").items())
@@ -124,11 +165,11 @@ namespace
             auto account = name;
             if (const auto separator = account.rfind('_'); separator != std::string::npos)
                 account[separator] = '.';
-            leaderboard.players.push_back(Wingman::RankedPlayer{account, score.get<int>()});
+            patch.players.push_back(Wingman::RankedPlayer{account, score.get<int>()});
         }
-        std::ranges::stable_sort(leaderboard.players, std::greater{}, &Wingman::RankedPlayer::score);
-        if (leaderboard.players.size() > TOP_PLAYERS)
-            leaderboard.players.resize(TOP_PLAYERS);
+        std::ranges::stable_sort(patch.players, std::greater{}, &Wingman::RankedPlayer::score);
+        if (patch.players.size() > TOP_PLAYERS)
+            patch.players.resize(TOP_PLAYERS);
     }
 
     Wingman::KillsByBoss parse_kills_by_boss(const json &data)
@@ -164,6 +205,55 @@ namespace
         player.by_boss = parse_kills_by_boss(data.at("kp"));
     }
 
+    /* The accounts are the player and the other accounts of the same person, as Wingman counts their kills together. */
+    void parse_latest_kills(Wingman::PatchKills &player, const json &data)
+    {
+        const auto logs = data.find("latestLogs");
+        if (logs == data.end() || !logs->is_array())
+            return;
+
+        std::vector<std::string> accounts{text_of(data, "account")};
+        if (const auto others = data.find("altAccounts"); others != data.end() && others->is_array())
+        {
+            for (const auto &account : *others)
+            {
+                if (account.is_string())
+                    accounts.push_back(account.get<std::string>());
+            }
+        }
+
+        const auto is_true = [](const json &log, const char *key)
+        {
+            const auto entry = log.find(key);
+            return entry != log.end() && entry->is_boolean() && entry->get<bool>();
+        };
+        for (const auto &log : *logs)
+        {
+            const auto boss_id = log.find("triggerID");
+            const auto members = log.find("players");
+            if (!is_true(log, "success") || boss_id == log.end() || !boss_id->is_number() || members == log.end() || !members->is_array())
+                continue;
+
+            for (const auto &account : accounts)
+            {
+                const auto member = std::ranges::find_if(*members, [&account](const json &entry)
+                                                         { return text_of(entry, "account") == account; });
+                if (member == members->end())
+                    continue;
+                const auto *spec = find_spec(text_of(*member, "profession"));
+                const auto dps = member->find("dps");
+                if (spec != nullptr && dps != member->end() && dps->is_number())
+                {
+                    const auto boons = member->find("boonGeneration");
+                    const auto given_boons = boons != member->end() ? (std::max)(number_of(*boons, "Quickness"), number_of(*boons, "Alacrity")) : 0.0;
+                    const auto mode = is_true(log, "isLegendaryCM") ? Wingman::Mode::Legendary : (is_true(log, "isCM") ? Wingman::Mode::Challenge : Wingman::Mode::Normal);
+                    player.latest.push_back(Wingman::Kill{Wingman::BossKey{boss_id->get<int>(), mode}, spec, dps->get<int>(), given_boons, text_of(log, "era")});
+                }
+                break;
+            }
+        }
+    }
+
     void parse_patch_kills(Wingman::PatchKills &player, const json &data)
     {
         const auto patches = data.find("kpPerPatch");
@@ -174,6 +264,7 @@ namespace
         }
         for (const auto &[patch, kills] : patches->items())
             player.by_patch[patch] = parse_kills_by_boss(kills);
+        parse_latest_kills(player, data);
     }
 
     /* The answer has one entry per patch, "all" is the best of them. */
@@ -233,9 +324,9 @@ const Wingman::Bosses &Wingman::AllBosses()
     return get(boss_requests, "", "/api/bosses", parse_bosses);
 }
 
-const Wingman::Leaderboard &Wingman::TopPlayers()
+const Wingman::LatestPatch &Wingman::CurrentPatch()
 {
-    return get(leaderboard_requests, "", "/api/eraCache?era=latest&includeLeaderboard=true", parse_leaderboard);
+    return get(latest_patch_requests, "", "/api/eraCache?era=latest&includeLeaderboard=true", parse_latest_patch);
 }
 
 const Wingman::PlayerKills &Wingman::KillsOf(const std::string &account)
@@ -269,8 +360,8 @@ void Wingman::Forget(const std::string &account)
     rank_requests.erase(account);
     if (!AllBosses().error.empty())
         boss_requests.clear();
-    if (!TopPlayers().error.empty())
-        leaderboard_requests.clear();
+    if (!CurrentPatch().error.empty())
+        latest_patch_requests.clear();
 }
 
 std::vector<Wingman::SpecKills> Wingman::SpecsAt(const PlayerKills &player, const std::vector<int> &boss_ids)
