@@ -13,11 +13,13 @@ All notable changes to this project will be documented in this file.
 ## Unreleased
 
 - Added missing dyes with their colours and prices to the Collections tab.
-- Added a Currency Converter to the Calculators tab that shows how to get the most gold from laurels, spirit shards, volatile magic and other currencies (needs an API key with the "wallet" permission to show your own amounts).
+- Added a Currency Converter to the Calculators tab that shows how to get the most gold from laurels, spirit shards, volatile magic and other currencies, grouped by expansion (needs an API key with the "wallet" permission to show your own amounts).
 - Added Salvage or Sell to the Calculators tab, with a search for any item.
 - Added a Roulette tab with wheels for a raid or strike boss and a spec (elite specs and base classes), with filters for finished bosses and unwanted specs. One player can spin for the whole squad and copy the result for Discord.
+- Added a Fashion tab with all skins of the game: search them by slot, look at pictures of weapons and of armor sets on every race, and put an outfit together. A roulette rolls random outfits from your unlocked skins and dyes (needs an API key with the "unlocks" permission) or from all of them. The outfit is copied as one chat link, so you can preview it in game.
 - Added coin icons, a green or red flash when a price changes, class icons and colours in the Characters tab, and the "My Class" theme that follows the class you are playing.
 - Added six pastel themes: Rosa, Peach, Lemon, Mint, Sky, and Lavender.
+- Added two bolder themes: Julia Rosa and Julia Purple.
 - Redesigned the popups: they slide in, show an icon, and have a bar for the time left.
 - Fixed today's raid bounties not being marked as done for Dhuum, Cardinal Adina, and Cardinal Sabir.
 

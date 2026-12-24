@@ -81,6 +81,8 @@ add_library(first_party_libs STATIC
     "src/Professions.cpp"
     "src/Icons.cpp"
     "src/Popup.cpp"
+    "src/Fashion.cpp"
+    "src/SkinPictures.cpp"
     "src/BossWheel.cpp"
 )
 target_include_directories(first_party_libs PUBLIC
@@ -89,6 +91,7 @@ target_include_directories(first_party_libs PUBLIC
 )
 target_link_libraries(first_party_libs PRIVATE
     third_party_libs
+    bcrypt
 )
 
 # Private submodule, only debug builds use it and everything else works without it.

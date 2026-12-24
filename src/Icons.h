@@ -10,4 +10,5 @@ namespace Icons
     Texture_t *FromItem(int item_id);
     /* The name has to be unique and is also the file name. */
     Texture_t *FromUrl(const std::string &name, const std::string &url);
+    bool IsLoading(const std::string &name);
 }

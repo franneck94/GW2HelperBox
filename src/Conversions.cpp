@@ -19,6 +19,7 @@
 
 #include "ConversionData.h"
 #include "Conversions.h"
+#include "Icons.h"
 #include "ItemNames.h"
 #include "ItemPrices.h"
 #include "Settings.h"
@@ -56,6 +57,8 @@ namespace
     {
         int id;
         const char *name;
+        const char *icon_url;
+        int category;
         long long owned;
         std::vector<RatedOffer> offers; // the ones to spend the currency on first, then by value
         double total_value = 0.0;
@@ -241,7 +244,7 @@ namespace
         for (const auto &currency : ConversionData::CURRENCIES)
         {
             const auto owned = wallet.find(currency.id);
-            currencies[currency.id] = RatedCurrency{currency.id, currency.name, owned != wallet.end() ? owned->second : 0, {}};
+            currencies[currency.id] = RatedCurrency{currency.id, currency.name, currency.icon_url, currency.category, owned != wallet.end() ? owned->second : 0, {}};
         }
 
         for (const auto &offer : ConversionData::OFFERS)
@@ -317,6 +320,18 @@ namespace
         ImGui::PopID();
     }
 
+    void render_currency_name(const RatedCurrency &currency)
+    {
+        const auto size = ImGui::GetTextLineHeight();
+        const auto *icon = Icons::FromUrl("currency_" + std::to_string(currency.id), currency.icon_url);
+        if (icon != nullptr && icon->Resource != nullptr)
+            ImGui::Image((ImTextureID)icon->Resource, ImVec2(size, size));
+        else
+            ImGui::Dummy(ImVec2(size, size));
+        ImGui::SameLine(0.0f, Theme::Scaled(5.0f));
+        ImGui::TextUnformatted(currency.name);
+    }
+
     void render_offer_row(const RatedOffer &rated)
     {
         const auto &offer = *rated.offer;
@@ -383,6 +398,66 @@ namespace
         }
         std::ranges::for_each(currency.offers | std::views::filter(is_planned) | std::views::take(SHOWN_OFFERS), render_offer_row);
         std::ranges::for_each(currency.offers | std::views::filter(is_limited) | std::views::take(SHOWN_LIMITED_OFFERS), render_offer_row);
+    }
+
+    void render_currency_row(const RatedCurrency &currency)
+    {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::PushID(currency.id);
+        const auto open = ImGui::TreeNodeEx("##Currency", ImGuiTreeNodeFlags_SpanFullWidth);
+        ImGui::PopID();
+        ImGui::SameLine();
+        render_currency_name(currency);
+        ImGui::TableNextColumn();
+        if (wallet.empty())
+            ImGui::TextDisabled("-");
+        else
+            ImGui::TextUnformatted(grouped_number(currency.owned).c_str());
+        ImGui::TableNextColumn();
+        const auto &best = currency.offers.front();
+        render_unit_value(best.value);
+        ImGui::TableNextColumn();
+        if (currency.total_value > 0.0)
+            Theme::CoinText(static_cast<long long>(currency.total_value));
+        else
+        {
+            ImGui::TextDisabled("-");
+            if (!wallet.empty() && ImGui::IsItemHovered())
+                ImGui::SetTooltip("The offers are limited, cost more than you have\nor give items that not enough players buy.");
+        }
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(best.offer->name);
+        if (*best.offer->limit != '\0')
+        {
+            ImGui::SameLine();
+            ImGui::TextColored(ERROR_COLOR, "(%s)", best.offer->limit);
+        }
+
+        if (open)
+        {
+            render_offer_rows(currency);
+            ImGui::TreePop();
+        }
+    }
+
+    /* Returns whether the category is open. */
+    bool render_category_row(const char *name, auto &currencies)
+    {
+        ImGui::TableNextRow();
+        ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, ImGui::GetColorU32(ImGuiCol_TableHeaderBg));
+        ImGui::TableNextColumn();
+        ImGui::PushStyleColor(ImGuiCol_Text, Theme::AccentColor());
+        const auto open = ImGui::TreeNodeEx(name, ImGuiTreeNodeFlags_SpanFullWidth | ImGuiTreeNodeFlags_DefaultOpen);
+        ImGui::PopStyleColor();
+
+        auto total_value = 0.0;
+        for (const auto &currency : currencies)
+            total_value += currency.total_value;
+        ImGui::TableSetColumnIndex(3);
+        if (total_value > 0.0)
+            Theme::CoinText(static_cast<long long>(total_value));
+        return open;
     }
 
     bool contains_ignoring_case(const std::string_view text, const std::string_view search)
@@ -618,41 +693,13 @@ void Conversions::render_currency_converter(const float width)
         ImGui::TableSetupColumn("Best Use", ImGuiTableColumnFlags_WidthStretch, 1.3f);
         ImGui::TableHeadersRow();
 
-        for (const auto &currency : currencies)
+        for (size_t category = 0; category < std::size(ConversionData::CURRENCY_CATEGORIES); ++category)
         {
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::PushID(currency.id);
-            const auto open = ImGui::TreeNodeEx(currency.name, ImGuiTreeNodeFlags_SpanFullWidth);
-            ImGui::PopID();
-            ImGui::TableNextColumn();
-            if (wallet.empty())
-                ImGui::TextDisabled("-");
-            else
-                ImGui::TextUnformatted(grouped_number(currency.owned).c_str());
-            ImGui::TableNextColumn();
-            const auto &best = currency.offers.front();
-            render_unit_value(best.value);
-            ImGui::TableNextColumn();
-            if (currency.total_value > 0.0)
-                Theme::CoinText(static_cast<long long>(currency.total_value));
-            else
+            auto entries = currencies | std::views::filter([category](const RatedCurrency &currency)
+                                                           { return currency.category == static_cast<int>(category); });
+            if (!entries.empty() && render_category_row(ConversionData::CURRENCY_CATEGORIES[category], entries))
             {
-                ImGui::TextDisabled("-");
-                if (!wallet.empty() && ImGui::IsItemHovered())
-                    ImGui::SetTooltip("The offers are limited, cost more than you have\nor give items that not enough players buy.");
-            }
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(best.offer->name);
-            if (*best.offer->limit != '\0')
-            {
-                ImGui::SameLine();
-                ImGui::TextColored(ERROR_COLOR, "(%s)", best.offer->limit);
-            }
-
-            if (open)
-            {
-                render_offer_rows(currency);
+                std::ranges::for_each(entries, render_currency_row);
                 ImGui::TreePop();
             }
         }

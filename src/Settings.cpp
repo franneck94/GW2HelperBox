@@ -27,6 +27,7 @@ const char *SHOW_OTHER_COLLECTIONS = "ShowOtherWeaponCollections";
 const char *WHEEL_RAIDS = "WheelRaids";
 const char *WHEEL_STRIKES = "WheelStrikes";
 const char *WHEEL_OPEN_BOSSES_ONLY = "WheelOpenBossesOnly";
+const char *FASHION_MALE = "FashionMale";
 const char *WHEEL_EXCLUDED_SPECS = "WheelExcludedSpecs";
 const char *SQUAD_NOTES_SYNC_FOLDER = "SquadNotesSyncFolder";
 const char *SQUAD_NOTES_NAME = "SquadNotesName";
@@ -113,6 +114,8 @@ namespace Settings
             Settings[WHEEL_STRIKES].get_to<bool>(WheelStrikes);
         if (!Settings[WHEEL_OPEN_BOSSES_ONLY].is_null())
             Settings[WHEEL_OPEN_BOSSES_ONLY].get_to<bool>(WheelOpenBossesOnly);
+        if (!Settings[FASHION_MALE].is_null())
+            Settings[FASHION_MALE].get_to<bool>(FashionMale);
         if (!Settings[WHEEL_EXCLUDED_SPECS].is_null())
             Settings[WHEEL_EXCLUDED_SPECS].get_to<std::set<std::string>>(WheelExcludedSpecs);
         if (!Settings[SQUAD_NOTES_SYNC_FOLDER].is_null())
@@ -179,6 +182,7 @@ namespace Settings
             Settings[WHEEL_RAIDS] = WheelRaids;
             Settings[WHEEL_STRIKES] = WheelStrikes;
             Settings[WHEEL_OPEN_BOSSES_ONLY] = WheelOpenBossesOnly;
+            Settings[FASHION_MALE] = FashionMale;
             Settings[WHEEL_EXCLUDED_SPECS] = WheelExcludedSpecs;
             Settings[SQUAD_NOTES_SYNC_FOLDER] = SquadNotesSyncFolder;
             Settings[SQUAD_NOTES_NAME] = SquadNotesName;
@@ -229,6 +233,7 @@ namespace Settings
     bool WheelRaids = true;
     bool WheelStrikes = true;
     bool WheelOpenBossesOnly = false;
+    bool FashionMale = false;
     std::set<std::string> WheelExcludedSpecs;
     std::string SquadNotesSyncFolder;
     std::string SquadNotesName;

@@ -8,6 +8,7 @@
 struct Profession
 {
     const char *name;
+    const char *armor_weight; // as in the skins of the API
     ImVec4 color;
     const char *icon_url; // white, to be tinted
 };
@@ -27,6 +28,8 @@ namespace Professions
     const Profession *Find(std::string_view name);
     /* Of the character that is being played, nullptr if it is not known (yet). */
     const Profession *Current();
+    /* Empty if it is not known (yet). */
+    std::string_view CurrentRace();
     /* All professions, each followed by its elite specializations. */
     std::span<const Specialization> Specializations();
 

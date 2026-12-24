@@ -47,6 +47,7 @@
 #include "Constants.h"
 #include "Conversions.h"
 #include "Data.h"
+#include "Fashion.h"
 #include "FileDialog.h"
 #include "Icons.h"
 #include "ItemIDs.h"
@@ -4473,6 +4474,8 @@ void Render::render()
                        { squad_notes_child(); });
             render_tab("Roulette", [this]
                        { roulette_child(); });
+            render_tab("Fashion", []
+                       { Fashion::Render(ImGui::GetContentRegionAvail().x); });
 #ifdef GW2HB_WITH_GW2_RE
             render_tab("Memory Reader", MemoryReaderPanel::Draw);
 #endif

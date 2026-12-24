@@ -34,9 +34,15 @@ namespace
         return HTTPClient::GetRequestAsync(std::wstring(url.begin(), url.end()));
     }
 
+    /* The response can also be an error page. */
+    bool is_image(const std::string &data)
+    {
+        return data.starts_with("\x89PNG") || data.starts_with("\xFF\xD8\xFF");
+    }
+
     void store_image(const std::string &identifier, const std::filesystem::path &cache_path, const std::string &image)
     {
-        if (image.empty())
+        if (!is_image(image))
             return;
 
         try
@@ -99,4 +105,10 @@ Texture_t *Icons::FromItem(const int item_id)
 Texture_t *Icons::FromUrl(const std::string &name, const std::string &url)
 {
     return get_texture(name, url, false);
+}
+
+bool Icons::IsLoading(const std::string &name)
+{
+    const auto state = states.find(name);
+    return state != states.end() && (state->second.item_info_future.has_value() || state->second.image_future.has_value());
 }

@@ -11,6 +11,8 @@ namespace ConversionData
     {
         int id;
         const char *name;
+        const char *icon_url;
+        int category; // index in CURRENCY_CATEGORIES
     };
 
     struct ItemAmount
@@ -49,41 +51,52 @@ namespace ConversionData
         float extras; // charms of runes, symbols of sigils
     };
 
+    inline constexpr const char *CURRENCY_CATEGORIES[] = {
+        "Base Game",
+        "Heart of Thorns",
+        "Path of Fire",
+        "End of Dragons",
+        "Secrets of the Obscure",
+        "Janthir Wilds",
+        "Visions of Eternity",
+        "Other",
+    };
+
     inline constexpr Currency CURRENCIES[] = {
-        {19, "Airship Part"},
-        {66, "Ancient Coin"},
-        {63, "Astral Acclaim"},
-        {15, "Badge of Honor"},
-        {27, "Bandit Crest"},
-        {57, "Blue Prophet Shard"},
-        {75, "Calcified Gasp"},
-        {35, "Elegy Mosaic"},
-        {50, "Festival Token"},
-        {7, "Fractal Relic"},
-        {16, "Guild Commendation"},
-        {68, "Imperial Favor"},
-        {64, "Jade Sliver"},
-        {2, "Karma"},
-        {3, "Laurel"},
-        {20, "Ley Line Crystal"},
-        {22, "Lump of Aurillium"},
-        {28, "Magnetite Shard"},
-        {73, "Pinch of Stardust"},
-        {31, "Proof of Heroics"},
-        {29, "Provisioner Token"},
-        {30, "PvP League Ticket"},
-        {47, "Racing Medallion"},
-        {61, "Research Note"},
-        {23, "Spirit Shard"},
-        {72, "Static Charge"},
-        {82, "Testimony of Castoran Heroics"},
-        {36, "Testimony of Desert Heroics"},
-        {65, "Testimony of Jade Heroics"},
-        {34, "Trade Contract"},
-        {60, "Tyrian Defense Seal"},
-        {32, "Unbound Magic"},
-        {76, "Ursus Oblige"},
-        {45, "Volatile Magic"},
+        {19, "Airship Part", "https://render.guildwars2.com/file/07EC38BCBE979B7F4557057F51785F0930075F35/1029833.png", 1},
+        {66, "Ancient Coin", "https://render.guildwars2.com/file/482B14330E349A01766C03412599B42DA103963D/3123700.png", 4},
+        {63, "Astral Acclaim", "https://render.guildwars2.com/file/1856A01E331452E4C14E4C9CF4F818E3FAEF9B79/3124964.png", 0},
+        {15, "Badge of Honor", "https://render.guildwars2.com/file/AC3178E7BD066BC597F9D4247848E6033A047EDE/699004.png", 0},
+        {27, "Bandit Crest", "https://render.guildwars2.com/file/B8E963AF6D4C66237D44194A6570A1492D1F5EE4/1010697.png", 0},
+        {57, "Blue Prophet Shard", "https://render.guildwars2.com/file/A0ECC4DEE6E84062649EA464079AE46B61089130/2270833.png", 2},
+        {75, "Calcified Gasp", "https://render.guildwars2.com/file/0BF799CCA1DD262AE1F3B867900A002D080B56C3/3188140.png", 4},
+        {35, "Elegy Mosaic", "https://render.guildwars2.com/file/4C5D08BCD7F55B250B413F98A9FB4C323E3B0F93/1766338.png", 2},
+        {50, "Festival Token", "https://render.guildwars2.com/file/63E1A0F023D101045B5BA2331C289327687FC7E3/797790.png", 0},
+        {7, "Fractal Relic", "https://render.guildwars2.com/file/0204DAD0D40674035F9F5F5270043C3207EEA7E8/619320.png", 0},
+        {16, "Guild Commendation", "https://render.guildwars2.com/file/1DB12CF3E9D8D3CF77DA805B2008D417EA32C172/699005.png", 0},
+        {68, "Imperial Favor", "https://render.guildwars2.com/file/D312AE6DB1AE2ECC2494772DF1D312D13B501D4E/2596974.png", 3},
+        {64, "Jade Sliver", "https://render.guildwars2.com/file/90FF7B7D0CBBC031B04F7E0A18576D7EBECB1C90/2596975.png", 3},
+        {2, "Karma", "https://render.guildwars2.com/file/94953FA23D3E0D23559624015DFEA4CFAA07F0E5/155026.png", 0},
+        {3, "Laurel", "https://render.guildwars2.com/file/A1BD345AD9192C3A585BE2F6CB0617C5A797A1E2/619317.png", 0},
+        {20, "Ley Line Crystal", "https://render.guildwars2.com/file/DD02946A3AB4076C500836533F67303EE464A6AC/1206837.png", 1},
+        {22, "Lump of Aurillium", "https://render.guildwars2.com/file/5D74D6D3D8179FC49D572975CC5E0CC701025508/1206836.png", 1},
+        {28, "Magnetite Shard", "https://render.guildwars2.com/file/95F8F70D97186780CE45B54600B90BE356D8EA7C/1302741.png", 1},
+        {73, "Pinch of Stardust", "https://render.guildwars2.com/file/22DE50C72BCD2610345EA67F5E4032057EA2ABE5/3123701.png", 4},
+        {31, "Proof of Heroics", "https://render.guildwars2.com/file/0D971EF54A6FA5146AC9F60A0702DD640CBB8011/1207142.png", 0},
+        {29, "Provisioner Token", "https://render.guildwars2.com/file/5CF6FC0B62554EBECAC6752AAFA2B8D80F726077/1302745.png", 1},
+        {30, "PvP League Ticket", "https://render.guildwars2.com/file/DB05F5F20B94A3D12AF11041F60E194D66584957/1313248.png", 0},
+        {47, "Racing Medallion", "https://render.guildwars2.com/file/555601A503A5DCFCC90C421AECF1ACEF70B2AFAC/2069367.png", 2},
+        {61, "Research Note", "https://render.guildwars2.com/file/BC2EACDA78BC950263F901E8EBA6E74D08E97E23/2596976.png", 3},
+        {23, "Spirit Shard", "https://render.guildwars2.com/file/0AD608DE7FDEE0B909905C0AF9401321CF65CD94/1010701.png", 0},
+        {72, "Static Charge", "https://render.guildwars2.com/file/314EF613F04029E9A8354FB8D79A72EDC36DDF10/3123702.png", 4},
+        {82, "Testimony of Castoran Heroics", "https://render.guildwars2.com/file/D6BC79630AFF64123ED10DF9D065CCA657E0767E/3710074.png", 6},
+        {36, "Testimony of Desert Heroics", "https://render.guildwars2.com/file/29A2465AE376091D3871B42D14D90B453060B69C/1822313.png", 2},
+        {65, "Testimony of Jade Heroics", "https://render.guildwars2.com/file/7BFCF20F62C7DA650DFA69723E0B4F00E4F0ACF8/2597023.png", 3},
+        {34, "Trade Contract", "https://render.guildwars2.com/file/DEC2276FB1D5637BE563F618A012DEE63402170C/1767459.png", 2},
+        {60, "Tyrian Defense Seal", "https://render.guildwars2.com/file/A004AF632A0ABA29ACFAB475AF1197B5BF80D9D9/2351816.png", 2},
+        {32, "Unbound Magic", "https://render.guildwars2.com/file/55CBF5154BC749F0BE7B01F9C75C04F2CD4BC561/1465799.png", 1},
+        {76, "Ursus Oblige", "https://render.guildwars2.com/file/0CCE7302D97D26A695BDD40863EED11D0B221DE7/3593176.png", 5},
+        {45, "Volatile Magic", "https://render.guildwars2.com/file/57F51A1F62E3FBB7B5E02CBD7C9717371D1CC8F2/1894697.png", 2},
     };
 
     /* The items of all offers and salvage results */

@@ -35,6 +35,25 @@ THREADS = 5
 WIKI_RESULT_LIMIT = 5500  # the wiki does not return more results for one query
 
 IGNORED_CURRENCIES = {"Coin", "Gem"}
+# Where a currency is earned, Living World seasons count to the expansion they need
+CURRENCY_CATEGORIES = {
+    "Base Game": [
+        "Astral Acclaim", "Badge of Honor", "Bandit Crest", "Festival Token", "Fractal Relic", "Guild Commendation",
+        "Karma", "Laurel", "Proof of Heroics", "PvP League Ticket", "Spirit Shard",
+    ],
+    "Heart of Thorns": [
+        "Airship Part", "Ley Line Crystal", "Lump of Aurillium", "Magnetite Shard", "Provisioner Token", "Unbound Magic",
+    ],
+    "Path of Fire": [
+        "Blue Prophet Shard", "Elegy Mosaic", "Racing Medallion", "Testimony of Desert Heroics", "Trade Contract",
+        "Tyrian Defense Seal", "Volatile Magic",
+    ],
+    "End of Dragons": ["Imperial Favor", "Jade Sliver", "Research Note", "Testimony of Jade Heroics"],
+    "Secrets of the Obscure": ["Ancient Coin", "Calcified Gasp", "Pinch of Stardust", "Static Charge"],
+    "Janthir Wilds": ["Ursus Oblige"],
+    "Visions of Eternity": ["Testimony of Castoran Heroics"],
+    "Other": [],  # everything that is not listed yet
+}
 SOLD_ITEM_FILTERS = ["Is tradable::true", "Has item type::Container"]
 PURCHASE_CAPS = {
     "Has daily purchase cap": "per day",
@@ -420,10 +439,20 @@ def cpp_number(value: float) -> str:
     return (text if "." in text else text + ".0") + "f"
 
 
+def category_index(currency: str) -> int:
+    for index, currencies in enumerate(CURRENCY_CATEGORIES.values()):
+        if currency in currencies:
+            return index
+    print(f"{currency} is missing in CURRENCY_CATEGORIES")
+    return len(CURRENCY_CATEGORIES) - 1
+
+
 def write_header(path: Path, offers: list[Offer], salvage: list[Salvage], upgrades: dict) -> None:
     currency_ids: dict[str, int] = {}
+    currency_icons: dict[str, str] = {}
     for currency in get_json(f"{GW2_API}/currencies", {"ids": "all", "lang": "en"}):
         currency_ids[currency["name"]] = currency["id"]
+        currency_icons[currency["name"]] = currency["icon"]
 
     items: list[tuple[int, float]] = []
 
@@ -443,7 +472,8 @@ def write_header(path: Path, offers: list[Offer], salvage: list[Salvage], upgrad
     ]
     item_lines = [f"        {{{item_id}, {cpp_number(amount)}}}," for item_id, amount in items]
     currency_lines = [
-        f"        {{{currency_ids[name]}, {cpp_string(name)}}}," for name in sorted({offer.currency for offer in offers})
+        f"        {{{currency_ids[name]}, {cpp_string(name)}, {cpp_string(currency_icons[name])}, {category_index(name)}}},"
+        for name in sorted({offer.currency for offer in offers})
     ]
     upgrade_lines = [
         f"        {{{cpp_string(kind)}, {cpp_string(size)}, {cpp_number(motes)}, {cpp_number(extras)}}},"
@@ -465,6 +495,8 @@ namespace ConversionData
     {{
         int id;
         const char *name;
+        const char *icon_url;
+        int category; // index in CURRENCY_CATEGORIES
     }};
 
     struct ItemAmount
@@ -501,6 +533,10 @@ namespace ConversionData
         const char *size;
         float motes;
         float extras; // charms of runes, symbols of sigils
+    }};
+
+    inline constexpr const char *CURRENCY_CATEGORIES[] = {{
+{newline.join(f"        {cpp_string(name)}," for name in CURRENCY_CATEGORIES)}
     }};
 
     inline constexpr Currency CURRENCIES[] = {{

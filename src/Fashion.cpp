@@ -1,0 +1,863 @@
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cfloat>
+#include <chrono>
+#include <cstdint>
+#include <future>
+#include <iterator>
+#include <map>
+#include <optional>
+#include <random>
+#include <ranges>
+#include <set>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "httpclient/httpclient.h"
+#include "imgui.h"
+#include "nlohmann/json.hpp"
+
+#include "Fashion.h"
+#include "Icons.h"
+#include "Professions.h"
+#include "Settings.h"
+#include "Shared.h"
+#include "SkinPictures.h"
+#include "Theme.h"
+
+using json = nlohmann::json;
+
+namespace
+{
+    constexpr auto BATCH_SIZE = 200; // the most IDs the API accepts at once
+    constexpr auto DYE_CHANNELS = 4;
+    constexpr auto DYE_REMOVER_ID = 1;
+    constexpr auto FIRST_STOP_SECONDS = 0.5;
+    constexpr auto STOP_INTERVAL_SECONDS = 0.15;
+    const auto ERROR_COLOR = ImVec4(1.0f, 0.6f, 0.2f, 1.0f);
+
+    enum Slot
+    {
+        Helm,
+        Shoulders,
+        Coat,
+        Gloves,
+        Leggings,
+        Boots,
+        Back,
+        MainHand,
+        OffHand,
+        Aquabreather,
+        AquaticWeapon,
+        SlotCount,
+    };
+    constexpr std::array<const char *, SlotCount> SLOT_NAMES = {"Helm", "Shoulders", "Chest", "Gloves", "Leggings", "Boots", "Back", "Main Hand", "Off Hand", "Aquabreather", "Aquatic"};
+    constexpr std::array<const char *, MainHand> ARMOR_TYPES = {"Helm", "Shoulders", "Coat", "Gloves", "Leggings", "Boots", "Back"}; // as in the API
+
+    struct Skin
+    {
+        int id = 0;
+        std::string name;
+        std::string icon_url;
+        std::string kind;                            // see kind_of()
+        bool is_armor = false;
+        std::vector<std::string> races;              // empty for all
+        std::array<bool, DYE_CHANNELS> dyeable = {}; // which channels can have a dye
+    };
+
+    struct Dye
+    {
+        int id = DYE_REMOVER_ID;
+        std::string name;
+        std::array<int, 3> color = {};
+        bool is_unlocked = false;
+    };
+
+    struct WeaponType
+    {
+        std::string name;
+        bool main_hand = false;
+        bool off_hand = false;
+        bool two_handed = false;
+        bool aquatic = false;
+    };
+
+    struct Piece
+    {
+        std::optional<Skin> skin;
+        bool keep = false;
+    };
+
+    std::mt19937 random_engine{std::random_device{}()};
+
+    enum class Filter
+    {
+        All,
+        Unlocked,
+        Locked,
+    };
+
+    enum class View
+    {
+        Front,
+        Back,
+        Piece,
+    };
+
+    std::optional<std::string> loaded_key; // empty before the first request
+    std::string error;                     // why the unlocked skins are not known
+    std::optional<std::future<std::string>> skin_ids_future;
+    std::optional<std::future<std::string>> account_skins_future;
+    std::optional<std::future<std::string>> account_dyes_future;
+    std::optional<std::future<std::string>> colors_future;
+    std::optional<std::future<std::string>> professions_future;
+    std::vector<std::future<std::string>> skin_futures;
+    size_t skin_batch_count = 0;
+    bool is_incomplete = false;
+
+    std::map<std::string, std::vector<Skin>> skins; // all by kind
+    std::set<int> unlocked_skins;
+    std::vector<Dye> dyes;
+    std::map<std::string, std::vector<WeaponType>> weapon_types; // by profession
+
+    const Profession *chosen_profession = nullptr;
+    std::array<Piece, SlotCount> pieces;
+    std::array<Dye, DYE_CHANNELS> palette;
+    bool use_dyes = true;
+    bool keep_dyes = false;
+    bool unlocked_only = true; // for rolls
+    double roll_time = 0.0;
+    std::string copied_text;
+
+    int selected_slot = Coat;
+    std::string browsed_weapon;
+    Filter filter = Filter::All;
+    char search[64] = {};
+    std::optional<int> preview_race; // the one of the character until another one is chosen
+    View preview_view = View::Front;
+
+    bool is_ready(const std::future<std::string> &future)
+    {
+        return future.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+    }
+
+    bool is_loading()
+    {
+        return skin_ids_future.has_value() || account_skins_future.has_value() || account_dyes_future.has_value() || colors_future.has_value() || professions_future.has_value() || !skin_futures.empty();
+    }
+
+    void request_data()
+    {
+        loaded_key = Settings::APIKey;
+        error.clear();
+        is_incomplete = false;
+        skins.clear();
+        unlocked_skins.clear();
+        dyes.clear();
+        weapon_types.clear();
+        skin_futures.clear();
+        skin_batch_count = 0;
+        pieces = {};
+
+        skin_ids_future = HTTPClient::GetRequestAsync(L"https://api.guildwars2.com/v2/skins");
+        colors_future = HTTPClient::GetRequestAsync(L"https://api.guildwars2.com/v2/colors?lang=en&ids=all");
+        /* without this version it leaves out newer weapons */
+        professions_future = HTTPClient::GetRequestAsync(L"https://api.guildwars2.com/v2/professions?ids=all&v=latest");
+        account_skins_future.reset();
+        account_dyes_future.reset();
+        if (loaded_key->empty())
+            return;
+
+        const auto token = std::wstring(loaded_key->begin(), loaded_key->end());
+        account_skins_future = HTTPClient::GetRequestAsync(L"https://api.guildwars2.com/v2/account/skins?access_token=" + token);
+        account_dyes_future = HTTPClient::GetRequestAsync(L"https://api.guildwars2.com/v2/account/dyes?access_token=" + token);
+    }
+
+    void request_skins(const std::vector<int> &skin_ids)
+    {
+        for (const auto &chunk : skin_ids | std::views::chunk(BATCH_SIZE))
+        {
+            std::wstring ids;
+            for (const auto id : chunk)
+                ids += (ids.empty() ? L"" : L",") + std::to_wstring(id);
+            skin_futures.push_back(HTTPClient::GetRequestAsync(L"https://api.guildwars2.com/v2/skins?lang=en&ids=" + ids));
+        }
+        skin_batch_count = skin_futures.size();
+    }
+
+    /* The key for the skins that fit into the same slot, like "Heavy Helm", "Back" or "Sword". Empty for everything that is not needed. */
+    std::string kind_of(const json &skin)
+    {
+        const auto type = skin.value("type", std::string{});
+        if (type == "Back")
+            return type;
+
+        const auto details = skin.value("details", json::object());
+        const auto subtype = details.value("type", std::string{});
+        if (type == "Weapon")
+            return subtype;
+        return type == "Armor" ? details.value("weight_class", std::string{}) + " " + subtype : std::string{};
+    }
+
+    void store_skins(const json &response)
+    {
+        for (const auto &entry : response)
+        {
+            auto skin = Skin{entry.value("id", 0), entry.value("name", std::string{}), entry.value("icon", std::string{}), kind_of(entry),
+                             entry.value("type", std::string{}) == "Armor", entry.value("restrictions", std::vector<std::string>{})};
+            const auto flags = entry.value("flags", std::vector<std::string>{});
+            if (skin.name.empty() || skin.kind.empty() || std::ranges::find(flags, "ShowInWardrobe") == flags.end())
+                continue;
+
+            const auto channels = entry.value("details", json::object()).value("dye_slots", json::object()).value("default", json::array());
+            for (size_t channel = 0; channel < (std::min)(channels.size(), skin.dyeable.size()); ++channel)
+                skin.dyeable[channel] = !channels[channel].is_null();
+            skins[skin.kind].push_back(std::move(skin));
+        }
+    }
+
+    void store_dyes(const json &colors)
+    {
+        for (const auto &color : colors)
+        {
+            const auto id = color.value("id", 0);
+            if (id != DYE_REMOVER_ID)
+                dyes.push_back(Dye{id, color.value("name", std::string{}), color.at("cloth").at("rgb").get<std::array<int, 3>>()});
+        }
+    }
+
+    void store_weapon_types(const json &professions)
+    {
+        for (const auto &profession : professions)
+        {
+            auto &types = weapon_types[profession.at("id").get<std::string>()];
+            for (const auto &[name, weapon] : profession.at("weapons").items())
+            {
+                const auto flags = weapon.at("flags").get<std::vector<std::string>>();
+                const auto has_flag = [&flags](const char *flag)
+                { return std::ranges::find(flags, flag) != flags.end(); };
+                /* spears are still marked as aquatic, but can be used on land */
+                const auto on_land = !has_flag("Aquatic") || name == "Spear";
+                types.push_back(WeaponType{name, on_land && has_flag("Mainhand"), on_land && has_flag("Offhand"), on_land && has_flag("TwoHand"), has_flag("Aquatic")});
+            }
+        }
+    }
+
+    void store_data()
+    {
+        try
+        {
+            if (skin_ids_future.has_value() && is_ready(*skin_ids_future))
+                request_skins(json::parse(std::exchange(skin_ids_future, std::nullopt)->get()).get<std::vector<int>>());
+            if (account_skins_future.has_value() && is_ready(*account_skins_future))
+            {
+                const auto response = json::parse(std::exchange(account_skins_future, std::nullopt)->get());
+                if (response.is_array())
+                    unlocked_skins = response.get<std::set<int>>();
+                else
+                    error = response.value("text", std::string{"Unexpected response from GW2 API."}) + " (the API key needs the \"unlocks\" permission)";
+            }
+            if (colors_future.has_value() && is_ready(*colors_future))
+                store_dyes(json::parse(std::exchange(colors_future, std::nullopt)->get()));
+            if (account_dyes_future.has_value() && is_ready(*account_dyes_future) && !colors_future.has_value())
+            {
+                const auto response = json::parse(std::exchange(account_dyes_future, std::nullopt)->get());
+                const auto ids = response.is_array() ? response.get<std::set<int>>() : std::set<int>{};
+                for (auto &dye : dyes)
+                    dye.is_unlocked = ids.contains(dye.id);
+            }
+            if (professions_future.has_value() && is_ready(*professions_future))
+                store_weapon_types(json::parse(std::exchange(professions_future, std::nullopt)->get()));
+
+            /* one per frame, so that the game does not stutter */
+            const auto batch = std::ranges::find_if(skin_futures, is_ready);
+            if (batch != skin_futures.end())
+            {
+                const auto response = batch->get();
+                skin_futures.erase(batch);
+                store_skins(json::parse(response));
+                if (skin_futures.empty())
+                {
+                    for (auto &[kind, entries] : skins)
+                        std::ranges::sort(entries, {}, &Skin::name);
+                }
+            }
+        }
+        catch (const std::exception &)
+        {
+            is_incomplete = true;
+        }
+    }
+
+    template <typename Entries>
+    const auto &random_entry(const Entries &entries)
+    {
+        return entries[std::uniform_int_distribution<size_t>{0, entries.size() - 1}(random_engine)];
+    }
+
+    bool is_unlocked(const Skin &skin)
+    {
+        return unlocked_skins.contains(skin.id);
+    }
+
+    bool rolls_unlocked_only()
+    {
+        return unlocked_only && !unlocked_skins.empty();
+    }
+
+    /* Cultural armor only fits the race it belongs to. */
+    std::vector<const Skin *> wearable_skins(const std::string &kind)
+    {
+        std::vector<const Skin *> wearable;
+        const auto entry = skins.find(kind);
+        if (entry == skins.end())
+            return wearable;
+
+        for (const auto &skin : entry->second)
+        {
+            if (rolls_unlocked_only() && !is_unlocked(skin))
+                continue;
+            if (skin.races.empty() || std::ranges::find(skin.races, Professions::CurrentRace()) != skin.races.end())
+                wearable.push_back(&skin);
+        }
+        return wearable;
+    }
+
+    std::optional<Skin> random_skin(const std::string &kind)
+    {
+        const auto wearable = wearable_skins(kind);
+        return wearable.empty() ? std::nullopt : std::optional<Skin>{*random_entry(wearable)};
+    }
+
+    std::optional<Skin> random_weapon(const auto &fits_slot)
+    {
+        std::vector<std::string> kinds;
+        for (const auto &type : weapon_types[chosen_profession->name])
+        {
+            if (fits_slot(type) && !wearable_skins(type.name).empty())
+                kinds.push_back(type.name);
+        }
+        return kinds.empty() ? std::nullopt : random_skin(random_entry(kinds));
+    }
+
+    bool is_two_handed(const std::optional<Skin> &weapon)
+    {
+        return weapon.has_value() && std::ranges::any_of(weapon_types[chosen_profession->name], [&weapon](const WeaponType &type)
+                                                         { return type.name == weapon->kind && type.two_handed; });
+    }
+
+    std::string armor_kind(const int slot)
+    {
+        if (slot == Back)
+            return ARMOR_TYPES[slot];
+        return std::string(chosen_profession->armor_weight) + " " + (slot == Aquabreather ? "HelmAquatic" : ARMOR_TYPES[slot]);
+    }
+
+    /* Nothing that is only visible under water */
+    void roll()
+    {
+        for (auto slot = 0; slot < static_cast<int>(ARMOR_TYPES.size()); ++slot)
+        {
+            if (!pieces[slot].keep)
+                pieces[slot].skin = random_skin(armor_kind(slot));
+        }
+
+        auto &main_hand = pieces[MainHand];
+        auto &off_hand = pieces[OffHand];
+        const auto keeps_off_hand = off_hand.keep && off_hand.skin.has_value();
+        if (!main_hand.keep)
+            main_hand.skin = random_weapon([keeps_off_hand](const WeaponType &type)
+                                           { return type.main_hand || (type.two_handed && !keeps_off_hand); });
+        if (is_two_handed(main_hand.skin))
+            off_hand = {};
+        else if (!keeps_off_hand)
+            off_hand.skin = random_weapon([](const WeaponType &type)
+                                          { return type.off_hand; });
+
+        auto available_dyes = dyes;
+        if (rolls_unlocked_only())
+            std::erase_if(available_dyes, [](const Dye &dye)
+                          { return !dye.is_unlocked; });
+        if (!keep_dyes && !available_dyes.empty())
+            std::ranges::generate(palette, [&available_dyes]
+                                  { return random_entry(available_dyes); });
+        roll_time = ImGui::GetTime();
+        copied_text.clear();
+    }
+
+    /* A chosen skin stays in the next rolls. */
+    void choose(const Skin &skin)
+    {
+        pieces[selected_slot] = Piece{skin, true};
+        if (selected_slot == MainHand && is_two_handed(skin))
+            pieces[OffHand] = {};
+        else if (selected_slot == OffHand && is_two_handed(pieces[MainHand].skin))
+            pieces[MainHand] = {};
+        copied_text.clear();
+    }
+
+    bool is_spinning(const int slot)
+    {
+        return slot < Aquabreather && !pieces[slot].keep && ImGui::GetTime() - roll_time < FIRST_STOP_SECONDS + STOP_INTERVAL_SECONDS * slot;
+    }
+
+    std::string encode_base64(const std::vector<uint8_t> &bytes)
+    {
+        constexpr std::string_view CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        std::string text;
+        for (size_t start = 0; start < bytes.size(); start += 3)
+        {
+            const auto count = (std::min)(bytes.size() - start, size_t{3});
+            auto bits = 0u;
+            for (size_t index = 0; index < 3; ++index)
+                bits = bits << 8 | (index < count ? bytes[start + index] : 0u);
+            for (size_t index = 0; index < 4; ++index)
+                text += index <= count ? CHARACTERS[bits >> (18 - index * 6) & 63] : '=';
+        }
+        return text;
+    }
+
+    /* https://wiki.guildwars2.com/wiki/Chat_link_format#Skin_links */
+    std::string skin_link(const int skin_id)
+    {
+        constexpr uint8_t SKIN = 0x0A;
+        const auto id = static_cast<uint32_t>(skin_id);
+        return "[&" + encode_base64({SKIN, static_cast<uint8_t>(id), static_cast<uint8_t>(id >> 8), static_cast<uint8_t>(id >> 16), static_cast<uint8_t>(id >> 24)}) + "]";
+    }
+
+    /* https://wiki.guildwars2.com/wiki/Chat_link_format#Wardrobe_template_link */
+    std::string template_link()
+    {
+        constexpr uint8_t WARDROBE_TEMPLATE = 0x0F;
+        constexpr auto ALL_VISIBLE = 0x7FFF;
+        std::vector<uint8_t> bytes = {WARDROBE_TEMPLATE};
+        const auto add = [&bytes](const int value)
+        {
+            bytes.push_back(static_cast<uint8_t>(value & 0xFF));
+            bytes.push_back(static_cast<uint8_t>(value >> 8 & 0xFF));
+        };
+        const auto add_skin = [&add](const Piece &piece)
+        { add(piece.skin.has_value() ? piece.skin->id : 0); };
+        const auto add_dyed_skin = [&](const Piece &piece)
+        {
+            add_skin(piece);
+            for (size_t channel = 0; channel < palette.size(); ++channel)
+                add(use_dyes && piece.skin.has_value() && piece.skin->dyeable[channel] ? palette[channel].id : DYE_REMOVER_ID);
+        };
+
+        add_skin(pieces[Aquabreather]);
+        for (const auto slot : {Back, Coat, Boots, Gloves, Helm, Leggings, Shoulders})
+            add_dyed_skin(pieces[slot]);
+        add_dyed_skin({}); // outfit
+        add_skin(pieces[AquaticWeapon]);
+        add(0); // second aquatic weapon
+        add_skin(pieces[MainHand]);
+        add_skin(pieces[OffHand]);
+        add(0); // second weapon set
+        add(0);
+        add(ALL_VISIBLE);
+        return "[&" + encode_base64(bytes) + "]";
+    }
+
+    void render_profession_combo()
+    {
+        ImGui::SetNextItemWidth(Theme::Scaled(150.0f));
+        if (!ImGui::BeginCombo("##FashionClass", chosen_profession->name))
+            return;
+
+        for (const auto &profession : Professions::All())
+        {
+            Professions::RenderIcon(profession, ImGui::GetTextLineHeight());
+            ImGui::SameLine();
+            if (ImGui::Selectable(profession.name, &profession == chosen_profession) && &profession != chosen_profession)
+            {
+                chosen_profession = &profession;
+                pieces = {};
+            }
+        }
+        ImGui::EndCombo();
+    }
+
+    void render_icon(const Skin &skin, const float size, const float alpha = 1.0f)
+    {
+        const auto *icon = Icons::FromUrl("skin_" + std::to_string(skin.id), skin.icon_url);
+        if (icon != nullptr && icon->Resource != nullptr)
+            ImGui::Image((ImTextureID)icon->Resource, ImVec2(size, size), ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), ImVec4(1.0f, 1.0f, 1.0f, alpha));
+        else
+            ImGui::Dummy(ImVec2(size, size));
+    }
+
+    /* Shows random names until the slot stops. */
+    void render_skin(const int slot)
+    {
+        const auto size = Theme::Scaled(24.0f);
+        const auto &skin = pieces[slot].skin;
+        if (!skin.has_value() || is_spinning(slot))
+        {
+            ImGui::Dummy(ImVec2(size, size));
+            ImGui::SameLine();
+            if (skin.has_value())
+            {
+                const auto &candidates = skins[skin->kind];
+                const auto step = static_cast<size_t>(ImGui::GetTime() * 20.0) * 7919 + static_cast<size_t>(slot) * 31;
+                ImGui::TextDisabled("%s", candidates[step % candidates.size()].name.c_str());
+            }
+            else
+                ImGui::TextDisabled(slot == OffHand && is_two_handed(pieces[MainHand].skin) ? "Two-handed weapon" : "-");
+            return;
+        }
+
+        render_icon(*skin, size);
+        ImGui::SameLine();
+        ImGui::TextUnformatted(skin->name.c_str());
+    }
+
+    void render_palette()
+    {
+        const auto size = Theme::Scaled(24.0f);
+        for (const auto &dye : palette)
+        {
+            const auto &[red, green, blue] = dye.color;
+            const auto position = ImGui::GetCursorScreenPos();
+            ImGui::Dummy(ImVec2(size * 1.6f, size));
+            ImGui::GetWindowDrawList()->AddRectFilled(position, ImVec2(position.x + size * 1.6f, position.y + size), IM_COL32(red, green, blue, 255), 4.0f);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", dye.name.c_str());
+            ImGui::SameLine();
+        }
+        ImGui::NewLine();
+    }
+
+    void render_outfit(const float width)
+    {
+        constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
+        if (!ImGui::BeginTable("FashionTable", 3, flags, ImVec2(width, 0.0f)))
+            return;
+
+        ImGui::TableSetupColumn("Slot", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(90.0f));
+        ImGui::TableSetupColumn("Skin", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("Keep", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(45.0f));
+        ImGui::TableHeadersRow();
+        const auto render_row = [](const char *name, const int slot, const auto &render_content, bool *keep)
+        {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            if (slot == SlotCount)
+            {
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextUnformatted(name);
+            }
+            else if (ImGui::Selectable(name, slot == selected_slot, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowItemOverlap, ImVec2(0.0f, Theme::Scaled(24.0f))))
+                selected_slot = slot;
+            ImGui::TableNextColumn();
+            render_content();
+            ImGui::TableNextColumn();
+            if (keep != nullptr)
+                ImGui::Checkbox((std::string("##Keep") + name).c_str(), keep);
+        };
+        for (auto slot = 0; slot < SlotCount; ++slot)
+            render_row(SLOT_NAMES[slot], slot, [slot]
+                       { render_skin(slot); }, pieces[slot].skin.has_value() ? &pieces[slot].keep : nullptr);
+        if (use_dyes && palette.front().id != DYE_REMOVER_ID)
+            render_row("Dyes", SlotCount, render_palette, &keep_dyes);
+        ImGui::EndTable();
+    }
+
+    void copy_link(const std::string &link, const char *hint)
+    {
+        ImGui::SetClipboardText(link.c_str());
+        copied_text = hint;
+    }
+
+    void render_controls()
+    {
+        render_profession_combo();
+        ImGui::SameLine();
+        if (ImGui::Button("Roll"))
+            roll();
+        if (std::ranges::any_of(pieces, [](const Piece &piece)
+                                { return piece.skin.has_value(); }))
+        {
+            ImGui::SameLine();
+            if (ImGui::Button("Copy Chat Link"))
+                copy_link(template_link(), "Copied the outfit! Paste it into the chat, send it, then right-click the link and choose Inspect.");
+            ImGui::SameLine();
+            if (ImGui::Button("Clear"))
+            {
+                pieces = {};
+                copied_text.clear();
+            }
+        }
+        ImGui::SameLine();
+        ImGui::Checkbox("Random Dyes", &use_dyes);
+        if (!unlocked_skins.empty())
+        {
+            ImGui::SameLine();
+            ImGui::Checkbox("Roll Only Unlocked", &unlocked_only);
+        }
+
+        if (is_incomplete || !error.empty())
+        {
+            ImGui::TextColored(ERROR_COLOR, "%s", error.empty() ? "Some data could not be loaded." : error.c_str());
+            ImGui::SameLine();
+            if (ImGui::Button("Try Again"))
+                request_data();
+        }
+        if (!copied_text.empty())
+            ImGui::TextColored(Theme::AccentColor(), "%s", copied_text.c_str());
+        else
+            ImGui::TextDisabled("Roll an outfit or click a slot to choose from all skins. Slots with \"Keep\" stay in the next roll.");
+    }
+
+    /* The weapon types that the class can use in the selected slot */
+    void render_weapon_combo()
+    {
+        std::vector<std::string> kinds;
+        for (const auto &type : weapon_types[chosen_profession->name])
+        {
+            if (selected_slot == MainHand ? type.main_hand || type.two_handed : (selected_slot == OffHand ? type.off_hand : type.aquatic))
+                kinds.push_back(type.name);
+        }
+        if (kinds.empty())
+        {
+            browsed_weapon.clear();
+            return;
+        }
+        if (std::ranges::find(kinds, browsed_weapon) == kinds.end())
+            browsed_weapon = kinds.front();
+
+        ImGui::SetNextItemWidth(Theme::Scaled(110.0f));
+        if (ImGui::BeginCombo("##FashionWeapon", browsed_weapon.c_str()))
+        {
+            for (const auto &kind : kinds)
+            {
+                if (ImGui::Selectable(kind.c_str(), kind == browsed_weapon))
+                    browsed_weapon = kind;
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::SameLine();
+    }
+
+    bool contains_ignoring_case(const std::string &text, const std::string_view part)
+    {
+        return !std::ranges::search(text, part, [](const unsigned char left, const unsigned char right)
+                                    { return std::tolower(left) == std::tolower(right); })
+                    .empty() ||
+               part.empty();
+    }
+
+    void render_skin_tooltip(const Skin &skin)
+    {
+        ImGui::BeginTooltip();
+        ImGui::TextUnformatted(skin.name.c_str());
+        if (!unlocked_skins.empty())
+            ImGui::TextDisabled(is_unlocked(skin) ? "Unlocked" : "Not unlocked");
+        for (const auto &race : skin.races)
+            ImGui::TextDisabled("Only for %s", race.c_str());
+        ImGui::EndTooltip();
+    }
+
+    /* All skins for the selected slot, the ones that are not unlocked are darker. */
+    void render_browser(const ImVec2 &size)
+    {
+        ImGui::BeginChild("FashionBrowser", size);
+        const auto is_weapon = selected_slot == MainHand || selected_slot == OffHand || selected_slot == AquaticWeapon;
+        if (is_weapon)
+            render_weapon_combo();
+        if (!unlocked_skins.empty())
+        {
+            auto filter_index = static_cast<int>(filter);
+            ImGui::SetNextItemWidth(Theme::Scaled(100.0f));
+            if (ImGui::Combo("##FashionFilter", &filter_index, "All\0Unlocked\0Locked\0"))
+                filter = static_cast<Filter>(filter_index);
+            ImGui::SameLine();
+        }
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        ImGui::InputTextWithHint("##FashionSearch", "Search", search, sizeof(search));
+
+        std::vector<const Skin *> shown;
+        const auto &chosen = pieces[selected_slot].skin;
+        for (const auto &skin : skins[is_weapon ? browsed_weapon : armor_kind(selected_slot)])
+        {
+            const auto fits_filter = unlocked_skins.empty() || filter == Filter::All || (filter == Filter::Unlocked) == is_unlocked(skin);
+            if (fits_filter && contains_ignoring_case(skin.name, search))
+                shown.push_back(&skin);
+        }
+        ImGui::TextDisabled("%s: %zu skins", SLOT_NAMES[selected_slot], shown.size());
+
+        ImGui::BeginChild("FashionSkins");
+        const auto icon_size = Theme::Scaled(40.0f);
+        const auto spacing = Theme::Scaled(4.0f);
+        const auto columns = (std::max)(static_cast<size_t>((ImGui::GetContentRegionAvail().x + spacing) / (icon_size + spacing)), size_t{1});
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing, spacing));
+        ImGuiListClipper clipper;
+        clipper.Begin(static_cast<int>((shown.size() + columns - 1) / columns), icon_size + spacing);
+        const Skin *hovered = nullptr;
+        while (clipper.Step())
+        {
+            for (auto index = clipper.DisplayStart * columns; index < (std::min)(clipper.DisplayEnd * columns, shown.size()); ++index)
+            {
+                const auto &skin = *shown[index];
+                if (index % columns != 0)
+                    ImGui::SameLine();
+                const auto position = ImGui::GetCursorScreenPos();
+                render_icon(skin, icon_size, unlocked_skins.empty() || is_unlocked(skin) ? 1.0f : 0.45f);
+                const auto is_chosen = chosen.has_value() && chosen->id == skin.id && !is_spinning(selected_slot);
+                const auto is_hovered = ImGui::IsItemHovered();
+                ImGui::GetWindowDrawList()->AddRect(position, ImVec2(position.x + icon_size, position.y + icon_size),
+                                                    is_chosen || is_hovered ? ImGui::GetColorU32(Theme::AccentColor()) : ImGui::GetColorU32(ImGuiCol_Border), 3.0f, 0, is_chosen ? 2.5f : 1.0f);
+                if (is_hovered)
+                    hovered = &skin;
+            }
+        }
+        ImGui::PopStyleVar();
+        if (hovered != nullptr)
+        {
+            render_skin_tooltip(*hovered);
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+                choose(*hovered);
+        }
+        ImGui::EndChild();
+        ImGui::EndChild();
+    }
+
+    int current_race()
+    {
+        return Globals::MumbleIdentity != nullptr ? static_cast<int>(Globals::MumbleIdentity->Race) : SkinPictures::Look{}.race;
+    }
+
+    /* Chooses between the pictures that exist for the skin and returns the one to show. */
+    std::string render_picture_controls(const Skin &skin)
+    {
+        const auto piece = SkinPictures::OfPiece(skin.id, skin.name, skin.is_armor);
+        const auto race = preview_race.value_or(current_race());
+        auto look = SkinPictures::Look{race, Settings::FashionMale, preview_view == View::Back};
+        if (SkinPictures::OfArmorSet(skin.id, look).empty())
+            return piece;
+
+        auto race_index = race;
+        ImGui::SetNextItemWidth(Theme::Scaled(85.0f));
+        if (ImGui::Combo("##FashionRace", &race_index, "Asura\0Charr\0Human\0Norn\0Sylvari\0"))
+            preview_race = race_index;
+        ImGui::SameLine();
+        auto gender_index = Settings::FashionMale ? 1 : 0;
+        ImGui::SetNextItemWidth(Theme::Scaled(80.0f));
+        if (ImGui::Combo("##FashionGender", &gender_index, "Female\0Male\0"))
+        {
+            Settings::FashionMale = gender_index == 1;
+            Settings::Save(Globals::SettingsPath);
+        }
+
+        auto view_index = static_cast<int>(preview_view);
+        ImGui::RadioButton("Front", &view_index, static_cast<int>(View::Front));
+        ImGui::SameLine();
+        ImGui::RadioButton("Back", &view_index, static_cast<int>(View::Back));
+        if (!piece.empty())
+        {
+            ImGui::SameLine();
+            ImGui::RadioButton("Piece", &view_index, static_cast<int>(View::Piece));
+        }
+        preview_view = static_cast<View>(view_index);
+        if (preview_view == View::Piece && !piece.empty())
+            return piece;
+
+        look = SkinPictures::Look{preview_race.value_or(current_race()), Settings::FashionMale, preview_view == View::Back};
+        return SkinPictures::OfArmorSet(skin.id, look);
+    }
+
+    void render_picture(const std::string &file, const bool is_set)
+    {
+        const auto available = ImGui::GetContentRegionAvail();
+        const auto area = ImVec2(available.x, available.y - ImGui::GetTextLineHeightWithSpacing());
+        const auto start = ImGui::GetCursorPos();
+        const auto name = "picture_" + std::to_string(std::hash<std::string>{}(file));
+        const auto *picture = file.empty() ? nullptr : Icons::FromUrl(name, SkinPictures::Url(file));
+        if (picture != nullptr && picture->Resource != nullptr && picture->Width > 0 && picture->Height > 0)
+        {
+            const auto width = static_cast<float>(picture->Width);
+            const auto height = static_cast<float>(picture->Height);
+            const auto scale = (std::min)(area.x / width, area.y / height);
+            ImGui::SetCursorPos(ImVec2(start.x + (area.x - width * scale) * 0.5f, start.y));
+            ImGui::Image((ImTextureID)picture->Resource, ImVec2(width * scale, height * scale));
+        }
+        else
+            ImGui::TextDisabled(!file.empty() && Icons::IsLoading(name) ? "Loading the picture..." : "There is no picture of this skin.");
+
+        ImGui::SetCursorPos(ImVec2(start.x, start.y + area.y + ImGui::GetStyle().ItemSpacing.y));
+        ImGui::TextDisabled(is_set ? "Whole set, picture: Guild Wars 2 Wiki" : "Picture: Guild Wars 2 Wiki");
+    }
+
+    void render_preview(const ImVec2 &size)
+    {
+        ImGui::BeginChild("FashionPreview", size);
+        const auto &skin = pieces[selected_slot].skin;
+        if (!skin.has_value() || is_spinning(selected_slot))
+            ImGui::TextDisabled(skin.has_value() ? "Rolling..." : "Choose a skin to see it here.");
+        else
+        {
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextColored(Theme::AccentColor(), "%s", skin->name.c_str());
+            ImGui::PopTextWrapPos();
+            if (ImGui::Button("Copy Skin Link"))
+                copy_link(skin_link(skin->id), "Copied the skin! Paste it into the chat, send it, then click the link.");
+            const auto file = render_picture_controls(*skin);
+            render_picture(file, file != SkinPictures::OfPiece(skin->id, skin->name, skin->is_armor));
+        }
+        ImGui::EndChild();
+    }
+
+    void render_content(const float available_height)
+    {
+        if (is_loading())
+        {
+            if (skin_batch_count == 0)
+                ImGui::TextUnformatted("Loading all skins...");
+            else
+                ImGui::Text("Loading all skins... %zu%%", (skin_batch_count - skin_futures.size()) * 100 / skin_batch_count);
+            return;
+        }
+
+        render_controls();
+        ImGui::Spacing();
+
+        /* the outfit is next to the skins if there is enough space */
+        const auto &style = ImGui::GetStyle();
+        const auto width = ImGui::GetContentRegionAvail().x;
+        const auto is_wide = width >= Theme::Scaled(900.0f);
+        const auto outfit_width = is_wide ? width * 0.33f : width;
+        const auto preview_width = is_wide ? width * 0.32f : width * 0.45f;
+        const auto browser_width = width - preview_width - style.ItemSpacing.x - (is_wide ? outfit_width + style.ItemSpacing.x : 0.0f);
+        const auto height = (std::max)(available_height - ImGui::GetCursorPosY() - style.WindowPadding.y - style.ItemSpacing.y, Theme::Scaled(420.0f));
+
+        ImGui::BeginGroup();
+        render_outfit(outfit_width);
+        ImGui::EndGroup();
+        if (is_wide)
+            ImGui::SameLine();
+        render_browser(ImVec2(browser_width, height));
+        ImGui::SameLine();
+        render_preview(ImVec2(preview_width, height));
+    }
+}
+
+void Fashion::Render(const float width)
+{
+    if (loaded_key != Settings::APIKey)
+        request_data();
+    store_data();
+    if (chosen_profession == nullptr)
+        chosen_profession = Professions::Current() != nullptr ? Professions::Current() : &Professions::All().front();
+
+    /* the card is as high as its content was in the previous frame */
+    static auto content_height = 0.0f;
+    const auto available_height = ImGui::GetContentRegionAvail().y;
+    Theme::BeginCard("Fashion", ImVec2(width, Theme::CardHeight(0, 0, content_height)));
+    const auto content_start = ImGui::GetCursorPosY();
+    render_content(available_height);
+    content_height = ImGui::GetCursorPosY() - content_start;
+    Theme::EndCard();
+}
