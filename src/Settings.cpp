@@ -27,7 +27,6 @@ const char *WATCHLIST_PRICE_ALERTS = "WatchlistPriceAlerts";
 const char *FINISHED_COLLECTIONS = "FinishedCollections";
 const char *SKIPPED_COLLECTIONS = "SkippedCollections";
 const char *SECONDARY_API_KEYS = "SecondaryAPIKeys";
-const char *MEMORY_BOOKMARKS = "MemoryBookmarks";
 const char *COMPLETION_CACHES = "CompletionCaches";
 const char *CHARACTER_CACHES = "CharacterCaches";
 const char *CUSTOM_ITEM_IDS_LEGACY = "CustomItemIds"; // pre-migration format: plain list of item IDs
@@ -54,8 +53,8 @@ namespace Settings
             }
             catch (json::parse_error &ex)
             {
-                Globals::APIDefs->Log(ELogLevel_WARNING, Globals::ADDON_NAME, "Settings.json could not be parsed.");
-                Globals::APIDefs->Log(ELogLevel_WARNING, Globals::ADDON_NAME, ex.what());
+                Globals::APIDefs->Log(LOGL_WARNING, Globals::ADDON_NAME, "Settings.json could not be parsed.");
+                Globals::APIDefs->Log(LOGL_WARNING, Globals::ADDON_NAME, ex.what());
             }
         }
         Settings::Mutex.unlock();
@@ -119,9 +118,6 @@ namespace Settings
         if (!Settings[SECONDARY_API_KEYS].is_null())
             Settings[SECONDARY_API_KEYS].get_to<std::vector<SecondaryAccount>>(SecondaryAPIKeys);
 
-        if (!Settings[MEMORY_BOOKMARKS].is_null())
-            Settings[MEMORY_BOOKMARKS].get_to<std::vector<MemoryBookmark>>(MemoryBookmarks);
-
         if (!Settings[COMPLETION_CACHES].is_null())
             Settings[COMPLETION_CACHES].get_to<std::map<std::string, CompletionCache>>(CompletionCaches);
 
@@ -156,7 +152,6 @@ namespace Settings
             Settings[FINISHED_COLLECTIONS] = FinishedCollections;
             Settings[SKIPPED_COLLECTIONS] = SkippedCollections;
             Settings[SECONDARY_API_KEYS] = SecondaryAPIKeys;
-            Settings[MEMORY_BOOKMARKS] = MemoryBookmarks;
             Settings[COMPLETION_CACHES] = CompletionCaches;
             Settings[CHARACTER_CACHES] = CharacterCaches;
 
@@ -198,7 +193,6 @@ namespace Settings
     std::set<std::string> FinishedCollections;
     std::set<std::string> SkippedCollections;
     std::vector<SecondaryAccount> SecondaryAPIKeys;
-    std::vector<MemoryBookmark> MemoryBookmarks;
     std::map<std::string, CompletionCache> CompletionCaches;
     std::map<std::string, std::vector<CharacterInfo>> CharacterCaches;
 }

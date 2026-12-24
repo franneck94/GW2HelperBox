@@ -10,6 +10,10 @@ All notable changes to this project will be documented in this file.
 3. Start the game and load the Addon. This will trigger the download of the updated. exe files
 4. Restart the game
 
+## Unreleased
+
+- CMake now checks the `GW2_INSTALL_PATH` environment variable before falling back to `D:/GW2`.
+
 ## 1.4.0
 
 - Added a list of the minis missing from your account to the Collections tab. Tradeable minis are grouped by the mini collections of the game with the buy order and instant-buy prices of each collection and mini, account bound minis are listed separately.
@@ -22,7 +26,8 @@ All notable changes to this project will be documented in this file.
 - Added a list of the characters with infinite gathering tools to the Characters tab.
 - Added a price difference column to the outdated buy and sell orders.
 - Added a list of your skill casts with the skill ID and whether the cast was successful to the Memory Reader tab, which is only part of debug builds. A cast that is stopped after the skill has already taken effect counts as successful, with quickness and slow taken into account.
-- Added `scripts/compare_casts.py`, which compares the copied list of skill casts with an arcdps log.
+- Moved the memory reading of debug builds to a separate private repository. The addon builds without it, only the Memory Reader tab and the "Add Blocked Players" button are missing then. The list of skill casts says right away if the needed code is missing from the game file, which usually means the game was updated.
+- Updated the Nexus API to version 6 and the Mumble and RTAPI headers to their latest versions.
 - Added options to hide the dungeons and world bosses in the Completions tab. Like the option to show only the bosses of raids, they are in the Settings tab.
 - Merged the Watchlist into the Prices tab and the Delivery Box into the Orders tab.
 - The table in the Squad Notes tab now uses the whole height of the window, and all saved accounts are listed without ticking a checkbox first.

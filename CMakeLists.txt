@@ -4,6 +4,12 @@ project(GW2HB_Addon)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+if(DEFINED ENV{GW2_INSTALL_PATH})
+    set(GW2_INSTALL_PATH "$ENV{GW2_INSTALL_PATH}" CACHE PATH "Path to the Guild Wars 2 installation directory" FORCE)
+else()
+    set(GW2_INSTALL_PATH "D:/GW2" CACHE PATH "Path to the Guild Wars 2 installation directory")
+endif()
+
 include(FetchContent)
 FetchContent_Declare(
     imgui
@@ -60,11 +66,6 @@ target_include_directories(third_party_libs PUBLIC
 
 add_library(first_party_libs STATIC
     "src/Shared.cpp"
-    "src/MemoryScanner.cpp"
-    "src/GameContext.cpp"
-    "src/SkillCastTracker.cpp"
-    "src/BlockList.cpp"
-    "src/RenderMemory.cpp"
     "src/Settings.cpp"
     "src/SquadNotes.cpp"
     "src/SquadNotesSync.cpp"
@@ -78,12 +79,23 @@ target_include_directories(first_party_libs PUBLIC
     "src"
     "resources"
 )
-target_compile_definitions(first_party_libs PRIVATE
-    $<$<CONFIG:Debug>:GW2HB_DEBUG>
-)
 target_link_libraries(first_party_libs PRIVATE
     third_party_libs
 )
+
+# Private submodule, only debug builds use it and everything else works without it.
+if(EXISTS "${CMAKE_SOURCE_DIR}/GW2_RE/CMakeLists.txt")
+    set(GW2_RE_UI_LIBRARIES third_party_libs)
+    add_subdirectory(GW2_RE)
+    target_compile_definitions(first_party_libs PRIVATE
+        $<$<CONFIG:Debug>:GW2HB_WITH_GW2_RE>
+    )
+    target_link_libraries(first_party_libs PRIVATE
+        $<$<CONFIG:Debug>:gw2_re_ui>
+    )
+else()
+    message(STATUS "GW2_RE not found, debug builds have no Memory Reader tab")
+endif()
 
 add_executable(GW2HB_App
     "src/main.cpp"
@@ -113,6 +125,6 @@ add_custom_command(TARGET GW2HB POST_BUILD
 add_custom_command(TARGET GW2HB POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_SOURCE_DIR}/bin/$<CONFIG>"
-        "D:/GW2/addons"
+        ${GW2_INSTALL_PATH}/addons
     COMMENT "Copying $<CONFIG> files to GW2 addons directory"
 )

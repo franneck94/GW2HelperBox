@@ -41,7 +41,6 @@
 #include "nlohmann/json.hpp"
 
 #include "API.h"
-#include "BlockList.h"
 #include "CollectionSkinIDs.h"
 #include "Constants.h"
 #include "Data.h"
@@ -54,6 +53,11 @@
 #include "SquadNotes.h"
 #include "SquadNotesSync.h"
 #include "Types.h"
+
+#ifdef GW2HB_WITH_GW2_RE
+#include "gw2re/game/BlockList.h"
+#include "gw2re/ui/MemoryReaderPanel.h"
+#endif
 
 using json = nlohmann::json;
 
@@ -1125,7 +1129,7 @@ void Render::top_section_child()
         {
             RenderUI::start_executable(server_exe_path, "server.exe", false);
             Globals::GW2TPServerProcessActive = true;
-            (void)Globals::APIDefs->Log(ELogLevel_INFO, Globals::ADDON_NAME, "Auto-started localhost server on first render");
+            (void)Globals::APIDefs->Log(LOGL_INFO, Globals::ADDON_NAME, "Auto-started localhost server on first render");
             server_started = true;
         }
     }
@@ -2303,7 +2307,7 @@ void Render::render_squad_notes_sharing()
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Create a file with your notes and show it in its folder, so you can send it to a friend.");
 
-#ifdef GW2HB_DEBUG
+#ifdef GW2HB_WITH_GW2_RE
     ImGui::SameLine();
     if (ImGui::Button("Add Blocked Players"))
         add_blocked_players();
@@ -2387,8 +2391,32 @@ void Render::show_own_squad_notes_file()
     ShellExecuteW(nullptr, L"open", L"explorer.exe", arguments.c_str(), nullptr, SW_SHOWNORMAL);
 }
 
+void Render::update_memory_reader()
+{
+#ifdef GW2HB_WITH_GW2_RE
+    static auto is_initialized = false;
+    if (!is_initialized)
+    {
+        MemoryReaderPanel::Initialize({
+            .load_bookmarks = []
+            { return Settings::Settings.value("MemoryBookmarks", json::array()); },
+            .save_bookmarks = [](const json &bookmarks)
+            {
+                Settings::Settings["MemoryBookmarks"] = bookmarks;
+                Settings::Save(Globals::SettingsPath);
+            },
+            .http_get = [](const std::wstring &url)
+            { return HTTPClient::GetRequestAsync(url); },
+        });
+        is_initialized = true;
+    }
+    MemoryReaderPanel::Update();
+#endif
+}
+
 void Render::add_blocked_players()
 {
+#ifdef GW2HB_WITH_GW2_RE
     const auto blocked_players = BlockList::Read();
     squad_notes_message_is_error = !blocked_players.has_value();
     if (!blocked_players.has_value())
@@ -2425,6 +2453,7 @@ void Render::add_blocked_players()
         squad_notes_message += std::format(", {} already had a note", with_note);
     if (const auto without_name = blocked_players->size() - added - with_note; without_name > 0)
         squad_notes_message += std::format(", {} without a known name", without_name);
+#endif
 }
 
 void Render::merge_squad_notes(SharedNotes shared)
@@ -3801,7 +3830,7 @@ void Render::update_outdated_order_notifications()
     Settings::Save(Globals::SettingsPath);
 }
 
-Texture *Render::get_item_icon_texture(int item_id)
+Texture_t *Render::get_item_icon_texture(int item_id)
 {
     auto &state = item_icon_states[item_id];
 
@@ -3815,7 +3844,7 @@ Texture *Render::get_item_icon_texture(int item_id)
         if (std::filesystem::exists(cache_path))
         {
             /* reuse the icon already downloaded on a previous session instead of hitting the network again */
-            Globals::APIDefs->LoadTextureFromFile(state.identifier.c_str(), cache_path.string().c_str(), nullptr);
+            Globals::APIDefs->Textures_LoadFromFile(state.identifier.c_str(), cache_path.string().c_str(), nullptr);
             state.icon_url_requested = true;
             state.image_requested = true;
             state.texture_load_requested = true;
@@ -3865,7 +3894,7 @@ Texture *Render::get_item_icon_texture(int item_id)
                     /* caching is best-effort; texture can still be loaded from memory below */
                 }
 
-                Globals::APIDefs->LoadTextureFromMemory(state.identifier.c_str(), (void *)image_bytes.data(), image_bytes.size(), nullptr);
+                Globals::APIDefs->Textures_LoadFromMemory(state.identifier.c_str(), (void *)image_bytes.data(), image_bytes.size(), nullptr);
             }
 
             state.image_future.reset();
@@ -3873,7 +3902,7 @@ Texture *Render::get_item_icon_texture(int item_id)
         }
     }
 
-    return Globals::APIDefs->GetTexture(state.identifier.c_str());
+    return Globals::APIDefs->Textures_Get(state.identifier.c_str());
 }
 
 float Render::render_squad_note_notifications()
@@ -4285,7 +4314,7 @@ void Render::render()
     render_watchlist_price_alert_notifications();
     apply_picked_squad_notes_path();
     update_squad_notes_sync();
-    update_skill_casts();
+    update_memory_reader();
 
     if (!show_window)
         return;
@@ -4346,10 +4375,10 @@ void Render::render()
                 ImGui::EndTabItem();
             }
 
-#ifdef GW2HB_DEBUG
+#ifdef GW2HB_WITH_GW2_RE
             if (ImGui::BeginTabItem("Memory Reader"))
             {
-                memory_reader_child();
+                MemoryReaderPanel::Draw();
                 ImGui::EndTabItem();
             }
 #endif

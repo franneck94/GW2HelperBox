@@ -12,8 +12,8 @@
 
 namespace Globals
 {
-    extern AddonAPI *APIDefs;
-    extern NexusLinkData *NexusLink;
+    extern AddonAPI_t *APIDefs;
+    extern NexusLinkData_t *NexusLink;
     extern RTAPI::RealTimeData *RTAPIData;
 
     extern const char *KB_TOGGLE_GW2HB;

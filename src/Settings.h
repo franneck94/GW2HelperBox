@@ -55,7 +55,6 @@ namespace Settings
     extern std::set<std::string> FinishedCollections;
     extern std::set<std::string> SkippedCollections;
     extern std::vector<SecondaryAccount> SecondaryAPIKeys;
-    extern std::vector<MemoryBookmark> MemoryBookmarks;
     extern std::map<std::string, CompletionCache> CompletionCaches;
     extern std::map<std::string, std::vector<CharacterInfo>> CharacterCaches;
 }

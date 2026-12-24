@@ -216,7 +216,7 @@ namespace SquadNotes
             {
                 notes_file_damaged = true;
                 notes_lost = true;
-                log(ELogLevel_WARNING, std::string("squad_notes.json could not be parsed: ") + ex.what());
+                log(LOGL_WARNING, std::string("squad_notes.json could not be parsed: ") + ex.what());
             }
         }
 
@@ -229,7 +229,7 @@ namespace SquadNotes
             }
             catch (const std::exception &ex)
             {
-                log(ELogLevel_WARNING, std::string("friend_notes.json could not be parsed: ") + ex.what());
+                log(LOGL_WARNING, std::string("friend_notes.json could not be parsed: ") + ex.what());
             }
             update_friend_notes();
         }
@@ -264,9 +264,9 @@ namespace SquadNotes
         }
 
         if (notes_file_damaged || !write_json(path, own))
-            log(ELogLevel_WARNING, "squad_notes.json could not be written.");
+            log(LOGL_WARNING, "squad_notes.json could not be written.");
         if (merged.has_value() && !write_json(merged_notes_path(path), *merged))
-            log(ELogLevel_WARNING, "friend_notes.json could not be written.");
+            log(LOGL_WARNING, "friend_notes.json could not be written.");
     }
 
     void Tick(const std::filesystem::path &path)

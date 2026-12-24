@@ -61,14 +61,14 @@ namespace
     {
         try
         {
-            (void)Globals::APIDefs->Log(ELogLevel_DEBUG, Globals::ADDON_NAME, "Started Downloading");
+            (void)Globals::APIDefs->Log(LOGL_DEBUG, Globals::ADDON_NAME, "Started Downloading");
 
             const auto hr = URLDownloadToFileA(nullptr, url.c_str(), outputPath.string().c_str(), 0, nullptr);
             return SUCCEEDED(hr);
         }
         catch (...)
         {
-            (void)Globals::APIDefs->Log(ELogLevel_CRITICAL, Globals::ADDON_NAME, "Downloading failed.");
+            (void)Globals::APIDefs->Log(LOGL_CRITICAL, Globals::ADDON_NAME, "Downloading failed.");
             return false;
         }
     }
@@ -77,7 +77,7 @@ namespace
     {
         try
         {
-            (void)Globals::APIDefs->Log(ELogLevel_DEBUG, Globals::ADDON_NAME, "Started Extracting");
+            (void)Globals::APIDefs->Log(LOGL_DEBUG, Globals::ADDON_NAME, "Started Extracting");
 
             const auto psCommand = "powershell.exe -Command \"Expand-Archive -Path '" + zipPath.string() +
                                    "' -DestinationPath '" + extractPath.string() + "' -Force\"";
@@ -98,7 +98,7 @@ namespace
                                &si,
                                &pi))
             {
-                (void)Globals::APIDefs->Log(ELogLevel_INFO, Globals::ADDON_NAME, "Started extraction process.");
+                (void)Globals::APIDefs->Log(LOGL_INFO, Globals::ADDON_NAME, "Started extraction process.");
                 WaitForSingleObject(pi.hProcess, 30000); // Wait max 30 seconds
                 DWORD exitCode;
                 GetExitCodeProcess(pi.hProcess, &exitCode);
@@ -108,7 +108,7 @@ namespace
                 if (exitCode != 0)
                 {
                     auto errorMsg = "Extraction failed with exit code: " + std::to_string(exitCode);
-                    (void)Globals::APIDefs->Log(ELogLevel_DEBUG, Globals::ADDON_NAME, errorMsg.c_str());
+                    (void)Globals::APIDefs->Log(LOGL_DEBUG, Globals::ADDON_NAME, errorMsg.c_str());
                 }
 
                 return exitCode == 0;
@@ -116,12 +116,12 @@ namespace
 
             DWORD createProcessError = GetLastError();
             auto errorMsg = "Create Process Failed with error code: " + std::to_string(createProcessError);
-            (void)Globals::APIDefs->Log(ELogLevel_CRITICAL, Globals::ADDON_NAME, errorMsg.c_str());
+            (void)Globals::APIDefs->Log(LOGL_CRITICAL, Globals::ADDON_NAME, errorMsg.c_str());
             return false;
         }
         catch (...)
         {
-            (void)Globals::APIDefs->Log(ELogLevel_CRITICAL, Globals::ADDON_NAME, "Extraction failed.");
+            (void)Globals::APIDefs->Log(LOGL_CRITICAL, Globals::ADDON_NAME, "Extraction failed.");
             return false;
         }
     }
@@ -133,14 +133,14 @@ namespace
             try
             {
                 const auto extract_path = addonPath / filename;
-                (void)Globals::APIDefs->Log(ELogLevel_DEBUG, Globals::ADDON_NAME, "Started Download Thread.");
+                (void)Globals::APIDefs->Log(LOGL_DEBUG, Globals::ADDON_NAME, "Started Download Thread.");
 
                 if (DownloadFile(data_url, extract_path))
                     Settings::Save(Globals::SettingsPath);
             }
             catch (...)
             {
-                (void)Globals::APIDefs->Log(ELogLevel_DEBUG, Globals::ADDON_NAME, "DownloadAndExtractDataAsync failed.");
+                (void)Globals::APIDefs->Log(LOGL_DEBUG, Globals::ADDON_NAME, "DownloadAndExtractDataAsync failed.");
             }
         });
     }
@@ -159,7 +159,7 @@ namespace
                     }
                 }
 
-                (void)Globals::APIDefs->Log(ELogLevel_INFO,
+                (void)Globals::APIDefs->Log(LOGL_INFO,
                                             Globals::ADDON_NAME,
                                             ("Removed old build files from " + path.string() + " directory").c_str());
             }
@@ -167,12 +167,12 @@ namespace
         catch (const std::filesystem::filesystem_error &e)
         {
             auto errorMsg = "Error removing old builds from " + path.string() + " directory: " + std::string(e.what());
-            (void)Globals::APIDefs->Log(ELogLevel_WARNING, Globals::ADDON_NAME, errorMsg.c_str());
+            (void)Globals::APIDefs->Log(LOGL_WARNING, Globals::ADDON_NAME, errorMsg.c_str());
         }
         catch (...)
         {
             (void)Globals::APIDefs->Log(
-                ELogLevel_WARNING,
+                LOGL_WARNING,
                 Globals::ADDON_NAME,
                 ("Unknown error while removing old builds from " + path.string() + " directory").c_str());
         }
@@ -218,7 +218,7 @@ void RenderUI::start_executable(const std::string &exe_path, const std::string &
                            &si,
                            &pi))
         {
-            (void)Globals::APIDefs->Log(ELogLevel_INFO, Globals::ADDON_NAME, ("Started executable: " + exe_path).c_str());
+            (void)Globals::APIDefs->Log(LOGL_INFO, Globals::ADDON_NAME, ("Started executable: " + exe_path).c_str());
             CloseHandle(pi.hProcess);
             CloseHandle(pi.hThread);
         }
@@ -226,12 +226,12 @@ void RenderUI::start_executable(const std::string &exe_path, const std::string &
         {
             DWORD createProcessError = GetLastError();
             auto errorMsg = "Failed to start executable with error code: " + std::to_string(createProcessError);
-            (void)Globals::APIDefs->Log(ELogLevel_CRITICAL, Globals::ADDON_NAME, errorMsg.c_str());
+            (void)Globals::APIDefs->Log(LOGL_CRITICAL, Globals::ADDON_NAME, errorMsg.c_str());
         }
     }
     catch (...)
     {
-        (void)Globals::APIDefs->Log(ELogLevel_CRITICAL, Globals::ADDON_NAME, "Executable execution failed.");
+        (void)Globals::APIDefs->Log(LOGL_CRITICAL, Globals::ADDON_NAME, "Executable execution failed.");
     }
 }
 
@@ -244,11 +244,11 @@ bool RenderUI::download_file(const std::string &url, const std::filesystem::path
 {
     try
     {
-        (void)Globals::APIDefs->Log(ELogLevel_DEBUG, Globals::ADDON_NAME, "Started Downloading");
+        (void)Globals::APIDefs->Log(LOGL_DEBUG, Globals::ADDON_NAME, "Started Downloading");
 
         if (std::filesystem::exists(outputPath))
         {
-            (void)Globals::APIDefs->Log(ELogLevel_INFO, Globals::ADDON_NAME, ("Deleting old file before download: " + outputPath.string()).c_str());
+            (void)Globals::APIDefs->Log(LOGL_INFO, Globals::ADDON_NAME, ("Deleting old file before download: " + outputPath.string()).c_str());
             std::filesystem::remove(outputPath);
         }
 
@@ -257,7 +257,7 @@ bool RenderUI::download_file(const std::string &url, const std::filesystem::path
     }
     catch (...)
     {
-        (void)Globals::APIDefs->Log(ELogLevel_CRITICAL, Globals::ADDON_NAME, "Downloading failed.");
+        (void)Globals::APIDefs->Log(LOGL_CRITICAL, Globals::ADDON_NAME, "Downloading failed.");
         return false;
     }
 }
@@ -266,7 +266,7 @@ bool RenderUI::extract_zip_file(const std::filesystem::path &zipPath, const std:
 {
     try
     {
-        (void)Globals::APIDefs->Log(ELogLevel_DEBUG, Globals::ADDON_NAME, "Started Extracting");
+        (void)Globals::APIDefs->Log(LOGL_DEBUG, Globals::ADDON_NAME, "Started Extracting");
 
         const auto psCommand = "powershell.exe -Command \"Expand-Archive -Path '" + zipPath.string() +
                                "' -DestinationPath '" + extractPath.string() + "' -Force\"";
@@ -287,7 +287,7 @@ bool RenderUI::extract_zip_file(const std::filesystem::path &zipPath, const std:
                            &si,
                            &pi))
         {
-            (void)Globals::APIDefs->Log(ELogLevel_INFO, Globals::ADDON_NAME, "Started extraction process.");
+            (void)Globals::APIDefs->Log(LOGL_INFO, Globals::ADDON_NAME, "Started extraction process.");
             WaitForSingleObject(pi.hProcess, 30000);
             DWORD exitCode;
             GetExitCodeProcess(pi.hProcess, &exitCode);
@@ -297,7 +297,7 @@ bool RenderUI::extract_zip_file(const std::filesystem::path &zipPath, const std:
             if (exitCode != 0)
             {
                 auto errorMsg = "Extraction failed with exit code: " + std::to_string(exitCode);
-                (void)Globals::APIDefs->Log(ELogLevel_DEBUG, Globals::ADDON_NAME, errorMsg.c_str());
+                (void)Globals::APIDefs->Log(LOGL_DEBUG, Globals::ADDON_NAME, errorMsg.c_str());
             }
 
             return exitCode == 0;
@@ -305,12 +305,12 @@ bool RenderUI::extract_zip_file(const std::filesystem::path &zipPath, const std:
 
         DWORD createProcessError = GetLastError();
         auto errorMsg = "Create Process Failed with error code: " + std::to_string(createProcessError);
-            (void)Globals::APIDefs->Log(ELogLevel_CRITICAL, Globals::ADDON_NAME, errorMsg.c_str());
+            (void)Globals::APIDefs->Log(LOGL_CRITICAL, Globals::ADDON_NAME, errorMsg.c_str());
         return false;
     }
     catch (...)
     {
-            (void)Globals::APIDefs->Log(ELogLevel_CRITICAL, Globals::ADDON_NAME, "Extraction failed.");
+            (void)Globals::APIDefs->Log(LOGL_CRITICAL, Globals::ADDON_NAME, "Extraction failed.");
         return false;
     }
 }
@@ -322,16 +322,16 @@ void RenderUI::download_and_extract_data_async(const std::filesystem::path &addo
         try
         {
             const auto extract_path = addonPath / filename;
-                (void)Globals::APIDefs->Log(ELogLevel_DEBUG, Globals::ADDON_NAME, "Started Download Thread.");
+                (void)Globals::APIDefs->Log(LOGL_DEBUG, Globals::ADDON_NAME, "Started Download Thread.");
             const auto download_name = "Downloading: " + data_url + ".";
-                (void)Globals::APIDefs->Log(ELogLevel_DEBUG, Globals::ADDON_NAME, download_name.c_str());
+                (void)Globals::APIDefs->Log(LOGL_DEBUG, Globals::ADDON_NAME, download_name.c_str());
 
             if (RenderUI::download_file(data_url, extract_path))
                 Settings::Save(Globals::SettingsPath);
         }
         catch (...)
         {
-                (void)Globals::APIDefs->Log(ELogLevel_DEBUG, Globals::ADDON_NAME, "DownloadAndExtractDataAsync failed.");
+                (void)Globals::APIDefs->Log(LOGL_DEBUG, Globals::ADDON_NAME, "DownloadAndExtractDataAsync failed.");
         }
     });
 }
@@ -506,7 +506,7 @@ void RenderUI::render_profit_calculator()
     const float button_width = 100.0f;
     if (ImGui::Button("Calculate", ImVec2(button_width, 0)))
     {
-        (void)Globals::APIDefs->Log(ELogLevel_DEBUG, Globals::ADDON_NAME, "Calculating profit...");
+        (void)Globals::APIDefs->Log(LOGL_DEBUG, Globals::ADDON_NAME, "Calculating profit...");
 
         const auto buy_gold = atoi(buy_gold_str);
         const auto buy_silver = atoi(buy_silver_str);
@@ -760,19 +760,19 @@ void RenderUI::render_top_controls(Data &data, std::chrono::steady_clock::time_p
     if (has_gw2hb_files && !started_gw2hb_download && VersionIsLower(Settings::BackendVersion, latest_backend_version))
     {
         is_outdated_gw2hb = true;
-        (void)Globals::APIDefs->Log(ELogLevel_INFO, Globals::ADDON_NAME, "Outdated backend files detected.");
+        (void)Globals::APIDefs->Log(LOGL_INFO, Globals::ADDON_NAME, "Outdated backend files detected.");
     }
 
     if (has_forge_files && !started_forge_download && VersionIsLower(Settings::ForgeVersion, latest_forge_version))
     {
         is_outdated_forge = true;
-        (void)Globals::APIDefs->Log(ELogLevel_INFO, Globals::ADDON_NAME, "Outdated forge files detected.");
+        (void)Globals::APIDefs->Log(LOGL_INFO, Globals::ADDON_NAME, "Outdated forge files detected.");
     }
 
     if (has_clicker_files && !started_clicker_download && VersionIsLower(Settings::ClickerVersion, latest_clicker_version))
     {
         is_outdated_clicker = true;
-        (void)Globals::APIDefs->Log(ELogLevel_INFO, Globals::ADDON_NAME, "Outdated clicker files detected.");
+        (void)Globals::APIDefs->Log(LOGL_INFO, Globals::ADDON_NAME, "Outdated clicker files detected.");
     }
 
     if ((!has_gw2hb_files || is_outdated_gw2hb) && !started_gw2hb_download)

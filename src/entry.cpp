@@ -28,7 +28,7 @@
 
 namespace dx = DirectX;
 
-void AddonLoad(AddonAPI *aApi);
+void AddonLoad(AddonAPI_t *aApi);
 void AddonUnload();
 void AddonRender();
 void AddonOptions();
@@ -37,7 +37,7 @@ void OnRTAPIGroupMemberLeft(void *aEventArgs);
 void OnRTAPIGroupMemberUpdated(void *aEventArgs);
 
 HMODULE hSelf;
-AddonDefinition AddonDef{};
+AddonDefinition_t AddonDef{};
 Render render{Settings::ShowWindow};
 bool RTAPIGroupEventSubscribed = false;
 
@@ -45,11 +45,11 @@ void SubscribeRTAPIGroupEvent()
 {
     if (!RTAPIGroupEventSubscribed && Globals::APIDefs != nullptr)
     {
-        Globals::APIDefs->SubscribeEvent(EV_RTAPI_GROUP_MEMBER_JOINED, static_cast<EVENT_CONSUME>(OnRTAPIGroupMemberJoined));
-        Globals::APIDefs->SubscribeEvent(EV_RTAPI_GROUP_MEMBER_LEFT, static_cast<EVENT_CONSUME>(OnRTAPIGroupMemberLeft));
-        Globals::APIDefs->SubscribeEvent(EV_RTAPI_GROUP_MEMBER_UPDATED, static_cast<EVENT_CONSUME>(OnRTAPIGroupMemberUpdated));
+        Globals::APIDefs->Events_Subscribe(EV_RTAPI_GROUP_MEMBER_JOINED, static_cast<EVENT_CONSUME>(OnRTAPIGroupMemberJoined));
+        Globals::APIDefs->Events_Subscribe(EV_RTAPI_GROUP_MEMBER_LEFT, static_cast<EVENT_CONSUME>(OnRTAPIGroupMemberLeft));
+        Globals::APIDefs->Events_Subscribe(EV_RTAPI_GROUP_MEMBER_UPDATED, static_cast<EVENT_CONSUME>(OnRTAPIGroupMemberUpdated));
         RTAPIGroupEventSubscribed = true;
-        Globals::APIDefs->Log(ELogLevel_DEBUG, Globals::ADDON_NAME, "Subscribed to RTAPI group member events.");
+        Globals::APIDefs->Log(LOGL_DEBUG, Globals::ADDON_NAME, "Subscribed to RTAPI group member events.");
     }
 }
 
@@ -57,28 +57,29 @@ void UnsubscribeRTAPIGroupEvent()
 {
     if (RTAPIGroupEventSubscribed && Globals::APIDefs != nullptr)
     {
-        Globals::APIDefs->UnsubscribeEvent(EV_RTAPI_GROUP_MEMBER_JOINED, static_cast<EVENT_CONSUME>(OnRTAPIGroupMemberJoined));
-        Globals::APIDefs->UnsubscribeEvent(EV_RTAPI_GROUP_MEMBER_LEFT, static_cast<EVENT_CONSUME>(OnRTAPIGroupMemberLeft));
-        Globals::APIDefs->UnsubscribeEvent(EV_RTAPI_GROUP_MEMBER_UPDATED, static_cast<EVENT_CONSUME>(OnRTAPIGroupMemberUpdated));
+        Globals::APIDefs->Events_Unsubscribe(EV_RTAPI_GROUP_MEMBER_JOINED, static_cast<EVENT_CONSUME>(OnRTAPIGroupMemberJoined));
+        Globals::APIDefs->Events_Unsubscribe(EV_RTAPI_GROUP_MEMBER_LEFT, static_cast<EVENT_CONSUME>(OnRTAPIGroupMemberLeft));
+        Globals::APIDefs->Events_Unsubscribe(EV_RTAPI_GROUP_MEMBER_UPDATED, static_cast<EVENT_CONSUME>(OnRTAPIGroupMemberUpdated));
         RTAPIGroupEventSubscribed = false;
     }
 }
 
-void ToggleShowWindowGW2HB(const char *keybindIdentifier)
+void ToggleShowWindowGW2HB(const char *, const bool is_release)
 {
-    Settings::ToggleShowWindow(Globals::SettingsPath);
+    if (!is_release)
+        Settings::ToggleShowWindow(Globals::SettingsPath);
 }
 
 void RegisterQuickAccessShortcut()
 {
-    Globals::APIDefs->Log(ELogLevel_DEBUG, Globals::ADDON_NAME, "Registering GW2HB quick access shortcut");
-    Globals::APIDefs->AddShortcut("SHORTCUT_GW2HB", "TEX_GW2HB_NORMAL", "TEX_GW2HB_HOVER", Globals::KB_TOGGLE_GW2HB, "Toggle GW2 HelperBox++ Window");
+    Globals::APIDefs->Log(LOGL_DEBUG, Globals::ADDON_NAME, "Registering GW2HB quick access shortcut");
+    Globals::APIDefs->QuickAccess_Add("SHORTCUT_GW2HB", "TEX_GW2HB_NORMAL", "TEX_GW2HB_HOVER", Globals::KB_TOGGLE_GW2HB, "Toggle GW2 HelperBox++ Window");
 }
 
 void DeregisterQuickAccessShortcut()
 {
-    Globals::APIDefs->Log(ELogLevel_DEBUG, Globals::ADDON_NAME, "Deregistering GW2HB quick access shortcut");
-    Globals::APIDefs->RemoveShortcut("SHORTCUT_GW2HB");
+    Globals::APIDefs->Log(LOGL_DEBUG, Globals::ADDON_NAME, "Deregistering GW2HB quick access shortcut");
+    Globals::APIDefs->QuickAccess_Remove("SHORTCUT_GW2HB");
 }
 
 BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserved)
@@ -98,7 +99,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
     return TRUE;
 }
 
-extern "C" __declspec(dllexport) AddonDefinition *GetAddonDef()
+extern "C" __declspec(dllexport) AddonDefinition_t *GetAddonDef()
 {
     AddonDef.Signature = -1245534;
     AddonDef.APIVersion = NEXUS_API_VERSION;
@@ -111,8 +112,8 @@ extern "C" __declspec(dllexport) AddonDefinition *GetAddonDef()
     AddonDef.Description = "GW2 HelperBox++ - Guild Wars 2 information tools.";
     AddonDef.Load = AddonLoad;
     AddonDef.Unload = AddonUnload;
-    AddonDef.Flags = EAddonFlags_None;
-    AddonDef.Provider = EUpdateProvider_GitHub;
+    AddonDef.Flags = AF_None;
+    AddonDef.Provider = UP_GitHub;
     AddonDef.UpdateLink = "https://github.com/franneck94/GW2HelperBox/releases/latest";
 
     return &AddonDef;
@@ -124,9 +125,9 @@ void OnRTAPILoadedEvent(void *aEventArgs)
     if (!signature || *signature != RTAPI_SIG)
         return;
 
-    Globals::RTAPIData = (RTAPI::RealTimeData *)Globals::APIDefs->GetResource(DL_RTAPI);
+    Globals::RTAPIData = (RTAPI::RealTimeData *)Globals::APIDefs->DataLink_Get(DL_RTAPI);
     SubscribeRTAPIGroupEvent();
-    Globals::APIDefs->Log(ELogLevel_INFO, Globals::ADDON_NAME, "RTAPI loaded after GW2HB; group member join events should now be delivered.");
+    Globals::APIDefs->Log(LOGL_INFO, Globals::ADDON_NAME, "RTAPI loaded after GW2HB; group member join events should now be delivered.");
 }
 void OnRTAPIUnloadedEvent(void *aEventArgs)
 {
@@ -188,7 +189,7 @@ void OnRTAPIGroupMemberJoined(void *aEventArgs)
                           (member.account_name.empty() ? "<unknown>" : member.account_name);
     if (!member.character_name.empty())
         message += " (" + member.character_name + ")";
-    Globals::APIDefs->Log(ELogLevel_INFO, Globals::ADDON_NAME, message.c_str());
+    Globals::APIDefs->Log(LOGL_INFO, Globals::ADDON_NAME, message.c_str());
 }
 
 void OnRTAPIGroupMemberLeft(void *aEventArgs)
@@ -208,26 +209,26 @@ void OnRTAPIGroupMemberUpdated(void *aEventArgs)
     SquadNotes::MemberUpdated(ToSquadMember(static_cast<RTAPI::GroupMember *>(aEventArgs)));
 }
 
-void AddonLoad(AddonAPI *aApi)
+void AddonLoad(AddonAPI_t *aApi)
 {
     Globals::APIDefs = aApi;
     ImGui::SetCurrentContext((ImGuiContext *)Globals::APIDefs->ImguiContext);
     ImGui::SetAllocatorFunctions((void *(*)(size_t, void *))Globals::APIDefs->ImguiMalloc, (void (*)(void *, void *))Globals::APIDefs->ImguiFree); // on imgui 1.80+
 
-    Globals::NexusLink = (NexusLinkData *)Globals::APIDefs->GetResource("DL_NEXUS_LINK");
-    Globals::RTAPIData = (RTAPI::RealTimeData *)Globals::APIDefs->GetResource(DL_RTAPI);
+    Globals::NexusLink = (NexusLinkData_t *)Globals::APIDefs->DataLink_Get("DL_NEXUS_LINK");
+    Globals::RTAPIData = (RTAPI::RealTimeData *)Globals::APIDefs->DataLink_Get(DL_RTAPI);
     if (Globals::RTAPIData != nullptr)
-        Globals::APIDefs->Log(ELogLevel_INFO, Globals::ADDON_NAME, "RTAPI already loaded at GW2HB startup; group member join events will be received.");
+        Globals::APIDefs->Log(LOGL_INFO, Globals::ADDON_NAME, "RTAPI already loaded at GW2HB startup; group member join events will be received.");
     else
-        Globals::APIDefs->Log(ELogLevel_INFO, Globals::ADDON_NAME, "RTAPI not loaded yet at GW2HB startup; group member join events arrive only if RTAPI is (re)loaded after GW2HB.");
-    Globals::APIDefs->SubscribeEvent("EV_ADDON_LOADED", OnRTAPILoadedEvent);
-    Globals::APIDefs->SubscribeEvent("EV_ADDON_UNLOADED", OnRTAPIUnloadedEvent);
+        Globals::APIDefs->Log(LOGL_INFO, Globals::ADDON_NAME, "RTAPI not loaded yet at GW2HB startup; group member join events arrive only if RTAPI is (re)loaded after GW2HB.");
+    Globals::APIDefs->Events_Subscribe("EV_ADDON_LOADED", OnRTAPILoadedEvent);
+    Globals::APIDefs->Events_Subscribe("EV_ADDON_UNLOADED", OnRTAPIUnloadedEvent);
     SubscribeRTAPIGroupEvent();
-    Globals::APIDefs->RegisterRender(ERenderType_Render, AddonRender);
-    Globals::APIDefs->RegisterRender(ERenderType_OptionsRender, AddonOptions);
-    Globals::AddonPath = Globals::APIDefs->GetAddonDirectory(Globals::ADDON_NAME);
-    Globals::SettingsPath = Globals::APIDefs->GetAddonDirectory("GW2HB/settings.json");
-    Globals::SquadNotesPath = Globals::APIDefs->GetAddonDirectory("GW2HB/squad_notes.json");
+    Globals::APIDefs->GUI_Register(RT_Render, AddonRender);
+    Globals::APIDefs->GUI_Register(RT_OptionsRender, AddonOptions);
+    Globals::AddonPath = Globals::APIDefs->Paths_GetAddonDirectory(Globals::ADDON_NAME);
+    Globals::SettingsPath = Globals::APIDefs->Paths_GetAddonDirectory("GW2HB/settings.json");
+    Globals::SquadNotesPath = Globals::APIDefs->Paths_GetAddonDirectory("GW2HB/squad_notes.json");
     std::filesystem::create_directory(Globals::AddonPath);
     Settings::Load(Globals::SettingsPath);
     SquadNotes::Load(Globals::SquadNotesPath);
@@ -237,25 +238,25 @@ void AddonLoad(AddonAPI *aApi)
 
     // Initialize KeyboardCapture
     KeyboardCapture::GetInstance().Initialize(
-        Globals::APIDefs->RegisterWndProc,
-        Globals::APIDefs->DeregisterWndProc);
+        Globals::APIDefs->WndProc_Register,
+        Globals::APIDefs->WndProc_Deregister);
 
-    Globals::APIDefs->LoadTextureFromMemory("TEX_GW2HB_NORMAL",
+    Globals::APIDefs->Textures_LoadFromMemory("TEX_GW2HB_NORMAL",
                                             (void *)GW2HB_NORMAL,
                                             GW2HB_NORMAL_size,
                                             nullptr);
-    Globals::APIDefs->LoadTextureFromMemory("TEX_GW2HB_HOVER",
+    Globals::APIDefs->Textures_LoadFromMemory("TEX_GW2HB_HOVER",
                                             (void *)GW2HB_HOVER,
                                             GW2HB_HOVER_size,
                                             nullptr);
-    Globals::APIDefs->RegisterKeybindWithString(Globals::KB_TOGGLE_GW2HB, ToggleShowWindowGW2HB, "(null)");
+    Globals::APIDefs->InputBinds_RegisterWithString(Globals::KB_TOGGLE_GW2HB, ToggleShowWindowGW2HB, "(null)");
     RegisterQuickAccessShortcut();
 }
 
 void AddonUnload()
 {
-    Globals::APIDefs->DeregisterRender(AddonOptions);
-    Globals::APIDefs->DeregisterRender(AddonRender);
+    Globals::APIDefs->GUI_Deregister(AddonOptions);
+    Globals::APIDefs->GUI_Deregister(AddonRender);
 
     FileDialog::Shutdown();
     SquadNotesSync::Shutdown();
@@ -264,8 +265,8 @@ void AddonUnload()
     HTTPClient::Shutdown();
 
     UnsubscribeRTAPIGroupEvent();
-    Globals::APIDefs->UnsubscribeEvent("EV_ADDON_LOADED", OnRTAPILoadedEvent);
-    Globals::APIDefs->UnsubscribeEvent("EV_ADDON_UNLOADED", OnRTAPIUnloadedEvent);
+    Globals::APIDefs->Events_Unsubscribe("EV_ADDON_LOADED", OnRTAPILoadedEvent);
+    Globals::APIDefs->Events_Unsubscribe("EV_ADDON_UNLOADED", OnRTAPIUnloadedEvent);
 
     Globals::NexusLink = nullptr;
     Globals::RTAPIData = nullptr;
@@ -303,7 +304,7 @@ void AddonUnload()
     SquadNotes::Save(Globals::SquadNotesPath);
 
     DeregisterQuickAccessShortcut();
-    Globals::APIDefs->DeregisterKeybind(Globals::KB_TOGGLE_GW2HB);
+    Globals::APIDefs->InputBinds_Deregister(Globals::KB_TOGGLE_GW2HB);
 }
 
 void AddonRender()
@@ -341,7 +342,7 @@ void AddonRender()
         {
             if (Globals::ForgeProcessInfo.hProcess)
             {
-                Globals::APIDefs->Log(ELogLevel_INFO, Globals::ADDON_NAME, "Interrupting forge python script...");
+                Globals::APIDefs->Log(LOGL_INFO, Globals::ADDON_NAME, "Interrupting forge python script...");
                 GenerateConsoleCtrlEvent(CTRL_C_EVENT, Globals::ForgeProcessInfo.dwProcessId);
                 Sleep(500); // Give it a moment to gracefully exit
                 TerminateProcess(Globals::ForgeProcessInfo.hProcess, 0);
@@ -353,7 +354,7 @@ void AddonRender()
 
             if (Globals::AutoClickerProcessInfo.hProcess)
             {
-                Globals::APIDefs->Log(ELogLevel_INFO, Globals::ADDON_NAME, "Interrupting auto-clicker process...");
+                Globals::APIDefs->Log(LOGL_INFO, Globals::ADDON_NAME, "Interrupting auto-clicker process...");
                 GenerateConsoleCtrlEvent(CTRL_C_EVENT, Globals::AutoClickerProcessInfo.dwProcessId);
                 Sleep(500);
                 TerminateProcess(Globals::AutoClickerProcessInfo.hProcess, 0);

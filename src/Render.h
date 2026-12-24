@@ -67,8 +67,7 @@ private:
     void delivery_child();
     void calculators_child();
     void settings_child();
-    void update_skill_casts();
-    void memory_reader_child();
+    void update_memory_reader();
     void weekly_child();
     void characters_child();
     void update_infinite_gathering_tools();
@@ -91,7 +90,7 @@ private:
     void render_outdated_order_notifications(float offset_y);
     void update_watchlist_price_alerts();
     void render_watchlist_price_alert_notifications();
-    Texture *get_item_icon_texture(int item_id);
+    Texture_t *get_item_icon_texture(int item_id);
 
     std::vector<OutdatedOrderNotification> outdated_order_notifications;
     std::vector<OutdatedOrderNotification> pending_outdated_order_notifications;

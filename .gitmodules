@@ -1,12 +1,16 @@
 [submodule "rtapi"]
 	path = rtapi
 	url = https://github.com/RaidcoreGG/GW2-RealTime-API-Releases
-	branch = dbc89dde86fb8846fec4ce45667e79d7df0afb06
+	branch = fca173b8b1f50809fea6702496197d1348807ae2
 [submodule "mumble"]
 	path = mumble
 	url = https://github.com/RaidcoreGG/RCGG-lib-mumble-api
-	branch = 8c93788c3042dd6b401c0a93d17e34e1d4414e9a
+	branch = e23189b863223f9bd58d328ff8099dcf3a312f5f
 [submodule "nexus"]
 	path = nexus
 	url = https://github.com/RaidcoreGG/RCGG-lib-nexus-api
-	branch = 5f03511b523d046125c80f4cd1b89e597b515e46
+	branch = 9b2c53df86c00db6495642bfcff2d0611bd957ef
+[submodule "GW2_RE"]
+	path = GW2_RE
+	url = https://github.com/franneck94/GW2_RE.git
+	update = none

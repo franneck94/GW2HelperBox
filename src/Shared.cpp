@@ -2,8 +2,8 @@
 
 namespace Globals
 {
-    AddonAPI *APIDefs = nullptr;
-    NexusLinkData *NexusLink = nullptr;
+    AddonAPI_t *APIDefs = nullptr;
+    NexusLinkData_t *NexusLink = nullptr;
     RTAPI::RealTimeData *RTAPIData = nullptr;
 
     const char *KB_TOGGLE_GW2HB = "KB_TOGGLE_GW2HB";
