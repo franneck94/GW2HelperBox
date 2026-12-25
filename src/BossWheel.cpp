@@ -226,23 +226,40 @@ namespace
         copy_status = BossPictures::Copy(content) ? "Copied!" : "The image could not be copied.";
     }
 
+    /* The label is in front of the box and can be clicked as well. */
+    bool labeled_checkbox(const char *label, bool &value)
+    {
+        ImGui::BeginGroup();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(label);
+        const auto is_label_clicked = ImGui::IsItemClicked();
+        ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+        const auto is_box_clicked = ImGui::Checkbox((std::string{"##"} + label).c_str(), &value);
+        ImGui::EndGroup();
+        if (is_label_clicked)
+            value = !value;
+        return is_label_clicked || is_box_clicked;
+    }
+
     void render_boss_filters(const std::string &done_hint)
     {
+        const auto spacing = Theme::Scaled(16.0f);
+        const auto line_end = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
         const auto checkbox = [](const char *label, bool &value)
         {
-            if (ImGui::Checkbox(label, &value))
+            if (labeled_checkbox(label, value))
                 Settings::Save(Globals::SettingsPath);
         };
         checkbox("Raids", Settings::WheelRaids);
-        ImGui::SameLine();
+        ImGui::SameLine(0.0f, spacing);
         ImGui::TextUnformatted("Strikes:");
         ImGui::SameLine();
-        const auto strike_checkbox = [&checkbox](const char *label, bool &value, const char *tooltip)
+        const auto strike_checkbox = [&checkbox, spacing](const char *label, bool &value, const char *tooltip)
         {
             checkbox(label, value);
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", tooltip);
-            ImGui::SameLine();
+            ImGui::SameLine(0.0f, spacing);
         };
         strike_checkbox("IBS", Settings::WheelIbsStrikes, "The Icebrood Saga");
         strike_checkbox("EoD", Settings::WheelEodStrikes, "End of Dragons");
@@ -255,14 +272,19 @@ namespace
             checkbox(label, value);
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("NM: normal mode\nCM: challenge mode, only bosses that have one\nBoth: the mode is random\nNone: the mode is ignored");
-            ImGui::SameLine();
         };
         mode_checkbox("NM", Settings::WheelNormalMode);
+        ImGui::SameLine(0.0f, spacing);
         mode_checkbox("CM", Settings::WheelChallengeMode);
-        checkbox("Only bosses still open this week", Settings::WheelOpenBossesOnly);
+
+        constexpr auto open_label = "Only bosses still open this week";
+        const auto open_width = ImGui::CalcTextSize(open_label).x + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::GetFrameHeight();
+        if (ImGui::GetItemRectMax().x + spacing + open_width <= line_end)
+            ImGui::SameLine(0.0f, spacing);
+        checkbox(open_label, Settings::WheelOpenBossesOnly);
         if (Settings::WheelOpenBossesOnly && !done_hint.empty())
         {
-            ImGui::SameLine();
+            ImGui::SameLine(0.0f, spacing);
             ImGui::TextDisabled("%s", done_hint.c_str());
         }
     }
@@ -309,7 +331,7 @@ namespace
         { return std::string_view{spec.name} == spec.profession; };
         auto base_classes = Professions::Specializations() | std::views::filter(is_base_class);
         auto included = std::ranges::none_of(base_classes, is_excluded);
-        if (ImGui::Checkbox("Base classes", &included))
+        if (labeled_checkbox("Base classes", included))
         {
             for (const auto &spec : base_classes)
                 set_excluded(spec, !included);

@@ -12,7 +12,7 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
-- Added the "Copy Image" button to today's raid bounties in the Completions tab. It copies them as a picture with artwork of the bosses, for example for Discord.
+- Added the "Copy Text" and "Copy Image" buttons to today's raid bounties in the Completions tab, for example for Discord. The image shows artwork of the bosses.
 - Split "Copy for Discord" in the Roulette tab into "Copy Text" and "Copy Image". The image shows the boss and the spec, or the specs of the whole squad by subgroup.
 - Added the "Add Blocked Players" button to the Squad Notes tab, which adds the players on your block list in the game to your notes.
 - Added NM and CM to the Roulette tab to roll the mode of the boss as well. Without them the mode is ignored as before.

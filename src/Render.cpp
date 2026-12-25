@@ -421,11 +421,33 @@ namespace
         }
     }
 
-    /* Copies the bounties as soon as the artwork of the bosses is loaded. */
-    void render_copy_bounties_button(const std::array<DailyRaidBounty, 4> &bounties, const std::function<bool(DailyRaidBounty)> &is_cleared)
+    std::string today_text()
+    {
+        return std::format("{:%A, %d %B %Y}", std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now()));
+    }
+
+    /* With the formatting of Discord */
+    std::string bounties_text(const std::array<DailyRaidBounty, 4> &bounties, const std::function<bool(DailyRaidBounty)> &is_cleared)
+    {
+        constexpr auto CHECK_MARK = " \xE2\x9C\x85"; // an emoji
+        auto text = std::format("**Daily Raid Bounties** ({})\n", today_text());
+        for (const auto bounty : bounties)
+            text += std::format("- {} ({}){}\n", daily_raid_bounty_name(bounty), is_strike(bounty) ? "Strike" : "Raid", is_cleared(bounty) ? CHECK_MARK : "");
+        return text;
+    }
+
+    /* The image is copied as soon as the artwork of the bosses is loaded. */
+    void render_copy_bounties_buttons(const std::array<DailyRaidBounty, 4> &bounties, const std::function<bool(DailyRaidBounty)> &is_cleared)
     {
         static auto is_requested = false;
         static const char *status = "For Discord";
+        if (ImGui::Button("Copy Text"))
+        {
+            ImGui::SetClipboardText(bounties_text(bounties, is_cleared).c_str());
+            is_requested = false;
+            status = "Copied! Paste it with Ctrl+V.";
+        }
+        ImGui::SameLine();
         if (ImGui::Button("Copy Image"))
             is_requested = true;
         ImGui::SameLine();
@@ -433,8 +455,7 @@ namespace
         if (!is_requested)
             return;
 
-        const auto today = std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now());
-        auto content = BossPictures::Bounties{.date = std::format("{:%A, %d %B %Y}", today), .accent_color = Theme::AccentColor()};
+        auto content = BossPictures::Bounties{.date = today_text(), .accent_color = Theme::AccentColor()};
         auto is_complete = true;
         for (auto index = std::size_t{0}; index < bounties.size(); ++index)
         {
@@ -466,7 +487,7 @@ namespace
         ImGui::AlignTextToFramePadding();
         ImGui::TextColored(Theme::AccentColor(), "Today's Raid Bounties (UTC reset)");
         ImGui::SameLine();
-        render_copy_bounties_button(current_bounties, bounty_is_cleared);
+        render_copy_bounties_buttons(current_bounties, bounty_is_cleared);
         constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
         if (ImGui::BeginTable("CurrentDailyRaidBountiesTable", 4, flags))
         {
