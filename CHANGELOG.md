@@ -13,7 +13,7 @@ All notable changes to this project will be documented in this file.
 ## 1.7.0
 
 - Completions: strikes, raids, and bounties as cards with boss artwork, raid bounties of the next 7 days, and buttons to share the bounties as text or image.
-- Roulette: copy the result as text or image, roll NM or CM, and filter strikes by expansion.
+- Roulette: copy the result as text or image, roll NM or CM, filter strikes by expansion, choose the specs of each player, and see the result as a card.
 - Wingman: list of players to pick from, kill proofs from KillProof.me, and bosses grouped by wing and expansion.
 - Gear Doctor: only reports missing runes, sigils, and infusions, and keeps the last results.
 - Squad Notes: add the players on your block list.

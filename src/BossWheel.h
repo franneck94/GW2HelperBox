@@ -32,6 +32,7 @@ namespace BossWheel
         bool is_self = false;
     };
 
-    /* The hints tell why it is not known which bosses are done and who is in the squad, empty if it is known. */
-    void Render(float width, const std::vector<Boss> &bosses, const std::string &done_hint, const std::vector<Player> &squad, const std::string &squad_hint);
+    /* The specs at the top are the ones of the own player, the others have all of them by default.
+       The hints tell why it is not known which bosses are done and who is in the squad, empty if it is known. */
+    void Render(float width, const std::vector<Boss> &bosses, const std::string &done_hint, const std::vector<Player> &squad, const std::string &squad_hint, const std::string &own_account);
 }

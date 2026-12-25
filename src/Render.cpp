@@ -4599,7 +4599,7 @@ void Render::roulette_child()
     else if (rtapi->GroupMemberCount > players.size())
         squad_hint = std::format("{} members joined before the addon was loaded. You can add them by hand.", rtapi->GroupMemberCount - players.size());
 
-    BossWheel::Render(ImGui::GetContentRegionAvail().x, bosses, wheel_clears_hint, players, squad_hint);
+    BossWheel::Render(ImGui::GetContentRegionAvail().x, bosses, wheel_clears_hint, players, squad_hint, own_account_name());
 }
 
 void Render::calculators_child()

@@ -64,6 +64,7 @@ namespace Settings
     extern bool FashionMale;
     extern std::string WingmanPlayer;
     extern std::set<std::string> WheelExcludedSpecs;
+    extern std::map<std::string, std::set<std::string>> WheelPlayerExcludedSpecs; // of the other players
     extern std::string SquadNotesSyncFolder;
     extern std::string SquadNotesName;
     extern std::string SquadNotesId;

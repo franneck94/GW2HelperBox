@@ -39,6 +39,7 @@ const char *WHEEL_CHALLENGE_MODE = "WheelChallengeMode";
 const char *FASHION_MALE = "FashionMale";
 const char *WINGMAN_PLAYER = "WingmanPlayer";
 const char *WHEEL_EXCLUDED_SPECS = "WheelExcludedSpecs";
+const char *WHEEL_PLAYER_EXCLUDED_SPECS = "WheelPlayerExcludedSpecs";
 const char *SQUAD_NOTES_SYNC_FOLDER = "SquadNotesSyncFolder";
 const char *SQUAD_NOTES_NAME = "SquadNotesName";
 const char *SQUAD_NOTES_ID = "SquadNotesId";
@@ -150,6 +151,8 @@ namespace Settings
             Settings[WINGMAN_PLAYER].get_to<std::string>(WingmanPlayer);
         if (!Settings[WHEEL_EXCLUDED_SPECS].is_null())
             Settings[WHEEL_EXCLUDED_SPECS].get_to<std::set<std::string>>(WheelExcludedSpecs);
+        if (!Settings[WHEEL_PLAYER_EXCLUDED_SPECS].is_null())
+            Settings[WHEEL_PLAYER_EXCLUDED_SPECS].get_to<std::map<std::string, std::set<std::string>>>(WheelPlayerExcludedSpecs);
         if (!Settings[SQUAD_NOTES_SYNC_FOLDER].is_null())
             Settings[SQUAD_NOTES_SYNC_FOLDER].get_to<std::string>(SquadNotesSyncFolder);
         if (!Settings[SQUAD_NOTES_NAME].is_null())
@@ -228,6 +231,7 @@ namespace Settings
             Settings[FASHION_MALE] = FashionMale;
             Settings[WINGMAN_PLAYER] = WingmanPlayer;
             Settings[WHEEL_EXCLUDED_SPECS] = WheelExcludedSpecs;
+            Settings[WHEEL_PLAYER_EXCLUDED_SPECS] = WheelPlayerExcludedSpecs;
             Settings[SQUAD_NOTES_SYNC_FOLDER] = SquadNotesSyncFolder;
             Settings[SQUAD_NOTES_NAME] = SquadNotesName;
             Settings[SQUAD_NOTES_ID] = SquadNotesId;
@@ -289,6 +293,7 @@ namespace Settings
     bool FashionMale = false;
     std::string WingmanPlayer = "Kerkhoven.8264";
     std::set<std::string> WheelExcludedSpecs;
+    std::map<std::string, std::set<std::string>> WheelPlayerExcludedSpecs;
     std::string SquadNotesSyncFolder;
     std::string SquadNotesName;
     std::string SquadNotesId;

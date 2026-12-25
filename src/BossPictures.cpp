@@ -453,14 +453,19 @@ bool BossPictures::Copy(const Preview &content)
 
 bool BossPictures::Copy(const Roll &content)
 {
+    return Picture::CopyToClipboard(Draw(content, Picture::COPY_SCALE));
+}
+
+std::string BossPictures::Draw(const Roll &content, const int scale)
+{
     if (content.players.empty())
-        return false;
+        return {};
 
     const auto is_solo = content.players.size() == 1 && content.players.front().name.empty();
     auto bottom = 0.0f;
     const auto blocks = is_solo ? std::vector<Block>{} : arrange(content.players, bottom);
     const auto width = blocks.size() > 1 ? 960 : 800;
     const auto height = (std::max)(400, static_cast<int>(bottom + FOOTER_HEIGHT));
-    return Picture::CopyToClipboard(Picture::Draw(width, height, Picture::COPY_SCALE, [&](Gdiplus::Graphics &graphics, Painter &painter)
-                                                  { draw_roll(graphics, painter, content, blocks, static_cast<float>(width), static_cast<float>(height)); }));
+    return Picture::Draw(width, height, scale, [&](Gdiplus::Graphics &graphics, Painter &painter)
+                         { draw_roll(graphics, painter, content, blocks, static_cast<float>(width), static_cast<float>(height)); });
 }

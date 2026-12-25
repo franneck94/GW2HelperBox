@@ -71,4 +71,6 @@ namespace BossPictures
     bool Copy(const Bounties &content);
     bool Copy(const Preview &content);
     bool Copy(const Roll &content);
+    /* The bytes of a PNG file, empty if it did not work */
+    std::string Draw(const Roll &content, int scale);
 }
