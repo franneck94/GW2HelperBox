@@ -28,6 +28,7 @@
 #include <map>
 #include <mutex>
 #include <numeric>
+#include <optional>
 #include <ranges>
 #include <string>
 #include <string_view>
@@ -297,22 +298,27 @@ namespace
         return DAILY_RAID_BOUNTY_NAMES[static_cast<std::size_t>(bounty)];
     }
 
-    std::size_t current_daily_raid_rotation_index()
+    /* The bounties change at midnight UTC. */
+    std::chrono::sys_days utc_today()
+    {
+        return std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now());
+    }
+
+    std::size_t daily_raid_rotation_index(const std::chrono::sys_days day)
     {
         constexpr auto anchor_date = std::chrono::sys_days{
             std::chrono::year{2026} / std::chrono::month{9} / std::chrono::day{17}};
         constexpr auto anchor_index = 8LL;
         constexpr auto cycle_length = static_cast<long long>(BOSS_2_DAILY_ROTATION.size());
 
-        const auto today = std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now());
-        const auto elapsed_days = (today - anchor_date).count();
+        const auto elapsed_days = (day - anchor_date).count();
         const auto index = (elapsed_days + anchor_index) % cycle_length;
         return static_cast<std::size_t>(index < 0 ? index + cycle_length : index);
     }
 
-    std::array<DailyRaidBounty, 4> current_daily_raid_bounties()
+    std::array<DailyRaidBounty, 4> daily_raid_bounties(const std::chrono::sys_days day)
     {
-        const auto rotation_index = current_daily_raid_rotation_index();
+        const auto rotation_index = daily_raid_rotation_index(day);
         return {
             BOSS_1_DAILY_ROTATION[rotation_index % BOSS_1_DAILY_ROTATION.size()],
             BOSS_2_DAILY_ROTATION[rotation_index],
@@ -420,58 +426,143 @@ namespace
         }
     }
 
-    std::string today_text()
-    {
-        return std::format("{:%A, %d %B %Y}", std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now()));
-    }
+    using Bounties = std::array<DailyRaidBounty, 4>;
 
-    /* With the formatting of Discord */
-    std::string bounties_text(const std::array<DailyRaidBounty, 4> &bounties)
+    struct CopyState
     {
-        auto text = std::format("**Daily Raid Bounties** ({})\n", today_text());
-        for (const auto bounty : bounties)
-            text += std::format("- {} ({})\n", daily_raid_bounty_name(bounty), is_strike(bounty) ? "Strike" : "Raid");
-        return text;
-    }
+        bool is_image_requested = false;
+        const char *status = "For Discord";
+    };
 
-    /* The image is copied as soon as the artwork of the bosses is loaded. */
-    void render_copy_bounties_buttons(const std::array<DailyRaidBounty, 4> &bounties)
+    /* The image is copied as soon as its pictures are loaded, until then copy_image returns nothing. */
+    template <typename GetText, typename CopyImage>
+    void render_copy_buttons(CopyState &state, const GetText &get_text, const CopyImage &copy_image)
     {
-        static auto is_requested = false;
-        static const char *status = "For Discord";
+        constexpr auto COPIED = "Copied! Paste it with Ctrl+V.";
         if (ImGui::Button("Copy Text"))
         {
-            ImGui::SetClipboardText(bounties_text(bounties).c_str());
-            is_requested = false;
-            status = "Copied! Paste it with Ctrl+V.";
+            ImGui::SetClipboardText(get_text().c_str());
+            state = CopyState{false, COPIED};
         }
         ImGui::SameLine();
         if (ImGui::Button("Copy Image"))
-            is_requested = true;
+            state.is_image_requested = true;
         ImGui::SameLine();
-        ImGui::TextDisabled("%s", is_requested ? "Loading the pictures..." : status);
-        if (!is_requested)
+        ImGui::TextDisabled("%s", state.is_image_requested ? "Loading the pictures..." : state.status);
+        if (!state.is_image_requested)
             return;
+        if (const std::optional<bool> is_copied = copy_image(); is_copied.has_value())
+            state = CopyState{false, *is_copied ? COPIED : "The image could not be copied."};
+    }
 
-        auto content = BossPictures::Bounties{.date = today_text(), .accent_color = Theme::AccentColor()};
+    /* Returns false as long as something is loading. */
+    bool load_bosses(const Bounties &bounties, std::array<BossPictures::Boss, 4> &bosses)
+    {
         auto is_complete = true;
         for (auto index = std::size_t{0}; index < bounties.size(); ++index)
         {
-            auto &boss = content.bosses[index];
-            boss = BossPictures::Boss{daily_raid_bounty_name(bounties[index]), is_strike(bounties[index])};
-            is_complete = BossPictures::LoadArt(boss) && is_complete;
+            bosses[index] = BossPictures::Boss{daily_raid_bounty_name(bounties[index]), is_strike(bounties[index])};
+            is_complete = BossPictures::LoadArt(bosses[index]) && is_complete;
         }
-        if (!is_complete)
+        return is_complete;
+    }
+
+    void render_copy_today_buttons(const Bounties &bounties)
+    {
+        static CopyState state;
+        const auto date = std::format("{:%A, %d %B %Y}", utc_today());
+        const auto get_text = [&] // with the formatting of Discord
+        {
+            auto text = std::format("**Daily Raid Bounties** ({})\n", date);
+            for (const auto bounty : bounties)
+                text += std::format("- {} ({})\n", daily_raid_bounty_name(bounty), is_strike(bounty) ? "Strike" : "Raid");
+            return text;
+        };
+        const auto copy_image = [&]() -> std::optional<bool>
+        {
+            auto content = BossPictures::Bounties{.date = date, .accent_color = Theme::AccentColor()};
+            if (!load_bosses(bounties, content.bosses))
+                return std::nullopt;
+            return BossPictures::Copy(content);
+        };
+        render_copy_buttons(state, get_text, copy_image);
+    }
+
+    std::string short_date(const std::chrono::sys_days day)
+    {
+        return std::format("{} {:%b}", static_cast<unsigned>(std::chrono::year_month_day{day}.day()), day);
+    }
+
+    void render_copy_next_buttons(const std::vector<std::chrono::sys_days> &days)
+    {
+        static CopyState state;
+        const auto dates = short_date(days.front()) + " - " + short_date(days.back());
+        const auto get_text = [&] // with the formatting of Discord
+        {
+            auto text = std::format("**Daily Raid Bounties** ({})\n", dates);
+            for (const auto day : days)
+            {
+                const auto bounties = daily_raid_bounties(day);
+                text += std::format("- **{:%a}, {}:** {}, {}, {}, {}\n", day, short_date(day), daily_raid_bounty_name(bounties[0]), daily_raid_bounty_name(bounties[1]),
+                                    daily_raid_bounty_name(bounties[2]), daily_raid_bounty_name(bounties[3]));
+            }
+            return text;
+        };
+        const auto copy_image = [&]() -> std::optional<bool>
+        {
+            auto content = BossPictures::Preview{.dates = dates, .accent_color = Theme::AccentColor()};
+            auto is_complete = true;
+            for (const auto day : days)
+            {
+                auto &shown = content.days.emplace_back(std::format("{:%a}", day), short_date(day));
+                is_complete = load_bosses(daily_raid_bounties(day), shown.bosses) && is_complete;
+            }
+            if (!is_complete)
+                return std::nullopt;
+            return BossPictures::Copy(content);
+        };
+        render_copy_buttons(state, get_text, copy_image);
+    }
+
+    void render_next_bounties()
+    {
+        constexpr auto SHOWN_DAYS = 7;
+        ImGui::SetNextItemOpen(false, ImGuiCond_Once);
+        if (!ImGui::CollapsingHeader("Raid Bounties of the Next 7 Days"))
             return;
 
-        is_requested = false;
-        status = BossPictures::Copy(content) ? "Copied! Paste it with Ctrl+V." : "The image could not be copied.";
+        std::vector<std::chrono::sys_days> days;
+        for (auto offset = 1; offset <= SHOWN_DAYS; ++offset)
+            days.push_back(utc_today() + std::chrono::days{offset});
+
+        ImGui::PushID("NextBounties");
+        render_copy_next_buttons(days);
+        if (ImGui::BeginTable("Days", 5, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg))
+        {
+            ImGui::TableSetupColumn("Day", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("Wed, 30 Sep").x);
+            for (const auto *name : {"Boss 1", "Boss 2", "Boss 3", "Boss 4"})
+                ImGui::TableSetupColumn(name, ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableHeadersRow();
+            for (const auto day : days)
+            {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(std::format("{:%a}, {}", day, short_date(day)).c_str());
+                for (const auto bounty : daily_raid_bounties(day))
+                {
+                    ImGui::TableNextColumn();
+                    ImGui::TextWrapped("%s", daily_raid_bounty_name(bounty));
+                }
+            }
+            ImGui::EndTable();
+        }
+        ImGui::PopID();
     }
 
     void render_daily_raid_rotations(const std::set<std::string> &cleared_raid_events,
                                      const std::set<std::string> &cleared_strike_events)
     {
-        const auto current_bounties = current_daily_raid_bounties();
+        const auto current_bounties = daily_raid_bounties(utc_today());
         const auto bounty_is_cleared = [&](const DailyRaidBounty bounty)
         {
             const auto matches_bounty = [&](const std::string &event_id)
@@ -484,7 +575,7 @@ namespace
         ImGui::AlignTextToFramePadding();
         ImGui::TextColored(Theme::AccentColor(), "Today's Raid Bounties (UTC reset)");
         ImGui::SameLine();
-        render_copy_bounties_buttons(current_bounties);
+        render_copy_today_buttons(current_bounties);
         constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
         if (ImGui::BeginTable("CurrentDailyRaidBountiesTable", 4, flags))
         {
@@ -506,6 +597,8 @@ namespace
             }
             ImGui::EndTable();
         }
+
+        render_next_bounties();
 
         ImGui::SetNextItemOpen(false, ImGuiCond_Once);
         if (!ImGui::CollapsingHeader("Full Daily Raid Bounty Rotation"))
@@ -2024,7 +2117,7 @@ void Render::weekly_child()
         }
     }
 
-    const auto current_daily_bounties = current_daily_raid_bounties();
+    const auto current_daily_bounties = daily_raid_bounties(utc_today());
     const auto strike_is_cleared = [&](const StrikeEncounterDefinition &encounter)
     {
         return std::any_of(cleared_strike_events.begin(), cleared_strike_events.end(), [&](const std::string &event_id)

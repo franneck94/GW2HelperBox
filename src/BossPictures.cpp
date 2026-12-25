@@ -53,7 +53,7 @@ namespace
         {"Slothasor", "Giant_Sloth.jpg"},
         {"Matthias", "Matthias_Gabrel.jpg"},
         {"Xera", "Xera.jpg"},
-        {"Samarog", "Samarog.jpg"},
+        {"Samarog", "Samarog_concept_art_3.jpg"},
         {"Conjured Amalgamate", "Conjured_Amalgamate.jpg"},
         {"Twin Largos", "Nikare.jpg"},
         {"Decima", "Decima,_the_Stormsinger.jpg"},
@@ -103,7 +103,8 @@ namespace
             return;
         const auto &color = type_color(boss);
         fill_gradient(graphics, rect, Shade(color, 0.45f), Shade(color, 0.15f), Gdiplus::LinearGradientModeVertical);
-        painter.Text(boss.name.substr(0, 1), rect.X + rect.Width * 0.5f, rect.Y + rect.Height * 0.5f - 80.0f, 110.0f, Shade(color, 1.0f), Align::Center);
+        const auto size = (std::min)(110.0f, rect.Height * 0.4f);
+        painter.Text(boss.name.substr(0, 1), rect.X + rect.Width * 0.5f, rect.Y + rect.Height * 0.5f - size * 0.73f, size, Shade(color, 1.0f), Align::Center);
     }
 
     /* Returns the right side of it. */
@@ -117,13 +118,11 @@ namespace
         return rect.GetRight();
     }
 
-    /* One or two lines that end at the bottom */
-    void draw_centered_name(Painter &painter, const std::string &name, const float center, const float bottom, const float max_width)
+    /* Two lines if it is too wide for one */
+    std::vector<std::string> split_name(const Painter &painter, const std::string &name, const float size, const float max_width)
     {
-        constexpr auto SIZE = 21.0f;
-        constexpr auto LINE_HEIGHT = 26.0f;
         auto split = std::string::npos; // the space next to the middle
-        if (painter.Width(name, SIZE) > max_width)
+        if (painter.Width(name, size) > max_width)
         {
             const auto distance = [&name](const std::size_t position)
             { return std::abs(static_cast<int>(name.size()) - 2 * static_cast<int>(position)); };
@@ -133,9 +132,22 @@ namespace
                     split = space;
             }
         }
-        if (split != std::string::npos)
-            painter.Text(name.substr(0, split), center, bottom - LINE_HEIGHT * 2.0f, SIZE, WHITE, Align::Center, max_width);
-        painter.Text(split != std::string::npos ? name.substr(split + 1) : name, center, bottom - LINE_HEIGHT, SIZE, WHITE, Align::Center, max_width);
+        if (split == std::string::npos)
+            return {name};
+        return {name.substr(0, split), name.substr(split + 1)};
+    }
+
+    void draw_centered_name(Painter &painter, const std::string &name, const float center, const float bottom, const float max_width)
+    {
+        constexpr auto SIZE = 21.0f;
+        constexpr auto LINE_HEIGHT = 26.0f;
+        const auto lines = split_name(painter, name, SIZE, max_width);
+        auto y = bottom - LINE_HEIGHT * static_cast<float>(lines.size());
+        for (const auto &line : lines)
+        {
+            painter.Text(line, center, y, SIZE, WHITE, Align::Center, max_width);
+            y += LINE_HEIGHT;
+        }
     }
 
     void draw_bounty(Gdiplus::Graphics &graphics, Painter &painter, const BossPictures::Boss &boss, const Gdiplus::RectF &card)
@@ -169,6 +181,64 @@ namespace
 
         painter.Text("GW2 HelperBox++", MARGIN, 361.0f, 16.0f, MUTED);
         painter.Text("Until 00:00 UTC", RIGHT, 361.0f, 16.0f, MUTED, Align::Right, 0.0f, false);
+    }
+
+    constexpr auto PREVIEW_WIDTH = 960;
+    constexpr auto PREVIEW_TOP = 72.0f;
+    constexpr auto DAY_HEIGHT = 66.0f;
+    constexpr auto DAY_SPACING = 8.0f;
+
+    void draw_small_bounty(Gdiplus::Graphics &graphics, Painter &painter, const BossPictures::Boss &boss, const Gdiplus::RectF &tile)
+    {
+        constexpr auto RADIUS = 10.0f;
+        constexpr auto ART_WIDTH = 88.0f;
+        constexpr auto NAME_SIZE = 16.0f;
+        constexpr auto LINE_HEIGHT = 19.0f;
+        const auto fill = Gdiplus::Color(255, 31, 34, 44);
+        painter.Panel(tile, RADIUS, fill, fill);
+        paint_clipped(graphics, tile, RADIUS, [&]
+                      {
+                          const auto art = Gdiplus::RectF(tile.X, tile.Y, ART_WIDTH, tile.Height);
+                          draw_art(graphics, painter, boss, art);
+                          fill_gradient(graphics, Gdiplus::RectF(art.X + art.Width * 0.5f, art.Y, art.Width * 0.5f + 1.0f, art.Height),
+                                        Gdiplus::Color(0, fill.GetR(), fill.GetG(), fill.GetB()), fill, Gdiplus::LinearGradientModeHorizontal); });
+        painter.Panel(tile, RADIUS, Gdiplus::Color(0, 0, 0, 0), Shade(type_color(boss), 0.6f));
+
+        const auto text_x = tile.X + ART_WIDTH - 6.0f;
+        const auto max_width = tile.GetRight() - 8.0f - text_x;
+        const auto lines = split_name(painter, boss.name, NAME_SIZE, max_width);
+        auto y = tile.Y + (tile.Height - LINE_HEIGHT * static_cast<float>(lines.size()) - 16.0f) * 0.5f - 1.0f;
+        for (const auto &line : lines)
+        {
+            painter.Text(line, text_x, y, NAME_SIZE, WHITE, Align::Left, max_width);
+            y += LINE_HEIGHT;
+        }
+        painter.Text(boss.is_strike ? "Strike" : "Raid", text_x, y, 13.0f, Shade(type_color(boss), 1.0f));
+    }
+
+    /* One row per day */
+    void draw_preview(Gdiplus::Graphics &graphics, Painter &painter, const BossPictures::Preview &content, const float height)
+    {
+        constexpr auto RIGHT = static_cast<float>(PREVIEW_WIDTH) - MARGIN;
+        painter.Panel(Gdiplus::RectF(2.0f, 2.0f, static_cast<float>(PREVIEW_WIDTH) - 4.0f, height - 4.0f), CARD_RADIUS, BACKGROUND, Shade(content.accent_color, 0.8f));
+        painter.Text("Daily Raid Bounties", MARGIN, 15.0f, 34.0f, Shade(content.accent_color, 1.0f));
+        painter.Text(content.dates, RIGHT, 24.0f, 24.0f, WHITE, Align::Right, 0.0f, false);
+
+        constexpr auto SPACING = 10.0f;
+        constexpr auto LEFT = MARGIN + 74.0f;
+        constexpr auto TILE_WIDTH = (RIGHT - LEFT - SPACING * 3.0f) * 0.25f;
+        auto y = PREVIEW_TOP;
+        for (const auto &day : content.days)
+        {
+            painter.Text(day.weekday, MARGIN, y + 7.0f, 24.0f, WHITE);
+            painter.Text(day.date, MARGIN, y + 37.0f, 16.0f, MUTED);
+            for (auto index = std::size_t{0}; index < day.bosses.size(); ++index)
+                draw_small_bounty(graphics, painter, day.bosses[index], Gdiplus::RectF(LEFT + static_cast<float>(index) * (TILE_WIDTH + SPACING), y, TILE_WIDTH, DAY_HEIGHT));
+            y += DAY_HEIGHT + DAY_SPACING;
+        }
+
+        painter.Text("GW2 HelperBox++", MARGIN, height - 35.0f, 16.0f, MUTED);
+        painter.Text("Reset at 00:00 UTC", RIGHT, height - 35.0f, 16.0f, MUTED, Align::Right, 0.0f, false);
     }
 
     /* Players of the roll below each other */
@@ -322,13 +392,20 @@ bool BossPictures::LoadArt(Boss &boss)
 {
     const auto file = ART_FILES.find(boss.name);
     return file == ART_FILES.end() ||
-           Icons::Load("boss_" + boss.name, std::format("https://wiki.guildwars2.com/wiki/Special:Redirect/file/{}?width=900", HTTPClient::EncodeUrl(file->second)), boss.art);
+           Icons::Load(std::format("boss_{}", file->second), std::format("https://wiki.guildwars2.com/wiki/Special:Redirect/file/{}?width=900", HTTPClient::EncodeUrl(file->second)), boss.art);
 }
 
 bool BossPictures::Copy(const Bounties &content)
 {
     return Picture::CopyToClipboard(Picture::Draw(BOUNTIES_WIDTH, BOUNTIES_HEIGHT, Picture::COPY_SCALE, [&content](Gdiplus::Graphics &graphics, Painter &painter)
                                                   { draw_bounties(graphics, painter, content); }));
+}
+
+bool BossPictures::Copy(const Preview &content)
+{
+    const auto height = PREVIEW_TOP + static_cast<float>(content.days.size()) * (DAY_HEIGHT + DAY_SPACING) + 34.0f;
+    return Picture::CopyToClipboard(Picture::Draw(PREVIEW_WIDTH, static_cast<int>(height), Picture::COPY_SCALE, [&](Gdiplus::Graphics &graphics, Painter &painter)
+                                                  { draw_preview(graphics, painter, content, height); }));
 }
 
 bool BossPictures::Copy(const Roll &content)

@@ -24,6 +24,21 @@ namespace BossPictures
         ImVec4 accent_color;
     };
 
+    struct Day
+    {
+        std::string weekday;
+        std::string date;
+        std::array<Boss, 4> bosses;
+    };
+
+    /* The bounties of more than one day */
+    struct Preview
+    {
+        std::string dates;
+        std::vector<Day> days;
+        ImVec4 accent_color;
+    };
+
     struct Player
     {
         std::string name; // empty if the roll is not for a squad
@@ -46,5 +61,6 @@ namespace BossPictures
     bool LoadArt(Boss &boss);
 
     bool Copy(const Bounties &content);
+    bool Copy(const Preview &content);
     bool Copy(const Roll &content);
 }
