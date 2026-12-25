@@ -102,12 +102,15 @@ namespace
         Locked,
     };
 
-    enum class View
+    /* The visible part of a picture */
+    struct Crop
     {
-        Front,
-        Back,
-        Piece,
+        ImTextureID texture = nullptr;
+        ImVec2 uv_start;
+        ImVec2 uv_end;
+        ImVec2 size;
     };
+    using CropRow = std::vector<Crop>;
 
     std::optional<std::string> loaded_key; // empty before the first request
     std::string error;                     // why the unlocked skins are not known
@@ -141,7 +144,7 @@ namespace
     Filter filter = Filter::All;
     char search[64] = {};
     std::optional<int> preview_race; // the one of the character until another one is chosen
-    View preview_view = View::Front;
+    bool show_whole_set = false;
 
     bool is_ready(const std::future<std::string> &future)
     {
@@ -834,65 +837,132 @@ namespace
         return Globals::MumbleIdentity != nullptr ? static_cast<int>(Globals::MumbleIdentity->Race) : SkinPictures::Look{}.race;
     }
 
-    /* Chooses between the pictures that exist for the skin and returns the one to show. */
-    std::string render_picture_controls(const Skin &skin)
+    /* Returns the pictures to show: only the skin, or the whole armor set with it. */
+    std::vector<SkinPictures::Picture> render_picture_controls(const Skin &skin)
     {
         const auto piece = SkinPictures::OfPiece(skin.id, skin.name, skin.is_armor);
-        const auto race = preview_race.value_or(current_race());
-        auto look = SkinPictures::Look{race, Settings::FashionMale, preview_view == View::Back};
-        if (SkinPictures::OfArmorSet(skin.id, look).empty())
-            return piece;
+        if (SkinPictures::OfArmorSet(skin.id, {}).empty())
+            return {piece};
 
-        auto race_index = race;
-        ImGui::SetNextItemWidth(Theme::Scaled(85.0f));
-        if (ImGui::Combo("##FashionRace", &race_index, "Asura\0Charr\0Human\0Norn\0Sylvari\0"))
-            preview_race = race_index;
+        ImGui::Checkbox("Whole Set", &show_whole_set);
+        if (!show_whole_set && !piece.file.empty())
+            return {piece};
+
+        const auto race_width = Theme::Scaled(85.0f);
+        const auto gender_width = Theme::Scaled(80.0f);
+        const auto line_end = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+        if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x * 2.0f + race_width + gender_width <= line_end)
+            ImGui::SameLine();
+        auto race = preview_race.value_or(current_race());
+        ImGui::SetNextItemWidth(race_width);
+        if (ImGui::Combo("##FashionRace", &race, "Asura\0Charr\0Human\0Norn\0Sylvari\0"))
+            preview_race = race;
         ImGui::SameLine();
         auto gender_index = Settings::FashionMale ? 1 : 0;
-        ImGui::SetNextItemWidth(Theme::Scaled(80.0f));
+        ImGui::SetNextItemWidth(gender_width);
         if (ImGui::Combo("##FashionGender", &gender_index, "Female\0Male\0"))
         {
             Settings::FashionMale = gender_index == 1;
             Settings::Save(Globals::SettingsPath);
         }
 
-        auto view_index = static_cast<int>(preview_view);
-        ImGui::RadioButton("Front", &view_index, static_cast<int>(View::Front));
-        ImGui::SameLine();
-        ImGui::RadioButton("Back", &view_index, static_cast<int>(View::Back));
-        if (!piece.empty())
-        {
-            ImGui::SameLine();
-            ImGui::RadioButton("Piece", &view_index, static_cast<int>(View::Piece));
-        }
-        preview_view = static_cast<View>(view_index);
-        if (preview_view == View::Piece && !piece.empty())
-            return piece;
-
-        look = SkinPictures::Look{preview_race.value_or(current_race()), Settings::FashionMale, preview_view == View::Back};
-        return SkinPictures::OfArmorSet(skin.id, look);
+        const auto look = SkinPictures::Look{race, Settings::FashionMale};
+        return show_whole_set ? SkinPictures::OfArmorSet(skin.id, look) : SkinPictures::OfArmorSkin(skin.id, look);
     }
 
-    void render_picture(const std::string &file, const bool is_set)
+    /* The visible parts of a picture, with their size compared to each other */
+    CropRow crops_of(const SkinPictures::Picture &picture, const Texture_t &texture)
+    {
+        const auto ratio = static_cast<float>(texture.Width) / static_cast<float>(texture.Height);
+        auto areas = picture.areas;
+        if (areas.empty())
+            areas = {{ImVec2(0.0f, 0.0f), ImVec2(ratio, 1.0f)}};
+
+        CropRow crops;
+        for (const auto &area : areas)
+        {
+            const auto start = ImVec2((std::max)(area.start.x, 0.0f), (std::max)(area.start.y, 0.0f));
+            const auto end = ImVec2((std::min)(area.end.x, ratio), (std::min)(area.end.y, 1.0f));
+            crops.push_back(Crop{(ImTextureID)texture.Resource, ImVec2(start.x / ratio, start.y), ImVec2(end.x / ratio, end.y),
+                                 ImVec2((end.x - start.x) * picture.zoom, (end.y - start.y) * picture.zoom)});
+        }
+        return crops;
+    }
+
+    ImVec2 size_of(const CropRow &row)
+    {
+        ImVec2 size;
+        for (const auto &crop : row)
+            size = ImVec2(size.x + crop.size.x, (std::max)(size.y, crop.size.y));
+        return size;
+    }
+
+    /* How large the rows can be so that all of them fit into the space */
+    float scale_of(const std::vector<CropRow> &rows, const ImVec2 &space, const float gap)
+    {
+        auto scale = FLT_MAX;
+        auto height = 0.0f;
+        for (const auto &row : rows)
+        {
+            const auto size = size_of(row);
+            scale = (std::min)(scale, (space.x - gap * static_cast<float>(row.size() - 1)) / size.x);
+            height += size.y;
+        }
+        return (std::min)(scale, (space.y - gap * static_cast<float>(rows.size() - 1)) / height);
+    }
+
+    /* Below each other or next to each other, whichever shows them larger */
+    void render_crops(const std::vector<CropRow> &crops_by_picture, const ImVec2 &space)
+    {
+        const auto gap = Theme::Scaled(6.0f);
+        const auto single_row = std::vector<CropRow>{crops_by_picture | std::views::join | std::ranges::to<CropRow>()};
+        const auto &rows = scale_of(crops_by_picture, space, gap) >= scale_of(single_row, space, gap) ? crops_by_picture : single_row;
+        const auto scale = scale_of(rows, space, gap);
+
+        auto position = ImGui::GetCursorScreenPos();
+        const auto center = position.x + space.x * 0.5f;
+        for (const auto &row : rows)
+        {
+            const auto size = size_of(row);
+            position.x = center - (size.x * scale + gap * static_cast<float>(row.size() - 1)) * 0.5f;
+            for (const auto &crop : row)
+            {
+                const auto end = ImVec2(position.x + crop.size.x * scale, position.y + crop.size.y * scale);
+                ImGui::GetWindowDrawList()->AddImageRounded(crop.texture, position, end, crop.uv_start, crop.uv_end, IM_COL32_WHITE, Theme::Scaled(6.0f));
+                position.x = end.x + gap;
+            }
+            position.y += size.y * scale + gap;
+        }
+    }
+
+    void render_pictures(const std::vector<SkinPictures::Picture> &pictures)
     {
         const auto available = ImGui::GetContentRegionAvail();
-        const auto area = ImVec2(available.x, available.y - ImGui::GetTextLineHeightWithSpacing());
+        const auto space = ImVec2(available.x, available.y - ImGui::GetTextLineHeightWithSpacing());
         const auto start = ImGui::GetCursorPos();
-        const auto name = "picture_" + std::to_string(std::hash<std::string>{}(file));
-        const auto *picture = file.empty() ? nullptr : Icons::FromUrl(name, SkinPictures::Url(file));
-        if (picture != nullptr && picture->Resource != nullptr && picture->Width > 0 && picture->Height > 0)
+        std::vector<CropRow> crops;
+        auto is_loading = false;
+        for (const auto &picture : pictures)
         {
-            const auto width = static_cast<float>(picture->Width);
-            const auto height = static_cast<float>(picture->Height);
-            const auto scale = (std::min)(area.x / width, area.y / height);
-            ImGui::SetCursorPos(ImVec2(start.x + (area.x - width * scale) * 0.5f, start.y));
-            ImGui::Image((ImTextureID)picture->Resource, ImVec2(width * scale, height * scale));
+            if (picture.file.empty())
+                continue;
+            const auto name = "picture_" + std::to_string(std::hash<std::string>{}(picture.file));
+            const auto *texture = Icons::FromUrl(name, SkinPictures::Url(picture.file));
+            if (texture != nullptr && texture->Resource != nullptr && texture->Width > 0 && texture->Height > 0)
+                crops.push_back(crops_of(picture, *texture));
+            else
+                is_loading = is_loading || Icons::IsLoading(name);
         }
-        else
-            ImGui::TextDisabled(!file.empty() && Icons::IsLoading(name) ? "Loading the picture..." : "There is no picture of this skin.");
 
-        ImGui::SetCursorPos(ImVec2(start.x, start.y + area.y + ImGui::GetStyle().ItemSpacing.y));
-        ImGui::TextDisabled(is_set ? "Whole set, picture: Guild Wars 2 Wiki" : "Picture: Guild Wars 2 Wiki");
+        if (is_loading)
+            ImGui::TextDisabled("Loading the pictures...");
+        else if (crops.empty())
+            ImGui::TextDisabled("There is no picture of this skin.");
+        else
+            render_crops(crops, space);
+
+        ImGui::SetCursorPos(ImVec2(start.x, start.y + space.y + ImGui::GetStyle().ItemSpacing.y));
+        ImGui::TextDisabled("Pictures: Guild Wars 2 Wiki");
     }
 
     void render_preview(const ImVec2 &size)
@@ -914,8 +984,7 @@ namespace
                 render_skin_price(*skin);
             if (ImGui::Button("Copy Skin Link"))
                 copy_link(skin_link(skin->id), "Copied the skin! Paste it into the chat, send it, then click the link.");
-            const auto file = render_picture_controls(*skin);
-            render_picture(file, file != SkinPictures::OfPiece(skin->id, skin->name, skin->is_armor));
+            render_pictures(render_picture_controls(*skin));
         }
         ImGui::EndChild();
     }
