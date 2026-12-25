@@ -21,7 +21,6 @@ All notable changes to this project will be documented in this file.
 - Added a list of players to pick from to the Wingman tab: your own account, your squad, and the top 10 of the raid leaderboard.
 - The Raider Card in the Wingman tab is now always shown, and the copied picture has twice the resolution.
 - Added the kill proofs from KillProof.me for each boss to the Wingman tab.
-- Added to the Wingman tab how many of the last kills of a player had more than 35% less DPS than the top log of the same spec at the same boss, for all specs together and for each one. Boon supports are compared with boon supports, and kills as healer are not counted.
 - Split the boss table in the Wingman tab into one table each for raids, strikes, and fractals, which can be collapsed. The raids are grouped by wing and the strikes by expansion, each in its own color and with the total kills.
 - Moved the most played specs in the Wingman tab below the boss tables.
 - All themes now color only the accents like the Gold theme, with the same neutral backgrounds. Black keeps its darker background.

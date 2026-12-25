@@ -17,16 +17,10 @@ namespace BossPictures
         std::filesystem::path art;
     };
 
-    struct Bounty
-    {
-        Boss boss;
-        bool is_done = false;
-    };
-
     struct Bounties
     {
         std::string date;
-        std::array<Bounty, 4> bounties;
+        std::array<Boss, 4> bosses;
         ImVec4 accent_color;
     };
 

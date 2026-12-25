@@ -27,7 +27,6 @@ namespace
     const auto BACKGROUND = Gdiplus::Color(255, 21, 23, 31);
     const auto RAID_COLOR = ImVec4(0.45f, 0.68f, 0.95f, 1.0f);
     const auto STRIKE_COLOR = ImVec4(0.80f, 0.55f, 0.92f, 1.0f);
-    const auto DONE_COLOR = ImVec4(0.45f, 0.9f, 0.5f, 1.0f);
     const auto NORMAL_MODE_COLOR = ImVec4(0.72f, 0.76f, 0.82f, 1.0f);
     const auto CHALLENGE_MODE_COLOR = ImVec4(1.0f, 0.55f, 0.40f, 1.0f);
 
@@ -118,18 +117,6 @@ namespace
         return rect.GetRight();
     }
 
-    void draw_check_mark(Gdiplus::Graphics &graphics, const float x, const float y)
-    {
-        constexpr auto SIZE = 28.0f;
-        const auto circle = Gdiplus::SolidBrush(Shade(DONE_COLOR, 0.65f));
-        graphics.FillEllipse(&circle, x, y, SIZE, SIZE);
-        auto pen = Gdiplus::Pen(WHITE, 3.5f);
-        pen.SetLineCap(Gdiplus::LineCapRound, Gdiplus::LineCapRound, Gdiplus::DashCapRound);
-        pen.SetLineJoin(Gdiplus::LineJoinRound);
-        const Gdiplus::PointF points[] = {{x + 7.5f, y + 14.5f}, {x + 12.5f, y + 19.5f}, {x + 20.5f, y + 9.5f}};
-        graphics.DrawLines(&pen, points, 3);
-    }
-
     /* One or two lines that end at the bottom */
     void draw_centered_name(Painter &painter, const std::string &name, const float center, const float bottom, const float max_width)
     {
@@ -151,19 +138,17 @@ namespace
         painter.Text(split != std::string::npos ? name.substr(split + 1) : name, center, bottom - LINE_HEIGHT, SIZE, WHITE, Align::Center, max_width);
     }
 
-    void draw_bounty(Gdiplus::Graphics &graphics, Painter &painter, const BossPictures::Bounty &bounty, const Gdiplus::RectF &card)
+    void draw_bounty(Gdiplus::Graphics &graphics, Painter &painter, const BossPictures::Boss &boss, const Gdiplus::RectF &card)
     {
         constexpr auto RADIUS = 14.0f;
         paint_clipped(graphics, card, RADIUS, [&]
                       {
-                          draw_art(graphics, painter, bounty.boss, card);
+                          draw_art(graphics, painter, boss, card);
                           const auto fade = Gdiplus::RectF(card.X, card.GetBottom() - 130.0f, card.Width, 130.0f);
                           fill_gradient(graphics, fade, Gdiplus::Color(0, 10, 11, 16), Gdiplus::Color(250, 10, 11, 16), Gdiplus::LinearGradientModeVertical); });
-        painter.Panel(card, RADIUS, Gdiplus::Color(0, 0, 0, 0), bounty.is_done ? Shade(DONE_COLOR, 0.85f) : Shade(type_color(bounty.boss), 0.6f));
-        draw_label(painter, bounty.boss.is_strike ? "Strike" : "Raid", card.X + 9.0f, card.Y + 9.0f, type_color(bounty.boss));
-        if (bounty.is_done)
-            draw_check_mark(graphics, card.GetRight() - 37.0f, card.Y + 8.0f);
-        draw_centered_name(painter, bounty.boss.name, card.X + card.Width * 0.5f, card.GetBottom() - 12.0f, card.Width - 20.0f);
+        painter.Panel(card, RADIUS, Gdiplus::Color(0, 0, 0, 0), Shade(type_color(boss), 0.6f));
+        draw_label(painter, boss.is_strike ? "Strike" : "Raid", card.X + 9.0f, card.Y + 9.0f, type_color(boss));
+        draw_centered_name(painter, boss.name, card.X + card.Width * 0.5f, card.GetBottom() - 12.0f, card.Width - 20.0f);
     }
 
     constexpr auto BOUNTIES_WIDTH = 800;
@@ -179,8 +164,8 @@ namespace
 
         constexpr auto SPACING = 14.0f;
         constexpr auto CARD_WIDTH = (RIGHT - MARGIN - SPACING * 3.0f) * 0.25f;
-        for (auto index = std::size_t{0}; index < content.bounties.size(); ++index)
-            draw_bounty(graphics, painter, content.bounties[index], Gdiplus::RectF(MARGIN + static_cast<float>(index) * (CARD_WIDTH + SPACING), 74.0f, CARD_WIDTH, 276.0f));
+        for (auto index = std::size_t{0}; index < content.bosses.size(); ++index)
+            draw_bounty(graphics, painter, content.bosses[index], Gdiplus::RectF(MARGIN + static_cast<float>(index) * (CARD_WIDTH + SPACING), 74.0f, CARD_WIDTH, 276.0f));
 
         painter.Text("GW2 HelperBox++", MARGIN, 361.0f, 16.0f, MUTED);
         painter.Text("Until 00:00 UTC", RIGHT, 361.0f, 16.0f, MUTED, Align::Right, 0.0f, false);

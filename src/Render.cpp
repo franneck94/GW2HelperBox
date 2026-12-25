@@ -22,7 +22,6 @@
 #include <cstdlib>
 #include <filesystem>
 #include <format>
-#include <functional>
 #include <fstream>
 #include <iostream>
 #include <list>
@@ -427,23 +426,22 @@ namespace
     }
 
     /* With the formatting of Discord */
-    std::string bounties_text(const std::array<DailyRaidBounty, 4> &bounties, const std::function<bool(DailyRaidBounty)> &is_cleared)
+    std::string bounties_text(const std::array<DailyRaidBounty, 4> &bounties)
     {
-        constexpr auto CHECK_MARK = " \xE2\x9C\x85"; // an emoji
         auto text = std::format("**Daily Raid Bounties** ({})\n", today_text());
         for (const auto bounty : bounties)
-            text += std::format("- {} ({}){}\n", daily_raid_bounty_name(bounty), is_strike(bounty) ? "Strike" : "Raid", is_cleared(bounty) ? CHECK_MARK : "");
+            text += std::format("- {} ({})\n", daily_raid_bounty_name(bounty), is_strike(bounty) ? "Strike" : "Raid");
         return text;
     }
 
     /* The image is copied as soon as the artwork of the bosses is loaded. */
-    void render_copy_bounties_buttons(const std::array<DailyRaidBounty, 4> &bounties, const std::function<bool(DailyRaidBounty)> &is_cleared)
+    void render_copy_bounties_buttons(const std::array<DailyRaidBounty, 4> &bounties)
     {
         static auto is_requested = false;
         static const char *status = "For Discord";
         if (ImGui::Button("Copy Text"))
         {
-            ImGui::SetClipboardText(bounties_text(bounties, is_cleared).c_str());
+            ImGui::SetClipboardText(bounties_text(bounties).c_str());
             is_requested = false;
             status = "Copied! Paste it with Ctrl+V.";
         }
@@ -459,10 +457,9 @@ namespace
         auto is_complete = true;
         for (auto index = std::size_t{0}; index < bounties.size(); ++index)
         {
-            auto &shown = content.bounties[index];
-            shown.boss = BossPictures::Boss{daily_raid_bounty_name(bounties[index]), is_strike(bounties[index])};
-            shown.is_done = is_cleared(bounties[index]);
-            is_complete = BossPictures::LoadArt(shown.boss) && is_complete;
+            auto &boss = content.bosses[index];
+            boss = BossPictures::Boss{daily_raid_bounty_name(bounties[index]), is_strike(bounties[index])};
+            is_complete = BossPictures::LoadArt(boss) && is_complete;
         }
         if (!is_complete)
             return;
@@ -487,7 +484,7 @@ namespace
         ImGui::AlignTextToFramePadding();
         ImGui::TextColored(Theme::AccentColor(), "Today's Raid Bounties (UTC reset)");
         ImGui::SameLine();
-        render_copy_bounties_buttons(current_bounties, bounty_is_cleared);
+        render_copy_bounties_buttons(current_bounties);
         constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
         if (ImGui::BeginTable("CurrentDailyRaidBountiesTable", 4, flags))
         {

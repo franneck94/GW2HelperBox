@@ -61,19 +61,9 @@ namespace Wingman
         KillsByBoss by_boss;
     };
 
-    struct Kill
-    {
-        BossKey boss;
-        const Specialization *spec = nullptr;
-        int dps = 0;
-        double boons = 0.0; // percentage of quickness or alacrity given to the others
-        std::string patch;
-    };
-
     struct PatchKills : Answer
     {
         std::map<std::string, KillsByBoss> by_patch; // like "26-11"
-        std::vector<Kill> latest;                    // from the last 250 logs, Wingman does not send more
     };
 
     struct BossRecord
@@ -106,24 +96,15 @@ namespace Wingman
         int score = 0;
     };
 
-    /* The DPS of all players at one boss */
-    struct BossDps
+    struct Leaderboard : Answer
     {
-        int median = 0;                                 // of all specializations and roles
-        std::map<const Specialization *, int> top;      // the best logs
-        std::map<const Specialization *, int> top_boon; // the best logs of players who gave quickness or alacrity
-    };
-
-    struct LatestPatch : Answer
-    {
-        std::string name;                  // like "26-11"
-        std::vector<RankedPlayer> players; // the ten best of the raid leaderboard
-        std::map<BossKey, BossDps> dps_at;
+        std::vector<RankedPlayer> players;
     };
 
     /* All of them load the data on the first call. */
     const Bosses &AllBosses();
-    const LatestPatch &CurrentPatch();
+    /* The ten best of the raid leaderboard in the current patch */
+    const Leaderboard &TopPlayers();
     const PlayerKills &KillsOf(const std::string &account);
     /* Needs all data of the player, which are some MB. */
     const PatchKills &PatchKillsOf(const std::string &account);

@@ -255,105 +255,6 @@ namespace
         ImGui::TextColored(Professions::Find(spec.profession)->color, "%s", spec.name);
     }
 
-    enum class Role
-    {
-        Dps,
-        BoonDps,
-        Healer
-    };
-
-    /* Wingman does not tell the role. In the logs healers have much less DPS than all others who give boons. */
-    Role role_of(const Wingman::Kill &kill, const Wingman::BossDps &boss)
-    {
-        constexpr auto MIN_BOONS = 30.0;
-        constexpr auto MAX_HEALER_DPS = 0.35f; // of the median of all players
-        if (kill.boons < MIN_BOONS)
-            return Role::Dps;
-        return static_cast<float>(kill.dps) < MAX_HEALER_DPS * static_cast<float>(boss.median) ? Role::Healer : Role::BoonDps;
-    }
-
-    /* How often a player was far below the top log of the same specialization and role at the same boss */
-    struct LowDps
-    {
-        int kills = 0; // without those as healer
-        int low = 0;
-        int healer_kills = 0;
-
-        LowDps &operator+=(const LowDps &other)
-        {
-            kills += other.kills;
-            low += other.low;
-            healer_kills += other.healer_kills;
-            return *this;
-        }
-    };
-    using LowDpsBySpec = std::map<const Specialization *, LowDps>;
-
-    LowDpsBySpec compare_with_top_logs(const Wingman::PatchKills &player, const Wingman::LatestPatch &patch, const Wingman::Bosses &bosses, const Content &content)
-    {
-        constexpr auto MIN_SHARE = 0.65f; // of the top log
-        LowDpsBySpec by_spec;
-        for (const auto &kill : player.latest)
-        {
-            const auto boss = patch.dps_at.find(kill.boss);
-            if (kill.patch != patch.name || !is_shown(bosses, kill.boss.id, content) || boss == patch.dps_at.end())
-                continue;
-
-            const auto role = role_of(kill, boss->second);
-            if (role == Role::Healer)
-            {
-                ++by_spec[kill.spec].healer_kills;
-                continue;
-            }
-            const auto &top_logs = role == Role::BoonDps ? boss->second.top_boon : boss->second.top;
-            if (const auto top = top_logs.find(kill.spec); top != top_logs.end())
-            {
-                auto &result = by_spec[kill.spec];
-                ++result.kills;
-                result.low += static_cast<float>(kill.dps) < MIN_SHARE * static_cast<float>(top->second) ? 1 : 0;
-            }
-        }
-        return by_spec;
-    }
-
-    std::string low_percentage(const LowDps &result)
-    {
-        return std::format("{:.0f}%", 100.0f * static_cast<float>(result.low) / static_cast<float>(result.kills));
-    }
-
-    void render_low_dps_summary(const Wingman::Bosses &bosses)
-    {
-        const auto &player = Wingman::PatchKillsOf(Settings::WingmanPlayer);
-        const auto &patch = Wingman::CurrentPatch();
-        if (player.is_loading || patch.is_loading)
-        {
-            ImGui::TextDisabled("Loading the DPS of the last kills...");
-            return;
-        }
-
-        LowDps total;
-        for (const auto &result : compare_with_top_logs(player, patch, bosses, CONTENTS[content_index]) | std::views::values)
-            total += result;
-        ImGui::BeginGroup();
-        ImGui::TextUnformatted("More than 35% below the top log:");
-        ImGui::SameLine();
-        if (total.kills == 0)
-            ImGui::TextDisabled("no kills to compare");
-        else
-        {
-            ImGui::TextColored(Theme::AccentColor(), "%s", low_percentage(total).c_str());
-            ImGui::SameLine();
-            ImGui::TextDisabled("of %d %s", total.kills, total.kills == 1 ? "kill" : "kills");
-        }
-        ImGui::EndGroup();
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("How many kills had more than 35%% less DPS than the top log of the same spec at the same boss.\n"
-                              "Kills with quickness or alacrity are compared with the top log of the boon supports.\n"
-                              "Kills as healer are not counted, here %d.\n"
-                              "Only kills of the current patch in the last 250 logs, as Wingman does not send more.",
-                              total.healer_kills);
-    }
-
     /* As many next to each other as there is space for. */
     void render_tiles(const std::vector<Tile> &tiles)
     {
@@ -411,7 +312,6 @@ namespace
     void render_summary(const Wingman::PlayerKills &player, const Wingman::Bosses &bosses)
     {
         render_ranks(Wingman::RanksOf(Settings::WingmanPlayer));
-        render_low_dps_summary(bosses);
         ImGui::Spacing();
 
         std::vector<Tile> tiles;
@@ -974,7 +874,7 @@ namespace
 
         if (begin_picks("Top 10 in Raids", true))
         {
-            const auto &top = Wingman::CurrentPatch();
+            const auto &top = Wingman::TopPlayers();
             if (top.is_loading)
                 ImGui::TextDisabled("Loading the players...");
             else if (!top.error.empty())
@@ -1019,38 +919,18 @@ namespace
             show_player(account);
     }
 
-    void render_low_dps_cell(const LowDps &result)
-    {
-        if (result.kills == 0)
-            ImGui::TextDisabled("-");
-        else
-            ImGui::TextUnformatted(low_percentage(result).c_str());
-        if (!ImGui::IsItemHovered())
-            return;
-        ImGui::BeginTooltip();
-        if (result.kills > 0)
-            ImGui::Text("%d of the last %d %s in the current patch had more than 35%% less DPS\nthan the top log of this spec at the same boss.",
-                        result.low, result.kills, result.kills == 1 ? "kill" : "kills");
-        else
-            ImGui::TextUnformatted("No kills of the current patch to compare.");
-        if (result.healer_kills > 0)
-            ImGui::TextDisabled("%d %s as healer not counted", result.healer_kills, result.healer_kills == 1 ? "kill" : "kills");
-        ImGui::EndTooltip();
-    }
-
-    void render_specs(const std::vector<Wingman::SpecKills> &specs, LowDpsBySpec low_dps)
+    void render_specs(const std::vector<Wingman::SpecKills> &specs)
     {
         constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
-        if (!ImGui::BeginTable("WingmanSpecs", 4, flags))
+        if (!ImGui::BeginTable("WingmanSpecs", 3, flags))
             return;
 
         ImGui::TableSetupColumn("Spec", ImGuiTableColumnFlags_WidthStretch, 1.0f);
         ImGui::TableSetupColumn("Kills", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(55.0f));
         ImGui::TableSetupColumn("Share", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-        ImGui::TableSetupColumn("Low DPS", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("Low DPS").x);
         ImGui::TableHeadersRow();
         const auto total = total_of(specs);
-        const auto render_row = [total](const Specialization *spec, const std::string &name, const int kills, const LowDps &low)
+        const auto render_row = [total](const Specialization *spec, const std::string &name, const int kills)
         {
             const auto share = static_cast<float>(kills) / static_cast<float>(total);
             const auto color = spec != nullptr ? Professions::Find(spec->profession)->color : Theme::MUTED_TEXT_COLOR;
@@ -1066,21 +946,15 @@ namespace
             ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(color.x * 0.65f, color.y * 0.65f, color.z * 0.65f, 1.0f));
             ImGui::ProgressBar(share, ImVec2(-FLT_MIN, ImGui::GetTextLineHeight()), std::format("{:.0f}%", share * 100.0f).c_str());
             ImGui::PopStyleColor();
-            ImGui::TableNextColumn();
-            render_low_dps_cell(low);
         };
         for (const auto &[spec, kills] : specs | std::views::take(SHOWN_SPECS))
-            render_row(spec, spec->name, kills, low_dps[spec]);
+            render_row(spec, spec->name, kills);
         if (specs.size() > SHOWN_SPECS)
         {
             auto other_kills = 0;
-            LowDps others;
             for (const auto &entry : specs | std::views::drop(SHOWN_SPECS))
-            {
                 other_kills += entry.kills;
-                others += low_dps[entry.spec];
-            }
-            render_row(nullptr, std::format("{} others", specs.size() - SHOWN_SPECS), other_kills, others);
+            render_row(nullptr, std::format("{} others", specs.size() - SHOWN_SPECS), other_kills);
         }
         ImGui::EndTable();
     }
@@ -1151,6 +1025,6 @@ void WingmanTab::Render(const std::string &own_account, const std::vector<std::s
     Theme::EndCard();
     if (const auto specs = specs_of(player, bosses, CONTENTS[content_index]); !specs.empty())
         render_card("Most Played Specs", 0.0f, specs_height, [&]
-                    { render_specs(specs, compare_with_top_logs(Wingman::PatchKillsOf(account), Wingman::CurrentPatch(), bosses, CONTENTS[content_index])); });
+                    { render_specs(specs); });
     ImGui::EndGroup();
 }
