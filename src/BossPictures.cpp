@@ -1,8 +1,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <filesystem>
 #include <format>
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -25,8 +27,6 @@ namespace
     constexpr auto MARGIN = 28.0f;
     constexpr auto CARD_RADIUS = 20.0f;
     const auto BACKGROUND = Gdiplus::Color(255, 21, 23, 31);
-    const auto RAID_COLOR = ImVec4(0.45f, 0.68f, 0.95f, 1.0f);
-    const auto STRIKE_COLOR = ImVec4(0.80f, 0.55f, 0.92f, 1.0f);
     const auto NORMAL_MODE_COLOR = ImVec4(0.72f, 0.76f, 0.82f, 1.0f);
     const auto CHALLENGE_MODE_COLOR = ImVec4(1.0f, 0.55f, 0.40f, 1.0f);
 
@@ -68,11 +68,20 @@ namespace
         {"Harvest Temple", "The_Dragonvoid.jpg"},
         {"Dhuum", "Dhuum.jpg"},
         {"Greer", "Greer,_the_Blightbringer.jpg"},
+        /* not part of the daily bounties */
+        {"Spirit Woods", "Spirit_Woods.jpg"},
+        {"Bandit Trio", "Narella.jpg"},
+        {"Escort", "Stronghold_of_the_Faithful_loading_screen.jpg"},
+        {"Twisted Castle", "Twisted_Castle.jpg"},
+        {"River of Souls", "River_of_Souls.jpg"},
+        {"Statues of Grenth", "Broken_King.jpg"},
+        {"Gate", "The_Key_of_Ahdashim_screenshot_5.jpg"},
+        {"Camp", "Mount_Balrior.jpg"},
     };
 
     const ImVec4 &type_color(const BossPictures::Boss &boss)
     {
-        return boss.is_strike ? STRIKE_COLOR : RAID_COLOR;
+        return boss.is_strike ? BossPictures::STRIKE_COLOR : BossPictures::RAID_COLOR;
     }
 
     /* The brush covers a bit more, because it would start again at its borders. */
@@ -393,6 +402,40 @@ bool BossPictures::LoadArt(Boss &boss)
     const auto file = ART_FILES.find(boss.name);
     return file == ART_FILES.end() ||
            Icons::Load(std::format("boss_{}", file->second), std::format("https://wiki.guildwars2.com/wiki/Special:Redirect/file/{}?width=900", HTTPClient::EncodeUrl(file->second)), boss.art);
+}
+
+Texture_t *BossPictures::CardTexture(const std::string &name)
+{
+    static std::set<std::string> finished; // also if there is no artwork
+    static auto last_frame = -1;
+
+    const auto file = ART_FILES.find(name);
+    if (file == ART_FILES.end())
+        return nullptr;
+    const auto card = std::format("card_{}", file->second);
+    if (!finished.contains(name))
+    {
+        if (!std::filesystem::exists(Icons::Path(card)))
+        {
+            /* only one per frame, as it takes some milliseconds */
+            auto boss = Boss{name};
+            if (!LoadArt(boss) || last_frame == ImGui::GetFrameCount())
+                return nullptr;
+            last_frame = ImGui::GetFrameCount();
+
+            auto has_art = false;
+            const auto png = Picture::Draw(CARD_WIDTH, CARD_HEIGHT, 1, [&](Gdiplus::Graphics &graphics, Painter &painter)
+                                           {
+                                               const auto area = Gdiplus::RectF(0.0f, 0.0f, static_cast<float>(CARD_WIDTH), static_cast<float>(CARD_HEIGHT));
+                                               has_art = painter.Photo(boss.art, area);
+                                               const auto fade = Gdiplus::RectF(0.0f, area.Height * 0.5f, area.Width, area.Height * 0.5f);
+                                               fill_gradient(graphics, fade, Gdiplus::Color(0, 10, 11, 16), Gdiplus::Color(245, 10, 11, 16), Gdiplus::LinearGradientModeVertical); });
+            if (has_art)
+                Icons::Save(card, png);
+        }
+        finished.insert(name);
+    }
+    return Icons::FromUrl(card, "");
 }
 
 bool BossPictures::Copy(const Bounties &content)

@@ -91,6 +91,7 @@ add_library(first_party_libs STATIC
     "src/Picture.cpp"
     "src/RaiderCard.cpp"
     "src/BossPictures.cpp"
+    "src/BossCards.cpp"
     "src/GearDoctor.cpp"
 )
 target_include_directories(first_party_libs PUBLIC

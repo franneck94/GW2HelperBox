@@ -22,7 +22,8 @@ namespace
         std::optional<std::future<std::string>> image_future;
     };
 
-    std::map<std::string, IconState> states; // by name, exists as soon as the icon was requested
+    std::map<std::string, IconState> states;                      // by name, exists as soon as the icon was requested
+    std::map<std::string, std::future<std::string>> file_futures; // the same for icons without a texture
 
     bool is_ready(const std::optional<std::future<std::string>> &future)
     {
@@ -40,21 +41,12 @@ namespace
         return data.starts_with("\x89PNG") || data.starts_with("\xFF\xD8\xFF");
     }
 
-    void store_image(const std::string &identifier, const std::filesystem::path &cache_path, const std::string &image)
+    void store_image(const std::string &name, const std::string &identifier, const std::string &image)
     {
         if (!is_image(image))
             return;
 
-        try
-        {
-            std::filesystem::create_directories(cache_path.parent_path());
-            std::ofstream file(cache_path, std::ios::binary);
-            file.write(image.data(), static_cast<std::streamsize>(image.size()));
-        }
-        catch (const std::filesystem::filesystem_error &)
-        {
-            /* caching is best-effort; texture can still be loaded from memory below */
-        }
+        Icons::Save(name, image); /* caching is best-effort, the texture is loaded from memory */
         Globals::APIDefs->Textures_LoadFromMemory(identifier.c_str(), (void *)image.data(), image.size(), nullptr);
     }
 
@@ -89,7 +81,7 @@ namespace
         }
         else if (is_ready(state.image_future))
         {
-            store_image(identifier, cache_path, state.image_future->get());
+            store_image(name, identifier, state.image_future->get());
             state.image_future.reset();
         }
         return Globals::APIDefs->Textures_Get(identifier.c_str());
@@ -120,9 +112,26 @@ bool Icons::IsLoading(const std::string &name)
 
 bool Icons::Load(const std::string &name, const std::string &url, std::filesystem::path &path)
 {
-    FromUrl(name, url);
-    if (IsLoading(name))
-        return false;
+    const auto [entry, is_new] = file_futures.try_emplace(name);
+    auto &future = entry->second;
     path = Path(name);
+    if (is_new && !std::filesystem::exists(path))
+        future = request(url);
+    if (!future.valid())
+        return true;
+    if (future.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        return false;
+
+    if (const auto image = future.get(); is_image(image))
+        Save(name, image);
     return true;
+}
+
+void Icons::Save(const std::string &name, const std::string &image)
+{
+    const auto path = Path(name);
+    std::error_code error;
+    std::filesystem::create_directories(path.parent_path(), error);
+    std::ofstream file(path, std::ios::binary);
+    file.write(image.data(), static_cast<std::streamsize>(image.size()));
 }

@@ -6,10 +6,16 @@
 #include <vector>
 
 #include "imgui.h"
+#include "nexus/Nexus.h"
 
 /* Pictures about raid and strike bosses to share, for example on Discord. */
 namespace BossPictures
 {
+    inline const auto RAID_COLOR = ImVec4(0.45f, 0.68f, 0.95f, 1.0f);
+    inline const auto STRIKE_COLOR = ImVec4(0.80f, 0.55f, 0.92f, 1.0f);
+    constexpr auto CARD_WIDTH = 208;
+    constexpr auto CARD_HEIGHT = 264;
+
     struct Boss
     {
         std::string name;
@@ -59,6 +65,8 @@ namespace BossPictures
 
     /* Returns false as long as the artwork of the boss is loading. */
     bool LoadArt(Boss &boss);
+    /* The artwork in the size of a card, dark at the bottom to put the name there. Returns nullptr as long as it is not there. */
+    Texture_t *CardTexture(const std::string &name);
 
     bool Copy(const Bounties &content);
     bool Copy(const Preview &content);

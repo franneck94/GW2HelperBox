@@ -43,6 +43,7 @@
 #include "nlohmann/json.hpp"
 
 #include "API.h"
+#include "BossCards.h"
 #include "BossPictures.h"
 #include "BossWheel.h"
 #include "CollectionSkinIDs.h"
@@ -559,6 +560,41 @@ namespace
         ImGui::PopID();
     }
 
+    /* As in the daily bounties, the API has other names for some bosses. */
+    std::string encounter_name(const std::string &event_id, const std::string &other_name)
+    {
+        for (auto index = 0; index < static_cast<int>(DailyRaidBounty::Count); ++index)
+        {
+            if (raid_event_matches_bounty(event_id, static_cast<DailyRaidBounty>(index)))
+                return daily_raid_bounty_name(static_cast<DailyRaidBounty>(index));
+        }
+        return other_name;
+    }
+
+    BossCards::Card weekly_card(const std::string &event_id, const std::string &name, const bool is_done)
+    {
+        const auto is_today = std::ranges::any_of(daily_raid_bounties(utc_today()), [&event_id](const DailyRaidBounty bounty)
+                                                  { return raid_event_matches_bounty(event_id, bounty); });
+        return BossCards::Card{encounter_name(event_id, name), is_today ? "Today" : "", is_today ? Theme::GOLD_COLOR : ImVec4(0.5f, 0.55f, 0.65f, 0.6f), is_done};
+    }
+
+    /* Returns whether the section is open. */
+    bool begin_weekly_section(const char *name, const std::vector<BossCards::Group> &groups)
+    {
+        auto done = std::ptrdiff_t{0};
+        auto count = size_t{0};
+        for (const auto &group : groups)
+        {
+            done += std::ranges::count(group.cards, true, &BossCards::Card::is_done);
+            count += group.cards.size();
+        }
+        ImGui::Spacing();
+        ImGui::PushStyleColor(ImGuiCol_Text, Theme::AccentColor());
+        const auto is_open = ImGui::CollapsingHeader(std::format("{} (weekly reset) ({}/{})###{}", name, done, count, name).c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+        ImGui::PopStyleColor();
+        return is_open;
+    }
+
     void render_daily_raid_rotations(const std::set<std::string> &cleared_raid_events,
                                      const std::set<std::string> &cleared_strike_events)
     {
@@ -571,32 +607,22 @@ namespace
                    std::any_of(cleared_strike_events.begin(), cleared_strike_events.end(), matches_bounty);
         };
 
-        ImGui::Spacing();
+        const auto &accent = Theme::AccentColor();
+        ImGui::Dummy(ImVec2(0.0f, Theme::Scaled(4.0f)));
+        ImGui::PushStyleColor(ImGuiCol_Separator, ImVec4(accent.x, accent.y, accent.z, 0.5f));
+        ImGui::Separator();
+        ImGui::PopStyleColor();
+        ImGui::Dummy(ImVec2(0.0f, Theme::Scaled(4.0f)));
         ImGui::AlignTextToFramePadding();
-        ImGui::TextColored(Theme::AccentColor(), "Today's Raid Bounties (UTC reset)");
+        ImGui::TextColored(accent, "Today's Raid Bounties (UTC reset)");
         ImGui::SameLine();
         render_copy_today_buttons(current_bounties);
-        constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
-        if (ImGui::BeginTable("CurrentDailyRaidBountiesTable", 4, flags))
-        {
-            ImGui::TableSetupColumn("Boss 1", ImGuiTableColumnFlags_WidthStretch);
-            ImGui::TableSetupColumn("Boss 2", ImGuiTableColumnFlags_WidthStretch);
-            ImGui::TableSetupColumn("Boss 3", ImGuiTableColumnFlags_WidthStretch);
-            ImGui::TableSetupColumn("Boss 4", ImGuiTableColumnFlags_WidthStretch);
-            ImGui::TableHeadersRow();
-            ImGui::TableNextRow();
-            for (const auto bounty : current_bounties)
-            {
-                ImGui::TableNextColumn();
-                const auto cleared = bounty_is_cleared(bounty);
-                if (cleared)
-                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.4f, 1.0f, 0.4f, 1.0f));
-                ImGui::TextWrapped("%s Raid Bounty: %s", cleared ? "[x]" : "[ ]", daily_raid_bounty_name(bounty));
-                if (cleared)
-                    ImGui::PopStyleColor();
-            }
-            ImGui::EndTable();
-        }
+        std::vector<BossCards::Card> cards;
+        for (const auto bounty : current_bounties)
+            cards.push_back(BossCards::Card{daily_raid_bounty_name(bounty), is_strike(bounty) ? "Strike" : "Raid",
+                                            is_strike(bounty) ? BossPictures::STRIKE_COLOR : BossPictures::RAID_COLOR, bounty_is_cleared(bounty)});
+        BossCards::Render(cards);
+        ImGui::Spacing();
 
         render_next_bounties();
 
@@ -604,7 +630,7 @@ namespace
         if (!ImGui::CollapsingHeader("Full Daily Raid Bounty Rotation"))
             return;
 
-        if (!ImGui::BeginTable("DailyRaidBountyRotationTable", 4, flags))
+        if (!ImGui::BeginTable("DailyRaidBountyRotationTable", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg))
             return;
 
         ImGui::TableSetupColumn("Boss 1", ImGuiTableColumnFlags_WidthStretch);
@@ -2031,6 +2057,11 @@ void Render::weekly_child()
                 new_word = false;
             }
         }
+        for (const auto *word : {" Of ", " The "})
+        {
+            if (const auto position = out.find(word); position != std::string::npos)
+                out[position + 1] = static_cast<char>(std::tolower(static_cast<unsigned char>(word[1])));
+        }
         return out;
     };
 
@@ -2117,99 +2148,39 @@ void Render::weekly_child()
         }
     }
 
-    const auto current_daily_bounties = daily_raid_bounties(utc_today());
-    const auto strike_is_cleared = [&](const StrikeEncounterDefinition &encounter)
+    std::vector<BossCards::Group> strikes;
+    const auto add_strikes = [&](const char *name, const ImVec4 &color, const auto &encounters)
     {
-        return std::any_of(cleared_strike_events.begin(), cleared_strike_events.end(), [&](const std::string &event_id)
-                           { return strike_encounter_id_matches(event_id, encounter); });
-    };
-    const auto strike_is_daily = [&](const StrikeEncounterDefinition &encounter)
-    {
-        return std::any_of(current_daily_bounties.begin(), current_daily_bounties.end(), [&](const DailyRaidBounty bounty)
-                           { return raid_event_matches_bounty(encounter.id, bounty); });
-    };
-    const auto render_strike_category = [&](const char *name, const auto &encounters)
-    {
-        const auto done_count = std::count_if(encounters.begin(), encounters.end(), strike_is_cleared);
-        const auto has_daily = std::any_of(encounters.begin(), encounters.end(), strike_is_daily);
-        const auto header = std::string(name) + " (" + std::to_string(done_count) + "/" +
-                            std::to_string(encounters.size()) + ")###strike_" + name;
-        if (has_daily)
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.85f, 0.4f, 1.0f));
-        const auto expanded = ImGui::CollapsingHeader(header.c_str());
-        if (has_daily)
-            ImGui::PopStyleColor();
-        if (!expanded)
-            return;
-
+        auto &group = strikes.emplace_back(name, color);
         for (const auto &encounter : encounters)
         {
-            const auto done = strike_is_cleared(encounter);
-            const auto daily = strike_is_daily(encounter);
-            ImGui::TextColored(daily ? ImVec4(1.0f, 0.85f, 0.4f, 1.0f)
-                                     : done ? ImVec4(0.4f, 1.0f, 0.4f, 1.0f)
-                                            : ImVec4(0.6f, 0.6f, 0.6f, 1.0f),
-                               "%s %s", done ? "[x]" : "[ ]", encounter.name);
+            const auto is_done = std::ranges::any_of(cleared_strike_events, [&encounter](const std::string &event_id)
+                                                     { return strike_encounter_id_matches(event_id, encounter); });
+            group.cards.push_back(weekly_card(encounter.id, encounter.name, is_done));
         }
     };
-
-    ImGui::Spacing();
-    ImGui::TextColored(Theme::AccentColor(), "Strike Raid Encounters (weekly reset)");
-    ImGui::Separator();
-    if (!weekly_strikes_error.empty())
-        ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "%s", weekly_strikes_error.c_str());
-    render_strike_category("IBS", IBS_STRIKE_ENCOUNTERS);
-    render_strike_category("EOD", EOD_STRIKE_ENCOUNTERS);
-    render_strike_category("SOTO", SOTO_STRIKE_ENCOUNTERS);
-    render_strike_category("Others", OTHER_STRIKE_ENCOUNTERS);
-
-    ImGui::Spacing();
-    ImGui::TextColored(Theme::AccentColor(), "Raids (weekly reset)");
-    ImGui::Separator();
-    const auto event_is_daily = [&](const RaidEvent &event)
+    add_strikes("The Icebrood Saga", ImVec4(0.55f, 0.80f, 1.0f, 1.0f), IBS_STRIKE_ENCOUNTERS);
+    add_strikes("End of Dragons", ImVec4(0.38f, 0.85f, 0.74f, 1.0f), EOD_STRIKE_ENCOUNTERS);
+    add_strikes("Secrets of the Obscure", ImVec4(0.78f, 0.64f, 1.0f, 1.0f), SOTO_STRIKE_ENCOUNTERS);
+    add_strikes("Other Strikes", Theme::SILVER_COLOR, OTHER_STRIKE_ENCOUNTERS);
+    if (begin_weekly_section("Strikes", strikes))
     {
-        return std::any_of(current_daily_bounties.begin(), current_daily_bounties.end(), [&](const DailyRaidBounty bounty)
-                           { return raid_event_matches_bounty(event.id, bounty); });
-    };
+        if (!weekly_strikes_error.empty())
+            ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "%s", weekly_strikes_error.c_str());
+        BossCards::Render(strikes);
+    }
+
+    std::vector<BossCards::Group> raids;
     for (const auto &wing : raid_wings)
     {
-        auto done_count = 0;
-        auto event_count = 0;
-        for (const auto &event : wing.events)
-        {
-            if (!raid_event_counts(event))
-                continue;
-            ++event_count;
-            if (cleared_raid_events.count(event.id) > 0)
-                ++done_count;
-        }
-
-        if (event_count == 0)
-            continue;
-
-        const auto complete = raid_wing_complete(wing);
-        const auto daily = std::any_of(wing.events.begin(), wing.events.end(), event_is_daily);
-        const auto header = pretty(wing.id) + " (" + std::to_string(done_count) + "/" + std::to_string(event_count) +
-                            ")###raid_" + wing.id;
-        if (daily || complete)
-            ImGui::PushStyleColor(ImGuiCol_Text, daily ? ImVec4(1.0f, 0.85f, 0.4f, 1.0f)
-                                                       : ImVec4(0.4f, 1.0f, 0.4f, 1.0f));
-        const auto expanded = ImGui::CollapsingHeader(header.c_str());
-        if (daily || complete)
-            ImGui::PopStyleColor();
-        if (!expanded)
-            continue;
-
-        for (const auto &event : wing.events)
-        {
-            const auto done = cleared_raid_events.count(event.id) > 0;
-            const auto daily_bounty = event_is_daily(event);
-            ImGui::TextColored(daily_bounty ? ImVec4(1.0f, 0.85f, 0.4f, 1.0f)
-                                            : done ? ImVec4(0.4f, 1.0f, 0.4f, 1.0f)
-                                                   : ImVec4(0.6f, 0.6f, 0.6f, 1.0f),
-                               "%s %s", done ? "[x]" : "[ ]", pretty(event.id).c_str());
-        }
+        auto group = BossCards::Group{pretty(wing.id), BossPictures::RAID_COLOR};
+        for (const auto &event : wing.events | std::views::filter(raid_event_counts))
+            group.cards.push_back(weekly_card(event.id, pretty(event.id), cleared_raid_events.contains(event.id)));
+        if (!group.cards.empty())
+            raids.push_back(std::move(group));
     }
+    if (begin_weekly_section("Raids", raids))
+        BossCards::Render(raids);
 
     render_daily_raid_rotations(cleared_raid_events, cleared_strike_events);
 
