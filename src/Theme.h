@@ -68,7 +68,7 @@ namespace Theme
         size_t next_column = 0;
     };
 
-    void BeginCard(const char *title, const ImVec2 &size);
+    void BeginCard(const char *title, const ImVec2 &size, ImGuiWindowFlags flags = 0);
     void EndCard();
     /* The height of a card with the given number of text lines and input rows, without the title. */
     float CardHeight(int text_lines, int frame_rows, float extra_height = 0.0f);

@@ -29,6 +29,7 @@
 #include "KillProof.h"
 #include "Professions.h"
 #include "RaiderCard.h"
+#include "RaidWings.h"
 #include "Settings.h"
 #include "Shared.h"
 #include "Theme.h"
@@ -50,22 +51,6 @@ namespace
     /* Each has its own table, the last one is for bosses that Wingman does not describe. */
     constexpr auto BOSS_TABLES = std::array{Content{"Raids", "raid"}, Content{"Strikes", "strike"}, Content{"Fractals", "fractal"},
                                             Content{"Golems", "golem"}, Content{"Other Bosses", ""}};
-
-    struct Wing
-    {
-        const char *name;
-        ImVec4 color; // similar to the boss icons of Wingman
-    };
-    const auto WINGS = std::array{
-        Wing{"Spirit Vale", ImVec4(0.86f, 0.38f, 0.38f, 1.0f)},
-        Wing{"Salvation Pass", ImVec4(0.88f, 0.58f, 0.30f, 1.0f)},
-        Wing{"Stronghold of the Faithful", ImVec4(0.85f, 0.78f, 0.44f, 1.0f)},
-        Wing{"Bastion of the Penitent", ImVec4(0.45f, 0.78f, 0.40f, 1.0f)},
-        Wing{"Hall of Chains", ImVec4(0.40f, 0.78f, 0.73f, 1.0f)},
-        Wing{"Mythwright Gambit", ImVec4(0.45f, 0.60f, 0.95f, 1.0f)},
-        Wing{"The Key of Ahdashim", ImVec4(0.85f, 0.48f, 0.80f, 1.0f)},
-        Wing{"Mount Balrior", ImVec4(0.63f, 0.52f, 0.98f, 1.0f)},
-    };
 
     /* Strikes have no wings, so they are grouped by expansion. */
     struct StrikeGroup
@@ -343,9 +328,9 @@ namespace
         {
             const auto tag = std::format("W{}", boss.wing);
             const auto index = static_cast<size_t>(boss.wing) - 1;
-            if (index >= WINGS.size())
+            if (index >= RaidWings::WINGS.size())
                 return BossGroup{boss.wing, std::format("Wing {}", boss.wing), tag, Theme::SILVER_COLOR};
-            return BossGroup{boss.wing, std::format("Wing {} - {}", boss.wing, WINGS[index].name), tag, WINGS[index].color};
+            return BossGroup{boss.wing, std::format("Wing {} - {}", boss.wing, RaidWings::WINGS[index].name), tag, RaidWings::WINGS[index].color};
         }
         if (boss.type == "strike")
         {

@@ -57,6 +57,7 @@
 #include "ItemIDs.h"
 #include "Popup.h"
 #include "Professions.h"
+#include "RaidWings.h"
 #include "Render.h"
 #include "RenderUI.h"
 #include "Settings.h"
@@ -2173,7 +2174,8 @@ void Render::weekly_child()
     std::vector<BossCards::Group> raids;
     for (const auto &wing : raid_wings)
     {
-        auto group = BossCards::Group{pretty(wing.id), BossPictures::RAID_COLOR};
+        const auto name = pretty(wing.id);
+        auto group = BossCards::Group{name, RaidWings::ColorOf(name)};
         for (const auto &event : wing.events | std::views::filter(raid_event_counts))
             group.cards.push_back(weekly_card(event.id, pretty(event.id), cleared_raid_events.contains(event.id)));
         if (!group.cards.empty())
@@ -4599,7 +4601,9 @@ void Render::roulette_child()
     else if (rtapi->GroupMemberCount > players.size())
         squad_hint = std::format("{} members joined before the addon was loaded. You can add them by hand.", rtapi->GroupMemberCount - players.size());
 
-    BossWheel::Render(ImGui::GetContentRegionAvail().x, bosses, wheel_clears_hint, players, squad_hint, own_account_name());
+    /* The size of the wheels depends on the width, so there is always space for the scrollbar. They would flicker otherwise. */
+    const auto width = ImGui::GetWindowWidth() - ImGui::GetStyle().ScrollbarSize;
+    BossWheel::Render(width, bosses, wheel_clears_hint, players, squad_hint, own_account_name());
 }
 
 void Render::calculators_child()

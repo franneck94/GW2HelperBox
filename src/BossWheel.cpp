@@ -710,9 +710,10 @@ namespace
 
 void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const std::string &done_hint, const std::vector<Player> &squad, const std::string &squad_hint, const std::string &own_account)
 {
-    /* the card is as high as its content was in the previous frame */
+    /* The card is as high as its content was in the previous frame. A scrollbar would make the wheels smaller,
+       so that it is not needed anymore, and the wheels would flicker between both sizes. */
     static auto content_height = 0.0f;
-    Theme::BeginCard("What Should I Do?", ImVec2(width, Theme::CardHeight(0, 0, content_height)));
+    Theme::BeginCard("What Should I Do?", ImVec2(width, Theme::CardHeight(0, 0, content_height)), ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     const auto content_start = ImGui::GetCursorPosY();
 
     render_boss_filters(done_hint);

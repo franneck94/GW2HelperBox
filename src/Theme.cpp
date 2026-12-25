@@ -241,10 +241,10 @@ void Theme::ColumnLayout::End()
     ImGui::SetCursorPos(ImVec2(start.x, *std::ranges::max_element(column_ends)));
 }
 
-void Theme::BeginCard(const char *title, const ImVec2 &size)
+void Theme::BeginCard(const char *title, const ImVec2 &size, const ImGuiWindowFlags flags)
 {
     ImGui::PushStyleColor(ImGuiCol_ChildBg, card_color);
-    ImGui::BeginChild(title, size, true);
+    ImGui::BeginChild(title, size, true, flags);
     ImGui::PopStyleColor();
 
     ImGui::TextColored(accent_color, "%s", title);
