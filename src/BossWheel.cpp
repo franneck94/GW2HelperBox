@@ -11,6 +11,7 @@
 
 #include "imgui.h"
 
+#include "BossPictures.h"
 #include "BossWheel.h"
 #include "Professions.h"
 #include "Settings.h"
@@ -42,15 +43,34 @@ namespace
     Wheel boss_wheel;
     Wheel spec_wheel;
 
-    std::string rolled_boss; // with the mode, empty before the first spin
+    BossWheel::Boss rolled_boss; // without a name before the first spin
+    std::string rolled_mode;     // NM, CM, or empty if it does not matter
     std::optional<Result> solo_result;
     std::map<std::string, Result> squad_results; // by player
     std::vector<std::string> added_players;      // by hand
-    bool copied = false;
+    bool is_image_requested = false;
+    const char *copy_status = "";
 
     bool is_excluded(const Specialization &spec)
     {
         return Settings::WheelExcludedSpecs.contains(spec.name);
+    }
+
+    bool is_category_included(const BossWheel::Category category)
+    {
+        switch (category)
+        {
+        case BossWheel::Category::IbsStrike:
+            return Settings::WheelIbsStrikes;
+        case BossWheel::Category::EodStrike:
+            return Settings::WheelEodStrikes;
+        case BossWheel::Category::SotoStrike:
+            return Settings::WheelSotoStrikes;
+        case BossWheel::Category::OtherStrike:
+            return Settings::WheelOtherStrikes;
+        default:
+            return Settings::WheelRaids;
+        }
     }
 
     std::vector<const Specialization *> allowed_specs()
@@ -86,29 +106,36 @@ namespace
         return boss_wheel.IsSpinning() || spec_wheel.IsSpinning() || std::ranges::any_of(squad_results, is_hidden);
     }
 
-    /* Empty if the mode does not matter. With both modes ticked it is random for the bosses that have a challenge mode. */
-    std::string roll_mode(const std::vector<BossWheel::Boss> &bosses, const std::string &name)
+    void reset_copy()
+    {
+        is_image_requested = false;
+        copy_status = "";
+    }
+
+    /* With both modes ticked it is random for the bosses that have a challenge mode. */
+    std::string roll_mode(const BossWheel::Boss &boss)
     {
         if (!Settings::WheelNormalMode && !Settings::WheelChallengeMode)
             return "";
-        const auto boss = std::ranges::find(bosses, name, &BossWheel::Boss::name);
-        const auto can_be_challenge = Settings::WheelChallengeMode && boss != bosses.end() && boss->has_challenge_mode;
+        const auto can_be_challenge = Settings::WheelChallengeMode && boss.has_challenge_mode;
         const auto is_challenge = can_be_challenge && (!Settings::WheelNormalMode || std::bernoulli_distribution{}(random_engine));
-        return is_challenge ? " CM" : " NM";
+        return is_challenge ? "CM" : "NM";
     }
 
     void spin_wheels(const std::vector<BossWheel::Boss> &bosses, const Specialization &spec)
     {
-        const auto boss = boss_wheel.RandomIndex();
-        boss_wheel.SpinTo(boss, BOSS_SPIN_SECONDS);
-        rolled_boss = boss_wheel.NameOf(boss);
-        rolled_boss += roll_mode(bosses, rolled_boss);
+        const auto index = boss_wheel.RandomIndex();
+        boss_wheel.SpinTo(index, BOSS_SPIN_SECONDS);
+        rolled_boss = *std::ranges::find(bosses, boss_wheel.NameOf(index), &BossWheel::Boss::name);
+        rolled_mode = roll_mode(rolled_boss);
+        auto picture = BossPictures::Boss{rolled_boss.name};
+        BossPictures::LoadArt(picture); // it takes a while the first time, so it starts during the spin
 
         const auto specs = allowed_specs();
         spec_wheel.SpinTo(static_cast<size_t>(std::ranges::find(specs, &spec) - specs.begin()), SPEC_SPIN_SECONDS);
         solo_result.reset();
         squad_results.clear();
-        copied = false;
+        reset_copy();
     }
 
     void spin_for_one(const std::vector<BossWheel::Boss> &bosses)
@@ -144,16 +171,21 @@ namespace
         if (specs.empty())
             return;
         squad_results[name] = Result{specs.front(), ImGui::GetTime() + REROLL_SECONDS};
-        copied = false;
+        reset_copy();
+    }
+
+    std::string boss_text()
+    {
+        return rolled_mode.empty() ? rolled_boss.name : rolled_boss.name + " " + rolled_mode;
     }
 
     /* With the formatting of Discord */
     std::string result_text(const std::vector<BossWheel::Player> &players)
     {
         if (solo_result.has_value())
-            return "**" + rolled_boss + "** as **" + solo_result->spec->name + "**";
+            return "**" + boss_text() + "** as **" + solo_result->spec->name + "**";
 
-        auto text = "**" + rolled_boss + "**\n";
+        auto text = "**" + boss_text() + "**\n";
         std::map<int, std::string> subgroups;
         for (const auto &player : players)
         {
@@ -169,6 +201,31 @@ namespace
         return text;
     }
 
+    /* Copies the result as soon as the artwork and the icons are loaded. */
+    void copy_image(const std::vector<BossWheel::Player> &players)
+    {
+        auto content = BossPictures::Roll{{rolled_boss.name, rolled_boss.IsStrike()}, rolled_mode, {}, Theme::AccentColor()};
+        auto is_complete = BossPictures::LoadArt(content.boss);
+        const auto add_player = [&](const std::string &name, const int subgroup, const Specialization &spec)
+        {
+            auto &player = content.players.emplace_back(name, subgroup, spec.name, spec.profession, Professions::Find(spec.profession)->color);
+            is_complete = Professions::LoadPicture(spec, player.icon) && is_complete;
+        };
+        if (solo_result.has_value())
+            add_player("", 0, *solo_result->spec);
+        for (const auto &player : players)
+        {
+            if (const auto result = squad_results.find(player.name); result != squad_results.end())
+                add_player(player.name, player.subgroup, *result->second.spec);
+        }
+
+        copy_status = "Loading the pictures...";
+        if (!is_complete)
+            return;
+        is_image_requested = false;
+        copy_status = BossPictures::Copy(content) ? "Copied!" : "The image could not be copied.";
+    }
+
     void render_boss_filters(const std::string &done_hint)
     {
         const auto checkbox = [](const char *label, bool &value)
@@ -178,7 +235,20 @@ namespace
         };
         checkbox("Raids", Settings::WheelRaids);
         ImGui::SameLine();
-        checkbox("Strikes", Settings::WheelStrikes);
+        ImGui::TextUnformatted("Strikes:");
+        ImGui::SameLine();
+        const auto strike_checkbox = [&checkbox](const char *label, bool &value, const char *tooltip)
+        {
+            checkbox(label, value);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", tooltip);
+            ImGui::SameLine();
+        };
+        strike_checkbox("IBS", Settings::WheelIbsStrikes, "The Icebrood Saga");
+        strike_checkbox("EoD", Settings::WheelEodStrikes, "End of Dragons");
+        strike_checkbox("SotO", Settings::WheelSotoStrikes, "Secrets of the Obscure");
+        strike_checkbox("Other", Settings::WheelOtherStrikes, "Old Lion's Court and Kela");
+        ImGui::TextUnformatted("Mode:");
         ImGui::SameLine();
         const auto mode_checkbox = [&checkbox](const char *label, bool &value)
         {
@@ -311,17 +381,23 @@ namespace
             ImGui::TextDisabled("Spinning...");
         else if (boss_wheel.IsEmpty() || spec_wheel.IsEmpty())
             ImGui::TextDisabled("%s", boss_wheel.IsEmpty() ? "No boss is left with these filters." : "Choose at least one spec.");
-        else if (rolled_boss.empty())
+        else if (rolled_boss.name.empty())
             ImGui::TextDisabled("What should I do?");
         else
         {
-            if (ImGui::Button("Copy for Discord"))
+            if (ImGui::Button("Copy Text"))
             {
                 ImGui::SetClipboardText(result_text(players).c_str());
-                copied = true;
+                reset_copy();
+                copy_status = "Copied!";
             }
             ImGui::SameLine();
-            ImGui::TextColored(Theme::AccentColor(), "%s", rolled_boss.c_str());
+            if (ImGui::Button("Copy Image"))
+                is_image_requested = true;
+            if (is_image_requested)
+                copy_image(players);
+            ImGui::SameLine();
+            ImGui::TextColored(Theme::AccentColor(), "%s", boss_text().c_str());
             if (solo_result.has_value())
             {
                 ImGui::SameLine();
@@ -329,11 +405,8 @@ namespace
                 ImGui::SameLine();
                 render_spec(*solo_result->spec);
             }
-            if (copied)
-            {
-                ImGui::SameLine();
-                ImGui::TextDisabled("Copied!");
-            }
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s", copy_status);
         }
     }
 
@@ -366,7 +439,7 @@ namespace
         ImGui::PopTextWrapPos();
 
         const auto button_width = ImGui::CalcTextSize("Reroll").x + ImGui::GetStyle().FramePadding.x * 2.0f;
-        const auto can_reroll = !rolled_boss.empty() && !solo_result.has_value() && !spec_wheel.IsEmpty() && !is_rolling();
+        const auto can_reroll = !rolled_boss.name.empty() && !solo_result.has_value() && !spec_wheel.IsEmpty() && !is_rolling();
         std::string removed_player;
         constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
         if (!players.empty() && ImGui::BeginTable("WheelSquadTable", 4, flags, ImVec2(width, 0.0f)))
@@ -433,8 +506,8 @@ void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const
     for (const auto &boss : bosses)
     {
         const auto has_mode = boss.has_challenge_mode || Settings::WheelNormalMode || !Settings::WheelChallengeMode;
-        if ((boss.is_strike ? Settings::WheelStrikes : Settings::WheelRaids) && has_mode && !(Settings::WheelOpenBossesOnly && boss.is_done))
-            boss_entries.push_back(Wheel::Entry{boss.name, boss.is_strike ? STRIKE_COLOR : RAID_COLOR});
+        if (is_category_included(boss.category) && has_mode && !(Settings::WheelOpenBossesOnly && boss.is_done))
+            boss_entries.push_back(Wheel::Entry{boss.name, boss.IsStrike() ? STRIKE_COLOR : RAID_COLOR});
     }
     boss_wheel.SetEntries(std::move(boss_entries));
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <span>
 #include <string_view>
 
@@ -36,4 +37,6 @@ namespace Professions
     /* Keeps the space free while the icon is loading. */
     void RenderIcon(const Profession &profession, float size);
     void RenderIcon(const Specialization &specialization, float size, float alpha = 1.0f);
+    /* Large and colored, to be used in pictures. Returns false as long as it is loading. */
+    bool LoadPicture(const Specialization &specialization, std::filesystem::path &path);
 }

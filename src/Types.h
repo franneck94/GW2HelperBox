@@ -154,6 +154,24 @@ struct CharacterInfo
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CharacterInfo, name, race, profession, level, age_seconds,
                                                 created, deaths, inventory_slots, has_inventory, crafting, has_equipment, gathering_tools)
 
+/* Of one equipment template */
+struct GearReport
+{
+    std::string character;
+    std::string profession;
+    std::string template_name;
+    bool is_active = false;
+    std::vector<std::string> findings; // empty if nothing is missing
+};
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GearReport, character, profession, template_name, is_active, findings)
+
+struct GearCheck
+{
+    long long checked = 0; // unix time in seconds
+    std::vector<GearReport> reports;
+};
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GearCheck, checked, reports)
+
 enum class DailyRaidBounty
 {
     ShiverpeaksPass,

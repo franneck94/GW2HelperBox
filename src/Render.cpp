@@ -22,6 +22,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <format>
+#include <functional>
 #include <fstream>
 #include <iostream>
 #include <list>
@@ -42,6 +43,7 @@
 #include "nlohmann/json.hpp"
 
 #include "API.h"
+#include "BossPictures.h"
 #include "BossWheel.h"
 #include "CollectionSkinIDs.h"
 #include "Constants.h"
@@ -384,6 +386,19 @@ namespace
                                    { return raid_event_matches_bounty(encounter.id, bounty); });
     }
 
+    BossWheel::Category wheel_category(const DailyRaidBounty bounty)
+    {
+        const auto matches = [bounty](const StrikeEncounterDefinition &encounter)
+        { return raid_event_matches_bounty(encounter.id, bounty); };
+        if (std::ranges::any_of(IBS_STRIKE_ENCOUNTERS, matches))
+            return BossWheel::Category::IbsStrike;
+        if (std::ranges::any_of(EOD_STRIKE_ENCOUNTERS, matches))
+            return BossWheel::Category::EodStrike;
+        if (std::ranges::any_of(SOTO_STRIKE_ENCOUNTERS, matches))
+            return BossWheel::Category::SotoStrike;
+        return is_strike(bounty) ? BossWheel::Category::OtherStrike : BossWheel::Category::Raid;
+    }
+
     bool has_challenge_mode(const DailyRaidBounty bounty)
     {
         switch (bounty)
@@ -406,6 +421,35 @@ namespace
         }
     }
 
+    /* Copies the bounties as soon as the artwork of the bosses is loaded. */
+    void render_copy_bounties_button(const std::array<DailyRaidBounty, 4> &bounties, const std::function<bool(DailyRaidBounty)> &is_cleared)
+    {
+        static auto is_requested = false;
+        static const char *status = "For Discord";
+        if (ImGui::Button("Copy Image"))
+            is_requested = true;
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", is_requested ? "Loading the pictures..." : status);
+        if (!is_requested)
+            return;
+
+        const auto today = std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now());
+        auto content = BossPictures::Bounties{.date = std::format("{:%A, %d %B %Y}", today), .accent_color = Theme::AccentColor()};
+        auto is_complete = true;
+        for (auto index = std::size_t{0}; index < bounties.size(); ++index)
+        {
+            auto &shown = content.bounties[index];
+            shown.boss = BossPictures::Boss{daily_raid_bounty_name(bounties[index]), is_strike(bounties[index])};
+            shown.is_done = is_cleared(bounties[index]);
+            is_complete = BossPictures::LoadArt(shown.boss) && is_complete;
+        }
+        if (!is_complete)
+            return;
+
+        is_requested = false;
+        status = BossPictures::Copy(content) ? "Copied! Paste it with Ctrl+V." : "The image could not be copied.";
+    }
+
     void render_daily_raid_rotations(const std::set<std::string> &cleared_raid_events,
                                      const std::set<std::string> &cleared_strike_events)
     {
@@ -419,7 +463,10 @@ namespace
         };
 
         ImGui::Spacing();
+        ImGui::AlignTextToFramePadding();
         ImGui::TextColored(Theme::AccentColor(), "Today's Raid Bounties (UTC reset)");
+        ImGui::SameLine();
+        render_copy_bounties_button(current_bounties, bounty_is_cleared);
         constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
         if (ImGui::BeginTable("CurrentDailyRaidBountiesTable", 4, flags))
         {
@@ -4455,7 +4502,7 @@ void Render::roulette_child()
         const auto bounty = static_cast<DailyRaidBounty>(index);
         const auto matches = [bounty](const std::string &event_id)
         { return raid_event_matches_bounty(event_id, bounty); };
-        bosses.push_back(BossWheel::Boss{daily_raid_bounty_name(bounty), is_strike(bounty), has_challenge_mode(bounty),
+        bosses.push_back(BossWheel::Boss{daily_raid_bounty_name(bounty), wheel_category(bounty), has_challenge_mode(bounty),
                                          std::ranges::any_of(wheel_raid_clears, matches) || std::ranges::any_of(wheel_strike_clears, matches)});
     }
 

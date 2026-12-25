@@ -6,12 +6,23 @@
 /* Picks a raid or strike boss and a specialization, for one player or for the whole squad. */
 namespace BossWheel
 {
+    enum class Category
+    {
+        Raid,
+        IbsStrike,
+        EodStrike,
+        SotoStrike,
+        OtherStrike,
+    };
+
     struct Boss
     {
         std::string name;
-        bool is_strike = false;
+        Category category = Category::Raid;
         bool has_challenge_mode = false;
         bool is_done = false; // this week
+
+        bool IsStrike() const { return category != Category::Raid; }
     };
 
     struct Player

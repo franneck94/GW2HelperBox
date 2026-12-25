@@ -54,7 +54,10 @@ namespace Settings
     extern bool ShowCollectionPriceCopper;
     extern bool ShowOtherCollections;
     extern bool WheelRaids;
-    extern bool WheelStrikes;
+    extern bool WheelIbsStrikes;
+    extern bool WheelEodStrikes;
+    extern bool WheelSotoStrikes;
+    extern bool WheelOtherStrikes;
     extern bool WheelOpenBossesOnly;
     extern bool WheelNormalMode;
     extern bool WheelChallengeMode;
@@ -73,6 +76,7 @@ namespace Settings
     extern std::vector<SecondaryAccount> SecondaryAPIKeys;
     extern std::map<std::string, CompletionCache> CompletionCaches;
     extern std::map<std::string, std::vector<CharacterInfo>> CharacterCaches;
+    extern std::map<std::string, GearCheck> GearChecks; // the last ones, by API key
 }
 
 #endif

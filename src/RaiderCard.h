@@ -42,5 +42,5 @@ namespace RaiderCard
 
     /* The bytes of a PNG file, empty if it did not work. With a scale of 2 the picture has twice the width and height. */
     std::string Draw(const Content &content, int scale = 1);
-    bool CopyToClipboard(const std::string &png);
+    bool Copy(const Content &content);
 }

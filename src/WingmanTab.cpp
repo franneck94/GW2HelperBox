@@ -31,7 +31,6 @@
 #include "RaiderCard.h"
 #include "Settings.h"
 #include "Shared.h"
-#include "SkinPictures.h"
 #include "Theme.h"
 #include "Wingman.h"
 #include "WingmanTab.h"
@@ -39,7 +38,6 @@
 namespace
 {
     constexpr auto SHOWN_SPECS = 10;
-    constexpr auto COPY_SCALE = 2; // Discord makes the picture smaller, so it has to be large to stay sharp
     const auto ERROR_COLOR = ImVec4(1.0f, 0.6f, 0.2f, 1.0f);
 
     struct Content
@@ -685,6 +683,14 @@ namespace
         ImGui::PopID();
     }
 
+    /* The width of a column that shows its whole name, also with the arrow for sorting */
+    float column_width(const char *name, const float min_width)
+    {
+        constexpr auto ARROW_SCALE = 0.65f; // as in ImGui::TableHeader
+        const auto arrow_width = ImGui::GetFontSize() * ARROW_SCALE + ImGui::GetStyle().FramePadding.x;
+        return (std::max)(Theme::Scaled(min_width), std::ceil(ImGui::CalcTextSize(name).x + arrow_width));
+    }
+
     void render_boss_table(std::vector<BossRow> rows, const KillProof::Player &proofs, const bool with_ranks)
     {
         constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_Sortable;
@@ -692,14 +698,14 @@ namespace
             return;
 
         constexpr auto descending = ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_PreferSortDescending;
-        ImGui::TableSetupColumn("Boss", ImGuiTableColumnFlags_WidthStretch | ImGuiTableColumnFlags_DefaultSort, 1.35f, COLUMN_BOSS);
-        ImGui::TableSetupColumn("Kills", descending, Theme::Scaled(48.0f), COLUMN_KILLS);
-        ImGui::TableSetupColumn("KP", descending, Theme::Scaled(48.0f), COLUMN_PROOFS);
+        ImGui::TableSetupColumn("Boss", ImGuiTableColumnFlags_WidthStretch | ImGuiTableColumnFlags_DefaultSort, 1.1f, COLUMN_BOSS);
+        ImGui::TableSetupColumn("Kills", descending, column_width("Kills", 48.0f), COLUMN_KILLS);
+        ImGui::TableSetupColumn("KP", descending, column_width("KP", 48.0f), COLUMN_PROOFS);
         ImGui::TableSetupColumn("Most Played", ImGuiTableColumnFlags_WidthStretch, 1.0f, COLUMN_SPEC);
-        ImGui::TableSetupColumn("Best DPS", descending, Theme::Scaled(76.0f), COLUMN_DPS);
+        ImGui::TableSetupColumn("Best DPS", descending, column_width("Best DPS", 76.0f), COLUMN_DPS);
         if (with_ranks)
-            ImGui::TableSetupColumn("Rank", descending, Theme::Scaled(44.0f), COLUMN_RANK);
-        ImGui::TableSetupColumn("Fastest", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(58.0f), COLUMN_TIME);
+            ImGui::TableSetupColumn("Rank", descending, column_width("Rank", 44.0f), COLUMN_RANK);
+        ImGui::TableSetupColumn("Fastest", ImGuiTableColumnFlags_WidthFixed, column_width("Fastest", 58.0f), COLUMN_TIME);
         ImGui::TableHeadersRow();
 
         const auto is_grouped = sort_rows(rows);
@@ -774,21 +780,6 @@ namespace
         ImGui::EndChild();
     }
 
-    /* Requests the icon, the path is empty as long as it is loading. */
-    bool load_icon(const std::string &name, const std::string &url, std::filesystem::path &path)
-    {
-        Icons::FromUrl(name, url);
-        if (Icons::IsLoading(name))
-            return false;
-        path = Icons::Path(name);
-        return true;
-    }
-
-    bool load_spec_icon(const Specialization &spec, std::filesystem::path &path)
-    {
-        return load_icon(std::format("spec_{}", spec.name), SkinPictures::Url(std::format("{} tango icon 200px.png", spec.name)), path);
-    }
-
     /* Returns false as long as something is loading. */
     bool collect_card(const Wingman::PlayerKills &player, const Wingman::Bosses &bosses, RaiderCard::Content &content)
     {
@@ -814,7 +805,7 @@ namespace
             content.spec = main_spec.name;
             content.spec_color = Professions::Find(main_spec.profession)->color;
             content.spec_details = std::format("{:.0f}% of {} kills", 100.0f * static_cast<float>(specs.front().kills) / static_cast<float>(total), with_separators(total));
-            is_complete = load_spec_icon(main_spec, content.spec_icon) && is_complete;
+            is_complete = Professions::LoadPicture(main_spec, content.spec_icon) && is_complete;
         }
 
         std::map<int, int> kills;
@@ -836,7 +827,7 @@ namespace
             const auto boss_specs = Wingman::SpecsAt(player, {boss_id});
             auto row = RaiderCard::Row{"SIGNATURE BOSS", name_of(boss_id), std::format("kills, mostly as {}", boss_specs.front().spec->name), with_separators(count), {}};
             if (const auto boss = bosses.by_id.find(boss_id); boss != bosses.by_id.end())
-                is_complete = load_icon(std::format("wingman_{}", boss_id), boss->second.icon_url, row.icon) && is_complete;
+                is_complete = Icons::Load(std::format("wingman_{}", boss_id), boss->second.icon_url, row.icon) && is_complete;
             content.rows.push_back(std::move(row));
         }
 
@@ -850,7 +841,7 @@ namespace
         {
             const auto &[key, record] = *best;
             auto row = RaiderCard::Row{"BEST DPS", name_of(key.id) + mode_suffix(key.mode), std::format("as {}", record.spec->name), with_separators(record.dps), {}};
-            is_complete = load_spec_icon(*record.spec, row.icon) && is_complete;
+            is_complete = Professions::LoadPicture(*record.spec, row.icon) && is_complete;
             content.rows.push_back(std::move(row));
         }
         return is_complete;
@@ -884,7 +875,7 @@ namespace
         }
 
         if (ImGui::Button("Copy Picture"))
-            card.copied = RaiderCard::CopyToClipboard(RaiderCard::Draw(card.content, COPY_SCALE));
+            card.copied = RaiderCard::Copy(card.content);
         ImGui::SameLine();
         ImGui::TextDisabled(card.copied ? "Copied! Paste it with Ctrl+V." : "For Discord");
 

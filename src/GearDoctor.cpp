@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <ctime>
 #include <format>
 #include <functional>
 #include <future>
@@ -20,6 +21,7 @@
 
 #include "GearDoctor.h"
 #include "Professions.h"
+#include "Settings.h"
 #include "Shared.h"
 #include "Theme.h"
 
@@ -88,10 +90,8 @@ namespace
         std::future<json> characters_future;
         std::vector<std::future<json>> items_futures;
         json characters;
-        std::vector<GearDoctor::Report> reports;
         std::string error;
         bool is_running = false;
-        bool is_done = false;
     };
     std::map<std::string, Examination> examinations; // by API key
 
@@ -232,7 +232,16 @@ namespace
         examination.characters_future = request("characters?ids=all&v=2021-07-15T13:00:00.000Z&access_token=" + HTTPClient::EncodeUrl(api_key));
     }
 
-    void update(Examination &examination)
+    std::string format_time(const std::time_t time)
+    {
+        std::tm local{};
+        char text[20] = {};
+        if (localtime_s(&local, &time) == 0)
+            std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M", &local);
+        return text;
+    }
+
+    void update(Examination &examination, const std::string &api_key)
     {
         if (examination.characters_future.valid())
         {
@@ -275,13 +284,12 @@ namespace
             }
             items.insert(items.end(), part.begin(), part.end());
         }
-        auto reports = GearDoctor::Examine(examination.characters, items);
+        Settings::GearChecks[api_key] = GearCheck{std::time(nullptr), GearDoctor::Examine(examination.characters, items)};
+        Settings::Save(Globals::SettingsPath);
         examination = Examination{};
-        examination.reports = std::move(reports);
-        examination.is_done = true;
     }
 
-    void render_summary(const GearDoctor::Report &report)
+    void render_summary(const GearReport &report)
     {
         if (report.findings.empty())
             ImGui::TextColored(OK_COLOR, "Ready to raid");
@@ -289,7 +297,7 @@ namespace
             ImGui::TextColored(Theme::WARNING_TEXT_COLOR, "%zu %s", report.findings.size(), report.findings.size() == 1 ? "problem" : "problems");
     }
 
-    void render_report(const GearDoctor::Report &report)
+    void render_report(const GearReport &report)
     {
         const auto *profession = Professions::Find(report.profession);
         ImGui::TableNextRow();
@@ -326,7 +334,7 @@ namespace
     }
 }
 
-std::vector<GearDoctor::Report> GearDoctor::Examine(const json &characters, const json &items_data)
+std::vector<GearReport> GearDoctor::Examine(const json &characters, const json &items_data)
 {
     const auto items = parse_items(items_data);
 
@@ -335,7 +343,7 @@ std::vector<GearDoctor::Report> GearDoctor::Examine(const json &characters, cons
                              { return character.value("age", 0LL); });
     const auto sorted_characters = json(std::move(character_list));
 
-    std::vector<Report> reports;
+    std::vector<GearReport> reports;
     for_each_template(sorted_characters, [&](const json &character, const json &tab)
                       {
                           std::vector<Piece> pieces;
@@ -357,7 +365,7 @@ std::vector<GearDoctor::Report> GearDoctor::Examine(const json &characters, cons
                           if (pieces.size() < MIN_PIECES)
                               return;
 
-                          Report report;
+                          GearReport report;
                           report.character = character.value("name", std::string{});
                           report.profession = character.value("profession", std::string{});
                           report.template_name = tab.value("name", std::string{});
@@ -369,7 +377,7 @@ std::vector<GearDoctor::Report> GearDoctor::Examine(const json &characters, cons
     return reports;
 }
 
-void GearDoctor::RenderReports(const std::vector<Report> &reports)
+void GearDoctor::RenderReports(const std::vector<GearReport> &reports)
 {
     static auto only_active = true;
     static auto only_findings = true;
@@ -377,7 +385,7 @@ void GearDoctor::RenderReports(const std::vector<Report> &reports)
     ImGui::SameLine();
     ImGui::Checkbox("Hide the ones that are ready", &only_findings);
 
-    std::vector<const Report *> shown;
+    std::vector<const GearReport *> shown;
     for (const auto &report : reports)
     {
         if ((!only_active || report.is_active) && (!only_findings || !report.findings.empty()))
@@ -395,7 +403,7 @@ void GearDoctor::RenderReports(const std::vector<Report> &reports)
     }
     /* cut off after 19 bytes */
     const std::string current_name = Globals::MumbleIdentity != nullptr ? Globals::MumbleIdentity->Name : "";
-    std::ranges::stable_partition(shown, [&current_name](const Report *report)
+    std::ranges::stable_partition(shown, [&current_name](const GearReport *report)
                                   { return !current_name.empty() && report->character.starts_with(current_name); });
 
     constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
@@ -417,40 +425,45 @@ void GearDoctor::RenderReports(const std::vector<Report> &reports)
 void GearDoctor::Render(const std::string &api_key)
 {
     ImGui::Spacing();
-    ImGui::TextColored(Theme::AccentColor(), "Gear Doctor");
-    ImGui::Separator();
-
     auto &examination = examinations[api_key];
     try
     {
         if (examination.is_running)
-            update(examination);
+            update(examination, api_key);
     }
     catch (const std::exception &)
     {
         fail(examination, "Unexpected response from GW2 API.");
     }
+
+    const auto last_check = Settings::GearChecks.find(api_key);
+    const auto has_check = last_check != Settings::GearChecks.end();
+    ImGui::TextColored(Theme::AccentColor(), "Gear Doctor");
+    if (has_check)
+    {
+        ImGui::SameLine();
+        ImGui::TextDisabled("Last check: %s", format_time(last_check->second.checked).c_str());
+    }
+    ImGui::Separator();
     if (examination.is_running)
     {
         ImGui::TextUnformatted("Checking the gear...");
         return;
     }
 
-    if (ImGui::Button(examination.is_done ? "Check Again" : "Check Gear"))
+    if (ImGui::Button(has_check ? "Check Again" : "Check Gear"))
         start(examination, api_key);
     if (!examination.error.empty())
     {
         ImGui::SameLine();
         ImGui::TextColored(CHECK_COLOR, "%s", examination.error.c_str());
     }
-    else if (!examination.is_done)
-    {
-        ImGui::SameLine();
-        ImGui::TextDisabled("Looks for missing runes, sigils and infusions.");
-    }
     else
     {
         ImGui::SameLine();
-        RenderReports(examination.reports);
+        if (!has_check)
+            ImGui::TextDisabled("Looks for missing runes, sigils and infusions.");
     }
+    if (has_check)
+        RenderReports(last_check->second.reports);
 }

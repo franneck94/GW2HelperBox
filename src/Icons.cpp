@@ -117,3 +117,12 @@ bool Icons::IsLoading(const std::string &name)
     const auto state = states.find(name);
     return state != states.end() && (state->second.item_info_future.has_value() || state->second.image_future.has_value());
 }
+
+bool Icons::Load(const std::string &name, const std::string &url, std::filesystem::path &path)
+{
+    FromUrl(name, url);
+    if (IsLoading(name))
+        return false;
+    path = Path(name);
+    return true;
+}

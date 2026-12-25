@@ -88,7 +88,9 @@ add_library(first_party_libs STATIC
     "src/KillProof.cpp"
     "src/Wingman.cpp"
     "src/WingmanTab.cpp"
+    "src/Picture.cpp"
     "src/RaiderCard.cpp"
+    "src/BossPictures.cpp"
     "src/GearDoctor.cpp"
 )
 target_include_directories(first_party_libs PUBLIC

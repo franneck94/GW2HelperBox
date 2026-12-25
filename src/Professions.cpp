@@ -1,5 +1,7 @@
 #include <algorithm>
 #include <array>
+#include <filesystem>
+#include <format>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -7,6 +9,7 @@
 #include "Icons.h"
 #include "Professions.h"
 #include "Shared.h"
+#include "SkinPictures.h"
 
 namespace
 {
@@ -130,4 +133,9 @@ void Professions::RenderIcon(const Specialization &specialization, const float s
     auto color = Find(specialization.profession)->color;
     color.w = alpha;
     render_icon(specialization.name, specialization.icon_url, size, color);
+}
+
+bool Professions::LoadPicture(const Specialization &specialization, std::filesystem::path &path)
+{
+    return Icons::Load(std::format("spec_{}", specialization.name), SkinPictures::Url(std::format("{} tango icon 200px.png", specialization.name)), path);
 }

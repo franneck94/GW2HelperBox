@@ -28,7 +28,11 @@ const char *SHOW_COLLECTION_PRICE_SILVER = "ShowCollectionPriceSilver";
 const char *SHOW_COLLECTION_PRICE_COPPER = "ShowCollectionPriceCopper";
 const char *SHOW_OTHER_COLLECTIONS = "ShowOtherWeaponCollections";
 const char *WHEEL_RAIDS = "WheelRaids";
-const char *WHEEL_STRIKES = "WheelStrikes";
+const char *WHEEL_STRIKES = "WheelStrikes"; // of older versions, for all strikes
+const char *WHEEL_IBS_STRIKES = "WheelIbsStrikes";
+const char *WHEEL_EOD_STRIKES = "WheelEodStrikes";
+const char *WHEEL_SOTO_STRIKES = "WheelSotoStrikes";
+const char *WHEEL_OTHER_STRIKES = "WheelOtherStrikes";
 const char *WHEEL_OPEN_BOSSES_ONLY = "WheelOpenBossesOnly";
 const char *WHEEL_NORMAL_MODE = "WheelNormalMode";
 const char *WHEEL_CHALLENGE_MODE = "WheelChallengeMode";
@@ -47,6 +51,7 @@ const char *SKIPPED_COLLECTIONS = "SkippedCollections";
 const char *SECONDARY_API_KEYS = "SecondaryAPIKeys";
 const char *COMPLETION_CACHES = "CompletionCaches";
 const char *CHARACTER_CACHES = "CharacterCaches";
+const char *GEAR_CHECKS = "GearChecks";
 const char *CUSTOM_ITEM_IDS_LEGACY = "CustomItemIds"; // pre-migration format: plain list of item IDs
 
 namespace Settings
@@ -123,7 +128,15 @@ namespace Settings
         if (!Settings[WHEEL_RAIDS].is_null())
             Settings[WHEEL_RAIDS].get_to<bool>(WheelRaids);
         if (!Settings[WHEEL_STRIKES].is_null())
-            Settings[WHEEL_STRIKES].get_to<bool>(WheelStrikes);
+            WheelIbsStrikes = WheelEodStrikes = WheelSotoStrikes = WheelOtherStrikes = Settings[WHEEL_STRIKES].get<bool>();
+        if (!Settings[WHEEL_IBS_STRIKES].is_null())
+            Settings[WHEEL_IBS_STRIKES].get_to<bool>(WheelIbsStrikes);
+        if (!Settings[WHEEL_EOD_STRIKES].is_null())
+            Settings[WHEEL_EOD_STRIKES].get_to<bool>(WheelEodStrikes);
+        if (!Settings[WHEEL_SOTO_STRIKES].is_null())
+            Settings[WHEEL_SOTO_STRIKES].get_to<bool>(WheelSotoStrikes);
+        if (!Settings[WHEEL_OTHER_STRIKES].is_null())
+            Settings[WHEEL_OTHER_STRIKES].get_to<bool>(WheelOtherStrikes);
         if (!Settings[WHEEL_OPEN_BOSSES_ONLY].is_null())
             Settings[WHEEL_OPEN_BOSSES_ONLY].get_to<bool>(WheelOpenBossesOnly);
         if (!Settings[WHEEL_NORMAL_MODE].is_null())
@@ -174,6 +187,9 @@ namespace Settings
 
         if (!Settings[CHARACTER_CACHES].is_null())
             Settings[CHARACTER_CACHES].get_to<std::map<std::string, std::vector<CharacterInfo>>>(CharacterCaches);
+
+        if (!Settings[GEAR_CHECKS].is_null())
+            Settings[GEAR_CHECKS].get_to<std::map<std::string, GearCheck>>(GearChecks);
     }
 
     void Save(std::filesystem::path SettingsPath)
@@ -202,7 +218,10 @@ namespace Settings
             Settings[SHOW_COLLECTION_PRICE_COPPER] = ShowCollectionPriceCopper;
             Settings[SHOW_OTHER_COLLECTIONS] = ShowOtherCollections;
             Settings[WHEEL_RAIDS] = WheelRaids;
-            Settings[WHEEL_STRIKES] = WheelStrikes;
+            Settings[WHEEL_IBS_STRIKES] = WheelIbsStrikes;
+            Settings[WHEEL_EOD_STRIKES] = WheelEodStrikes;
+            Settings[WHEEL_SOTO_STRIKES] = WheelSotoStrikes;
+            Settings[WHEEL_OTHER_STRIKES] = WheelOtherStrikes;
             Settings[WHEEL_OPEN_BOSSES_ONLY] = WheelOpenBossesOnly;
             Settings[WHEEL_NORMAL_MODE] = WheelNormalMode;
             Settings[WHEEL_CHALLENGE_MODE] = WheelChallengeMode;
@@ -221,6 +240,7 @@ namespace Settings
             Settings[SECONDARY_API_KEYS] = SecondaryAPIKeys;
             Settings[COMPLETION_CACHES] = CompletionCaches;
             Settings[CHARACTER_CACHES] = CharacterCaches;
+            Settings[GEAR_CHECKS] = GearChecks;
 
             std::ofstream file(SettingsPath);
             file << Settings.dump(1, '\t') << std::endl;
@@ -259,7 +279,10 @@ namespace Settings
     bool ShowCollectionPriceCopper = false;
     bool ShowOtherCollections = false;
     bool WheelRaids = true;
-    bool WheelStrikes = true;
+    bool WheelIbsStrikes = true;
+    bool WheelEodStrikes = true;
+    bool WheelSotoStrikes = true;
+    bool WheelOtherStrikes = true;
     bool WheelOpenBossesOnly = false;
     bool WheelNormalMode = false;
     bool WheelChallengeMode = false;
@@ -278,4 +301,5 @@ namespace Settings
     std::vector<SecondaryAccount> SecondaryAPIKeys;
     std::map<std::string, CompletionCache> CompletionCaches;
     std::map<std::string, std::vector<CharacterInfo>> CharacterCaches;
+    std::map<std::string, GearCheck> GearChecks;
 }
