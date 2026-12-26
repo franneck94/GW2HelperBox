@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -28,12 +29,12 @@ namespace
     };
 
     template <typename T>
-    using Requests = std::map<std::string, Request<T>>; // by account
+    using Requests = std::map<std::string, Request<T>>; // by account or patch
 
     Requests<Wingman::Bosses> boss_requests; // only one, without an account
-    Requests<Wingman::Leaderboard> leaderboard_requests; // only one, without an account
+    Requests<Wingman::Patch> patch_requests;
     Requests<Wingman::PlayerKills> kill_requests;
-    Requests<Wingman::PatchKills> patch_kill_requests;
+    Requests<Wingman::PlayerStats> stats_requests;
     Requests<Wingman::PlayerRecords> patch_record_requests;
     Requests<Wingman::PlayerRecords> all_record_requests;
     Requests<Wingman::PlayerRanks> rank_requests;
@@ -57,22 +58,33 @@ namespace
     }
 
     template <typename T>
-    const T &get(Requests<T> &requests, const std::string &account, const std::string &path, void (*parse)(T &, const json &))
+    void start(Request<T> &request, const std::string &path, void (*parse)(T &, const json &))
     {
-        const auto [entry, is_new] = requests.try_emplace(account);
+        const auto promise = std::make_shared<std::promise<T>>();
+        request.future = promise->get_future();
+        const auto url = BASE_URL + path;
+        HTTPClient::GetRequestAsync(std::wstring(url.begin(), url.end()), [promise, parse](const std::string &response)
+                                    { promise->set_value(parse_answer(response, parse)); });
+    }
+
+    template <typename T>
+    const T &get(Requests<T> &requests, const std::string &key, const std::string &path, void (*parse)(T &, const json &))
+    {
+        const auto [entry, is_new] = requests.try_emplace(key);
         auto &[future, answer] = entry->second;
         if (is_new)
         {
-            const auto promise = std::make_shared<std::promise<T>>();
-            future = promise->get_future();
             answer.is_loading = true;
-            const auto url = BASE_URL + path;
-            HTTPClient::GetRequestAsync(std::wstring(url.begin(), url.end()), [promise, parse](const std::string &response)
-                                        { promise->set_value(parse_answer(response, parse)); });
+            start(entry->second, path, parse);
         }
         else if (future.has_value() && future->wait_for(std::chrono::seconds(0)) == std::future_status::ready)
         {
-            answer = future->get();
+            /* a failed update does not replace a good answer */
+            auto new_answer = future->get();
+            if (new_answer.error.empty() || !answer.is_updating || !answer.error.empty())
+                answer = std::move(new_answer);
+            answer.is_updating = false;
+            answer.loaded_at = std::chrono::steady_clock::now();
             future.reset();
         }
         return answer;
@@ -90,6 +102,40 @@ namespace
     {
         const auto entry = object.find(key);
         return entry != object.end() && entry->is_string() ? entry->get<std::string>() : std::string{};
+    }
+
+    /* 0 if it is missing or null */
+    double decimal_of(const json &object, const char *key)
+    {
+        const auto entry = object.find(key);
+        return entry != object.end() && entry->is_number() ? entry->get<double>() : 0.0;
+    }
+
+    int number_of(const json &object, const char *key)
+    {
+        return static_cast<int>(decimal_of(object, key));
+    }
+
+    bool is_true(const json &object, const char *key)
+    {
+        const auto entry = object.find(key);
+        return entry != object.end() && entry->is_boolean() && entry->get<bool>();
+    }
+
+    /* An empty object if it is missing or something else */
+    const json &object_of(const json &object, const std::string &key)
+    {
+        static const auto empty = json::object();
+        const auto entry = object.find(key);
+        return entry != object.end() && entry->is_object() ? *entry : empty;
+    }
+
+    /* Some names have an underscore instead of the dot. */
+    std::string account_of(std::string name)
+    {
+        if (const auto separator = name.rfind('_'); separator != std::string::npos)
+            name[separator] = '.';
+        return name;
     }
 
     const Specialization *find_spec(const std::string &name)
@@ -118,19 +164,45 @@ namespace
         }
     }
 
-    void parse_leaderboard(Wingman::Leaderboard &leaderboard, const json &data)
+    /* "*" stands for all specs together */
+    constexpr auto ALL_SPECS = "*";
+
+    Wingman::TopLog parse_top_log(const json &boss, const std::string &key, const std::string &spec)
     {
+        const auto &names = object_of(boss, key + "_names");
+        return Wingman::TopLog{number_of(object_of(boss, key), spec.c_str()),
+                               find_spec(spec == ALL_SPECS ? text_of(names, "*_prof") : spec),
+                               account_of(text_of(names, spec.c_str())),
+                               text_of(object_of(boss, key + "_links"), spec.c_str())};
+    }
+
+    std::map<const Specialization *, Wingman::TopLog> parse_top_logs(const json &boss, const std::string &key)
+    {
+        std::map<const Specialization *, Wingman::TopLog> by_spec;
+        for (const auto &entry : object_of(boss, key).items())
+        {
+            if (const auto *spec = find_spec(entry.key()); spec != nullptr)
+                by_spec[spec] = parse_top_log(boss, key, entry.key());
+        }
+        return by_spec;
+    }
+
+    void parse_patch(Wingman::Patch &patch, const json &data)
+    {
+        patch.id = text_of(data, "era");
+        for (const auto &[id, boss] : data.at("bosses").items())
+        {
+            auto &tops = patch.tops[parse_boss_key(id)];
+            tops.overall = parse_top_log(boss, "professions_top", ALL_SPECS);
+            tops.by_spec = parse_top_logs(boss, "professions_top");
+            tops.by_boon_spec = parse_top_logs(boss, "professions_support_top");
+            tops.duration_ms = number_of(boss, "duration_top");
+        }
         for (const auto *type : {"raid", "strike", "fractal"})
         {
-            /* "*" is the ranking over all specs. Its names have an underscore instead of the dot. */
-            auto &players = leaderboard.by_type[type];
-            for (const auto &[name, score] : data.at("profession_leaderboard").at(type).at("*").items())
-            {
-                auto account = name;
-                if (const auto separator = account.rfind('_'); separator != std::string::npos)
-                    account[separator] = '.';
-                players.push_back(Wingman::RankedPlayer{account, score.get<int>()});
-            }
+            auto &players = patch.by_type[type];
+            for (const auto &[name, score] : object_of(object_of(object_of(data, "profession_leaderboard"), type), ALL_SPECS).items())
+                players.push_back(Wingman::RankedPlayer{account_of(name), score.get<int>()});
             std::ranges::stable_sort(players, std::greater{}, &Wingman::RankedPlayer::score);
         }
     }
@@ -168,8 +240,90 @@ namespace
         player.by_boss = parse_kills_by_boss(data.at("kp"));
     }
 
-    void parse_patch_kills(Wingman::PatchKills &player, const json &data)
+    /* Like "2026-12-25 23:10:32 +01:00" */
+    std::time_t parse_time(const std::string &text)
     {
+        auto stream = std::istringstream(text);
+        std::chrono::sys_seconds time;
+        return stream >> std::chrono::parse("%F %T %Ez", time) ? std::chrono::system_clock::to_time_t(time) : std::time_t{0};
+    }
+
+    /* Wingman counts the DPS of these players by the uptime of the boon in their subgroup.
+       It is not part of this data, so the one of the whole squad has to be good enough. */
+    int boon_dps_of(const json &log, const json &player)
+    {
+        constexpr auto MIN_SHARE = 30.0;
+        const auto &generation = object_of(player, "boonGeneration");
+        const auto quickness = decimal_of(generation, "Quickness");
+        const auto alacrity = decimal_of(generation, "Alacrity");
+        auto share = (std::max)(quickness, alacrity);
+        if (share < MIN_SHARE)
+            return 0;
+        if (share > 50.0)
+            share = (std::max)(share, decimal_of(object_of(log, "boonUptimes"), alacrity > quickness ? "30328" : "1187"));
+        return static_cast<int>(number_of(player, "dps") * (std::min)(share, 100.0) / 100.0);
+    }
+
+    /* Several players can upload the same fight. */
+    bool is_same_fight(const Wingman::PlayerLog &lhs, const Wingman::PlayerLog &rhs)
+    {
+        return lhs.boss == rhs.boss && lhs.is_kill == rhs.is_kill && std::abs(lhs.end - rhs.end) < 30 && std::abs(lhs.duration_ms - rhs.duration_ms) < 1000;
+    }
+
+    void parse_logs(std::vector<Wingman::PlayerLog> &logs, const json &data)
+    {
+        const auto entries = data.find("latestLogs");
+        if (entries == data.end() || !entries->is_array())
+            return;
+
+        std::vector<std::string> accounts{text_of(data, "account")};
+        if (const auto others = data.find("altAccounts"); others != data.end() && others->is_array())
+        {
+            for (const auto &account : *others)
+            {
+                if (account.is_string())
+                    accounts.push_back(account.get<std::string>());
+            }
+        }
+
+        for (const auto &entry : *entries)
+        {
+            const auto &players = entry.at("players");
+            const auto player = std::ranges::find_if(players, [&accounts](const json &member)
+                                                     { return std::ranges::contains(accounts, text_of(member, "account")); });
+            if (player == players.end())
+                continue;
+
+            Wingman::PlayerLog log;
+            log.id = text_of(entry, "html");
+            log.boss.id = number_of(entry, "triggerID");
+            log.boss.mode = is_true(entry, "isLegendaryCM") ? Wingman::Mode::Legendary : (is_true(entry, "isCM") ? Wingman::Mode::Challenge : Wingman::Mode::Normal);
+            log.patch = text_of(entry, "era");
+            log.is_kill = is_true(entry, "success");
+            log.boss_health = number_of(entry, "leftoverHP");
+            log.duration_ms = number_of(entry, "durationMS");
+            log.end = parse_time(text_of(entry, "timeEnd"));
+            const auto spec = text_of(*player, "profession");
+            log.spec = find_spec(spec);
+            log.character = text_of(*player, "name");
+            log.dps = number_of(*player, "dps");
+            log.boon_dps = boon_dps_of(entry, *player);
+            if (log.is_kill && log.dps > 0)
+            {
+                const auto boss = std::string(static_cast<size_t>(log.boss.mode), '-') + std::to_string(log.boss.id);
+                const auto &best = object_of(object_of(object_of(object_of(data, "topPerformances"), log.patch), boss), spec);
+                log.is_personal_best = log.dps >= number_of(best, "topDPS");
+            }
+            if (std::ranges::none_of(logs, [&log](const Wingman::PlayerLog &other)
+                                     { return is_same_fight(log, other); }))
+                logs.push_back(std::move(log));
+        }
+        std::ranges::stable_sort(logs, std::greater{}, &Wingman::PlayerLog::end);
+    }
+
+    void parse_stats(Wingman::PlayerStats &player, const json &data)
+    {
+        parse_logs(player.logs, data);
         const auto patches = data.find("kpPerPatch");
         if (patches == data.end() || !patches->is_object())
         {
@@ -233,6 +387,11 @@ namespace
                 player.by_boss[parse_boss_key(boss)][category.key()] = text_of(ranks, category.key().c_str());
         }
     }
+
+    std::string stats_path(const std::string &account)
+    {
+        return "/api/playerStats?account=" + HTTPClient::EncodeUrl(account);
+    }
 }
 
 const Wingman::Bosses &Wingman::AllBosses()
@@ -240,9 +399,17 @@ const Wingman::Bosses &Wingman::AllBosses()
     return get(boss_requests, "", "/api/bosses", parse_bosses);
 }
 
-const Wingman::Leaderboard &Wingman::TopPlayers()
+const Wingman::Patch &Wingman::CurrentPatch()
 {
-    return get(leaderboard_requests, "", "/api/eraCache?era=latest&includeLeaderboard=true", parse_leaderboard);
+    return get(patch_requests, "", "/api/eraCache?era=latest&includeLeaderboard=true", parse_patch);
+}
+
+const Wingman::Patch &Wingman::PatchOf(const std::string &id)
+{
+    const auto &current = CurrentPatch();
+    if (current.is_loading || !current.error.empty() || current.id == id)
+        return current;
+    return get(patch_requests, id, "/api/eraCache?era=" + HTTPClient::EncodeUrl(id), parse_patch);
 }
 
 const Wingman::PlayerKills &Wingman::KillsOf(const std::string &account)
@@ -250,9 +417,18 @@ const Wingman::PlayerKills &Wingman::KillsOf(const std::string &account)
     return get(kill_requests, account, "/api/kp?account=" + HTTPClient::EncodeUrl(account), parse_kills);
 }
 
-const Wingman::PatchKills &Wingman::PatchKillsOf(const std::string &account)
+const Wingman::PlayerStats &Wingman::StatsOf(const std::string &account)
 {
-    return get(patch_kill_requests, account, "/api/playerStats?account=" + HTTPClient::EncodeUrl(account), parse_patch_kills);
+    return get(stats_requests, account, stats_path(account), parse_stats);
+}
+
+void Wingman::UpdateStats(const std::string &account)
+{
+    const auto entry = stats_requests.find(account);
+    if (entry == stats_requests.end() || entry->second.future.has_value())
+        return;
+    entry->second.answer.is_updating = true;
+    start(entry->second, stats_path(account), parse_stats);
 }
 
 const Wingman::PlayerRecords &Wingman::RecordsOf(const std::string &account, const bool all_patches)
@@ -270,14 +446,14 @@ const Wingman::PlayerRanks &Wingman::RanksOf(const std::string &account)
 void Wingman::Forget(const std::string &account)
 {
     kill_requests.erase(account);
-    patch_kill_requests.erase(account);
+    stats_requests.erase(account);
     patch_record_requests.erase(account);
     all_record_requests.erase(account);
     rank_requests.erase(account);
     if (!AllBosses().error.empty())
         boss_requests.clear();
-    if (!TopPlayers().error.empty())
-        leaderboard_requests.clear();
+    std::erase_if(patch_requests, [](const auto &request)
+                  { return !request.second.answer.error.empty(); });
 }
 
 std::vector<Wingman::SpecKills> Wingman::SpecsAt(const PlayerKills &player, const std::vector<int> &boss_ids)

@@ -92,6 +92,7 @@ add_library(first_party_libs STATIC
     "src/WingmanTab.cpp"
     "src/WingmanContent.cpp"
     "src/WingmanCards.cpp"
+    "src/WingmanLogs.cpp"
     "src/Picture.cpp"
     "src/RaiderCard.cpp"
     "src/BossPictures.cpp"

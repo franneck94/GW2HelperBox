@@ -1,6 +1,8 @@
 #pragma once
 
+#include <chrono>
 #include <compare>
+#include <ctime>
 #include <limits>
 #include <map>
 #include <string>
@@ -29,7 +31,9 @@ namespace Wingman
     struct Answer
     {
         bool is_loading = false;
+        bool is_updating = false; // this answer is still the old one
         std::string error;
+        std::chrono::steady_clock::time_point loaded_at;
     };
 
     struct Boss
@@ -63,9 +67,26 @@ namespace Wingman
         KillsByBoss by_boss;
     };
 
-    struct PatchKills : Answer
+    struct PlayerLog
+    {
+        std::string id;
+        BossKey boss;
+        std::string patch; // like "26-11"
+        bool is_kill = false;
+        int boss_health = 0; // in percent
+        int duration_ms = 0;
+        std::time_t end = 0;
+        const Specialization *spec = nullptr;
+        std::string character;
+        int dps = 0;
+        int boon_dps = 0; // the DPS times the share of quickness or alacrity, only for players who give one of them
+        bool is_personal_best = false;
+    };
+
+    struct PlayerStats : Answer
     {
         std::map<std::string, KillsByBoss> by_patch; // like "26-11"
+        std::vector<PlayerLog> logs;                 // up to 250, latest first
     };
 
     struct BossRecord
@@ -98,18 +119,38 @@ namespace Wingman
         int score = 0;
     };
 
-    struct Leaderboard : Answer
+    struct TopLog
     {
-        std::map<std::string, std::vector<RankedPlayer>> by_type; // as in Boss, best first
+        int dps = 0;
+        const Specialization *spec = nullptr;
+        std::string account;
+        std::string log; // can be empty
+    };
+
+    struct BossTops
+    {
+        TopLog overall;
+        std::map<const Specialization *, TopLog> by_spec;
+        std::map<const Specialization *, TopLog> by_boon_spec; // with the boon DPS as in PlayerLog
+        int duration_ms = 0;
+    };
+
+    struct Patch : Answer
+    {
+        std::string id;                                           // like "26-11"
+        std::map<std::string, std::vector<RankedPlayer>> by_type; // as in Boss, the 100 best players first, only for the current patch
+        std::map<BossKey, BossTops> tops;
     };
 
     /* All of them load the data on the first call. */
     const Bosses &AllBosses();
-    /* The 100 best players of raids, strikes, and fractals in the current patch */
-    const Leaderboard &TopPlayers();
+    const Patch &CurrentPatch();
+    const Patch &PatchOf(const std::string &id);
     const PlayerKills &KillsOf(const std::string &account);
     /* Needs all data of the player, which are some MB. */
-    const PatchKills &PatchKillsOf(const std::string &account);
+    const PlayerStats &StatsOf(const std::string &account);
+    /* Loads them again and keeps the old ones until then. */
+    void UpdateStats(const std::string &account);
     const PlayerRecords &RecordsOf(const std::string &account, bool all_patches);
     const PlayerRanks &RanksOf(const std::string &account);
     /* The next calls load everything of this player again. */

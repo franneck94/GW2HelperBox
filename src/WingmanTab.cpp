@@ -33,6 +33,7 @@
 #include "Wingman.h"
 #include "WingmanCards.h"
 #include "WingmanContent.h"
+#include "WingmanLogs.h"
 #include "WingmanTab.h"
 
 namespace
@@ -637,7 +638,6 @@ namespace
 
     void render_bosses(const Wingman::PlayerKills &player, const Wingman::Bosses &bosses)
     {
-        render_content_filter();
         if (Theme::RadioButton("Current Patch", !all_patches))
             all_patches = false;
         ImGui::SameLine();
@@ -645,8 +645,8 @@ namespace
             all_patches = true;
 
         const auto &records = Wingman::RecordsOf(Settings::WingmanPlayer, all_patches);
-        static const auto no_patch_kills = Wingman::PatchKills{};
-        const auto &patch_kills = all_patches ? no_patch_kills : Wingman::PatchKillsOf(Settings::WingmanPlayer);
+        static const auto no_patch_kills = Wingman::PlayerStats{};
+        const auto &patch_kills = all_patches ? no_patch_kills : Wingman::StatsOf(Settings::WingmanPlayer);
         const auto &error = records.error.empty() ? patch_kills.error : records.error;
         if (records.is_loading || patch_kills.is_loading || bosses.is_loading || !error.empty())
         {
@@ -781,7 +781,7 @@ namespace
         ImGui::PopStyleColor();
         if (is_open)
         {
-            const auto &top = Wingman::TopPlayers();
+            const auto &top = Wingman::CurrentPatch();
             const auto players = top.by_type.find(std::string{leaderboard.type});
             if (top.is_loading)
                 ImGui::TextDisabled("Loading the players...");
@@ -929,8 +929,22 @@ void WingmanTab::Render(const std::string &own_account, const std::vector<std::s
         ImGui::SetCursorPos(ImVec2(start.x + width + ImGui::GetStyle().ItemSpacing.x, start.y));
     const auto height = side_by_side ? available.y : (std::max)(ImGui::GetContentRegionAvail().y, Theme::Scaled(350.0f));
     ImGui::BeginGroup(); /* keeps the specs in the column of the bosses */
-    Theme::BeginCard("Bosses", ImVec2(0.0f, height));
-    render_bosses(player, bosses);
+    Theme::BeginCard("Kills and Logs", ImVec2(0.0f, height));
+    render_content_filter();
+    if (ImGui::BeginTabBar("##WingmanViews"))
+    {
+        if (Theme::BeginTabItem("Bosses"))
+        {
+            render_bosses(player, bosses);
+            ImGui::EndTabItem();
+        }
+        if (Theme::BeginTabItem("Latest Logs"))
+        {
+            WingmanLogs::Render(account, bosses, CONTENTS[content_index]);
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
+    }
     Theme::EndCard();
     if (const auto specs = SpecsOf(player, bosses, CONTENTS[content_index]); !specs.empty())
         render_card("Most Played Specs", 0.0f, specs_height, [&]

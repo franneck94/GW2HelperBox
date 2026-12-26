@@ -64,7 +64,7 @@ namespace
 
     std::string place_of(const std::string_view type)
     {
-        const auto &by_type = Wingman::TopPlayers().by_type;
+        const auto &by_type = Wingman::CurrentPatch().by_type;
         const auto players = by_type.find(std::string{type});
         if (players == by_type.end())
             return {};
@@ -101,7 +101,7 @@ namespace
     {
         const auto &ranks = Wingman::RanksOf(Settings::WingmanPlayer);
         const auto &records = Wingman::RecordsOf(Settings::WingmanPlayer, true);
-        if (bosses.is_loading || ranks.is_loading || records.is_loading || Wingman::TopPlayers().is_loading)
+        if (bosses.is_loading || ranks.is_loading || records.is_loading || Wingman::CurrentPatch().is_loading)
             return false;
 
         const auto kills = WingmanContent::KillsByBoss(player, bosses, card.type);
