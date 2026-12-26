@@ -61,6 +61,6 @@ private:
 
     std::optional<std::future<std::string>> my_orders_buys_future;
     std::optional<std::future<std::string>> my_orders_sells_future;
-    std::optional<std::future<std::string>> my_orders_items_future;
-    std::optional<std::future<std::string>> my_orders_prices_future;
+    std::vector<std::future<std::string>> my_orders_items_futures;
+    std::vector<std::future<std::string>> my_orders_prices_futures;
 };

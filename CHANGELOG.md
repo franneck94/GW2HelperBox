@@ -10,6 +10,15 @@ All notable changes to this project will be documented in this file.
 3. Start the game and load the Addon. This will trigger the download of the updated. exe files
 4. Restart the game
 
+## 1.9.0
+
+- Orders: trade history of up to 90 days with what you spent, earned, and made with flips per item.
+- Orders: popup when a buy or sell order is filled, and how much gold is in your orders.
+- Completions: overview of the weekly clears of all accounts per raid wing, the time until the resets, and a button to copy the open bosses.
+- Roulette: the spec icons show which specs can give quickness and alacrity, and the roles of a player are limited to what their specs can play.
+- Roulette: added Alacrity Heal for Amalgam, Bladesworn, Mirage, and Vindicator, and Quickness Heal for Conduit.
+- Fixed that only 50 buy and 50 sell orders were loaded, now it is up to 200 of each.
+
 ## 1.8.0
 
 - Wingman: raids, strikes, and fractals have their own colors, banners, ranks, and Top 10, and each has its own player card to swipe through.

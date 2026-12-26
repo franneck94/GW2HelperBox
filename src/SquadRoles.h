@@ -74,8 +74,13 @@ namespace SquadRoles
 
     /* Everybody can be DPS. */
     bool CanPlay(const Specialization &spec, const Slot &slot);
+    /* Whether it can keep the boon up for a subgroup, in any role. */
+    bool CanGive(const Specialization &spec, Boon boon);
+    /* One line per boon with the roles it can be given in */
+    std::string DescribeBoons(const Specialization &spec);
     Plan Draw(const std::vector<Member> &members, std::mt19937 &random_engine);
 
     const char *NameOf(const Slot &slot);
     ImVec4 ColorOf(const Slot &slot);
+    ImVec4 ColorOf(Boon boon);
 }

@@ -66,6 +66,8 @@
 #include "SquadNotesSync.h"
 #include "Types.h"
 #include "Theme.h"
+#include "TradeHistory.h"
+#include "Trading.h"
 #include "WingmanTab.h"
 
 #ifdef GW2HB_WITH_GW2_RE
@@ -1118,7 +1120,156 @@ namespace
         }
     }
 
+    /* Like "2d 5h" or "5h 12m" */
+    std::string short_duration(const std::chrono::seconds duration)
+    {
+        const auto days = std::chrono::duration_cast<std::chrono::days>(duration);
+        const auto hours = std::chrono::duration_cast<std::chrono::hours>(duration - days);
+        const auto minutes = std::chrono::duration_cast<std::chrono::minutes>(duration - days - hours);
+        return days.count() > 0 ? std::format("{}d {}h", days.count(), hours.count()) : std::format("{}h {}m", hours.count(), minutes.count());
+    }
+
+    void render_reset_times(const std::chrono::sys_seconds now)
+    {
+        const auto render_time = [](const char *label, const std::chrono::seconds duration)
+        {
+            ImGui::TextDisabled("%s", label);
+            ImGui::SameLine(0.0f, Theme::Scaled(5.0f));
+            ImGui::TextColored(duration < std::chrono::hours{3} ? ImVec4(1.0f, 0.6f, 0.2f, 1.0f) : ImGui::GetStyleColorVec4(ImGuiCol_Text), "%s", short_duration(duration).c_str());
+        };
+        ImGui::AlignTextToFramePadding();
+        render_time("Daily reset in", last_daily_reset(now) + std::chrono::days{1} - now);
+        ImGui::SameLine(0.0f, Theme::Scaled(16.0f));
+        render_time("Weekly reset in", last_weekly_reset(now) + std::chrono::weeks{1} - now);
+    }
+
+    /* With the formatting of Discord, empty if everything is done */
+    std::string open_bosses_text(const std::vector<BossCards::Group> &groups)
+    {
+        std::string text;
+        for (const auto &group : groups)
+        {
+            std::string names;
+            for (const auto &card : group.cards)
+            {
+                if (!card.is_done)
+                    names += (names.empty() ? "" : ", ") + card.name;
+            }
+            if (!names.empty())
+                text += std::format("- **{}:** {}\n", group.name, names);
+        }
+        return text;
+    }
+
+    void render_copy_open_bosses_button(const std::vector<BossCards::Group> &raids, const std::vector<BossCards::Group> &strikes)
+    {
+        static std::optional<std::chrono::steady_clock::time_point> copied_time;
+        if (Theme::Button("Copy Open Bosses"))
+        {
+            const auto text = open_bosses_text(raids) + open_bosses_text(strikes);
+            ImGui::SetClipboardText(text.empty() ? "All raids and strikes are done this week." : ("**Open Bosses This Week**\n" + text).c_str());
+            copied_time = std::chrono::steady_clock::now();
+        }
+        ImGui::SameLine();
+        const auto is_copied = copied_time.has_value() && std::chrono::steady_clock::now() - *copied_time < std::chrono::seconds{3};
+        ImGui::TextDisabled(is_copied ? "Copied! Paste it with Ctrl+V." : "For Discord");
+    }
+
     using AccountKeys = std::vector<std::pair<std::string, std::string>>; // name and API key
+
+    /* The clears of this week of all accounts. Returns the index of an account that was clicked. */
+    std::optional<int> render_accounts_overview(const AccountKeys &accounts, const int selected_index, const std::chrono::sys_seconds now, const auto &counts_as_raid)
+    {
+        if (accounts.size() < 2 || !Theme::CollapsingHeader("All Accounts", ImGuiTreeNodeFlags_DefaultOpen))
+            return std::nullopt;
+
+        const auto column_count = static_cast<int>(RaidWings::WINGS.size()) + 4;
+        const auto is_narrow = ImGui::GetContentRegionAvail().x < Theme::Scaled(720.0f);
+        if (!ImGui::BeginTable(is_narrow ? "AccountsOverviewTable" : "WideAccountsOverviewTable", column_count, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_Hideable))
+            return std::nullopt;
+
+        ImGui::TableSetupColumn("Account", ImGuiTableColumnFlags_WidthStretch);
+        for (auto wing = std::size_t{1}; wing <= RaidWings::WINGS.size(); ++wing)
+            ImGui::TableSetupColumn(std::format("W{}", wing).c_str(), ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(32.0f));
+        ImGui::TableSetupColumn("Strikes", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(50.0f));
+        ImGui::TableSetupColumn("Vault", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(45.0f));
+        ImGui::TableSetupColumn("Updated", ImGuiTableColumnFlags_WidthFixed | (is_narrow ? ImGuiTableColumnFlags_DefaultHide : 0), Theme::Scaled(90.0f));
+        ImGui::TableHeadersRow();
+
+        const auto render_count = [](const std::ptrdiff_t done, const std::ptrdiff_t count)
+        {
+            ImGui::TableNextColumn();
+            if (count == 0)
+            {
+                ImGui::TextDisabled("-");
+                return;
+            }
+            const auto color = done >= count ? ImVec4(0.4f, 1.0f, 0.4f, 1.0f) : done > 0 ? ImVec4(1.0f, 0.85f, 0.4f, 1.0f)
+                                                                                         : ImVec4(0.6f, 0.6f, 0.6f, 1.0f);
+            ImGui::TextColored(color, "%d/%d", static_cast<int>(done), static_cast<int>(count));
+        };
+
+        std::optional<int> clicked_index;
+        for (auto index = 0; index < static_cast<int>(accounts.size()); ++index)
+        {
+            const auto &[name, api_key] = accounts[index];
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::PushID(index);
+            if (ImGui::Selectable(name.empty() ? "?" : name.c_str(), index == selected_index))
+                clicked_index = index;
+            const auto is_name_hovered = ImGui::IsItemHovered();
+            ImGui::PopID();
+
+            const auto cached = Settings::CompletionCaches.find(api_key);
+            if (api_key.empty() || cached == Settings::CompletionCaches.end())
+            {
+                for (auto column = 1; column < column_count - 1; ++column)
+                    render_count(0, 0);
+                ImGui::TableNextColumn();
+                ImGui::TextDisabled(api_key.empty() ? "No API key" : "Never");
+                continue;
+            }
+
+            const auto &cache = cached->second;
+            const auto refreshed = std::chrono::sys_seconds{std::chrono::seconds{cache.refreshed}};
+            const auto is_this_week = refreshed >= last_weekly_reset(now); // otherwise nothing is known to be done
+            const auto updated = is_this_week ? short_duration(now - refreshed) + " ago" : "Before reset";
+            if (is_name_hovered)
+                ImGui::SetTooltip("Updated: %s", updated.c_str());
+            for (auto wing = std::size_t{0}; wing < RaidWings::WINGS.size(); ++wing)
+            {
+                if (wing >= cache.raid_wings.size())
+                {
+                    render_count(0, 0);
+                    continue;
+                }
+                auto counted_events = cache.raid_wings[wing].events | std::views::filter(counts_as_raid);
+                const auto is_cleared = [&](const RaidEvent &event)
+                { return is_this_week && cache.cleared_raid_events.contains(event.id); };
+                render_count(std::ranges::count_if(counted_events, is_cleared), std::ranges::distance(counted_events));
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("%s", RaidWings::WINGS[wing].name);
+            }
+
+            const auto is_strike_done = [&](const StrikeEncounterDefinition &encounter)
+            {
+                return is_this_week && std::ranges::any_of(cache.cleared_strike_events, [&encounter](const std::string &event_id)
+                                                           { return strike_encounter_id_matches(event_id, encounter); });
+            };
+            render_count(std::ranges::count_if(WEEKLY_STRIKE_ACHIEVEMENT_ENCOUNTERS, is_strike_done), std::ssize(WEEKLY_STRIKE_ACHIEVEMENT_ENCOUNTERS));
+
+            const auto is_objective_done = [](const WizardVaultObjective &objective)
+            { return objective.progress_complete > 0 && objective.progress_current >= objective.progress_complete; };
+            render_count(is_this_week ? std::ranges::count_if(cache.wizard_vault_weekly, is_objective_done) : 0,
+                         is_this_week ? std::ssize(cache.wizard_vault_weekly) : 0);
+
+            ImGui::TableNextColumn();
+            ImGui::TextColored(is_this_week ? Theme::MUTED_TEXT_COLOR : ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "%s", updated.c_str());
+        }
+        ImGui::EndTable();
+        return clicked_index;
+    }
 
     /* The buttons to refresh the selected account or all of them. The accounts are requested one after another. */
     void queue_account_refresh(const AccountKeys &accounts, const int selected_index, const bool requested,
@@ -1262,7 +1413,7 @@ namespace
         return std::chrono::duration<float>(std::chrono::steady_clock::now() - time).count();
     }
 
-    void render_popup_price(const char *label, const int copper)
+    void render_popup_price(const char *label, const long long copper)
     {
         ImGui::TextDisabled("%s", label);
         ImGui::SameLine(0.0f, Theme::Scaled(6.0f));
@@ -1286,6 +1437,32 @@ namespace
             visible.push_back(std::move(notification));
         }
         pending.clear();
+    }
+
+    /* How much gold is on the trading post */
+    void render_my_orders_summary(const Data &data)
+    {
+        const auto total_of = [](const std::vector<MyOrderEntry> &orders)
+        {
+            auto total = 0LL;
+            for (const auto &order : orders)
+                total += static_cast<long long>(order.my_price) * order.quantity;
+            return total;
+        };
+        const auto buy_total = total_of(data.my_orders_buys) + total_of(data.my_orders_buys_current);
+        const auto sell_total = total_of(data.my_orders_sells) + total_of(data.my_orders_sells_current);
+
+        ImGui::TextDisabled("In Buy Orders");
+        ImGui::SameLine(0.0f, Theme::Scaled(5.0f));
+        Theme::CoinText(buy_total);
+        ImGui::SameLine(0.0f, Theme::Scaled(16.0f));
+        ImGui::TextDisabled("When Everything Is Sold");
+        ImGui::SameLine(0.0f, Theme::Scaled(5.0f));
+        Theme::CoinText(sell_total * 90 / 100);
+        ImGui::SameLine();
+        ImGui::TextDisabled("(?)");
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("What you get for your sell listings after the exchange fee of 10%%.\nYou already paid the listing fee of 5%%.");
     }
 
     void render_my_orders_table(const char *table_id, const std::vector<MyOrderEntry> &orders, const bool show_difference)
@@ -1710,6 +1887,8 @@ void Render::my_orders_child()
         ImGui::TextUnformatted("Loading...");
     else if (!data.my_orders_error.empty())
         ImGui::TextColored(ImVec4(1.0f, 0.0f, 0.0f, 1.0f), "%s", data.my_orders_error.c_str());
+    else
+        render_my_orders_summary(data);
 
     ImGui::Spacing();
 
@@ -1740,6 +1919,12 @@ void Render::my_orders_child()
     ImGui::SetNextItemOpen(false, ImGuiCond_Once);
     if (render_section_header("Tracked Material Totals (Elder Wood, Mithril, T5 & T6 Mats)###MyOrdersMaterialTotalsHeader", ImGui::GetStyleColorVec4(ImGuiCol_Header)))
         render_my_orders_material_totals_table(data.my_orders_buys, data.my_orders_sells);
+
+    ImGui::Spacing();
+
+    ImGui::SetNextItemOpen(false, ImGuiCond_Once);
+    if (render_section_header("Trade History and Profit###TradeHistoryHeader", ImGui::GetStyleColorVec4(ImGuiCol_Header)))
+        TradeHistory::Render();
 
     if (copied_name_popup_requested)
     {
@@ -2163,6 +2348,12 @@ void Render::weekly_child()
                   { return ring.count == 0; }); // not loaded
     ImGui::Dummy(ImVec2(0.0f, Theme::Scaled(4.0f)));
     Theme::ProgressRings(rings);
+
+    render_reset_times(now);
+    ImGui::SameLine(0.0f, Theme::Scaled(16.0f));
+    render_copy_open_bosses_button(raids, strikes);
+    if (const auto clicked_index = render_accounts_overview(accounts, completions_account_index, now, raid_event_counts); clicked_index.has_value())
+        completions_account_index = *clicked_index;
 
     const auto vault_header = "Wizard's Vault Weekly (" + std::to_string(vault_completed) + "/" +
                               std::to_string(wizard_vault_weekly.size()) + " complete, " +
@@ -4420,6 +4611,53 @@ void Render::update_outdated_order_notifications()
     Settings::Save(Globals::SettingsPath);
 }
 
+void Render::update_filled_order_notifications()
+{
+    static constexpr std::size_t MAX_POPUPS = 4; // at once
+
+    if (!Settings::ShowFilledOrders)
+        return;
+
+    auto filled_orders = TradeHistory::PollFilledOrders();
+    std::ranges::sort(filled_orders, std::greater{}, &TradeHistory::FilledOrder::total);
+    for (const auto &order : filled_orders | std::views::take(MAX_POPUPS))
+    {
+        pending_filled_order_notifications.push_back(FilledOrderNotification{
+            .item_id = order.item_id,
+            .item_name = Trading::ItemName(order.item_id),
+            .quantity = order.quantity,
+            .total = order.is_buy ? order.total : Trading::AfterFees(order.total),
+            .is_buy = order.is_buy,
+        });
+    }
+    if (filled_orders.size() > MAX_POPUPS)
+        pending_filled_order_notifications.back().other_items = filled_orders.size() - MAX_POPUPS;
+}
+
+void Render::render_filled_order_notifications(float &offset_y)
+{
+    if (!Settings::ShowFilledOrders)
+        return;
+
+    show_pending_notifications(pending_filled_order_notifications, filled_order_notifications);
+    std::erase_if(filled_order_notifications, [&offset_y](const FilledOrderNotification &notification)
+                  {
+                      const auto popup = Popup{
+                          .id = "FilledOrder" + std::to_string(notification.item_id) + (notification.is_buy ? "Buy" : "Sell") + std::to_string(notification.created_at.time_since_epoch().count()),
+                          .title = notification.is_buy ? "Bought" : "Sold",
+                          .color = ImVec4(0.4f, 1.0f, 0.4f, 1.0f),
+                          .icon = Icons::FromItem(notification.item_id),
+                          .icon_letter = notification.item_name.empty() ? '?' : notification.item_name.front(),
+                          .age = seconds_since(notification.created_at),
+                      };
+                      return !popup.Render(offset_y, [&notification]
+                                           {
+                                               ImGui::Text("%dx %s", notification.quantity, notification.item_name.c_str());
+                                               render_popup_price(notification.is_buy ? "Paid" : "After Fees", notification.total);
+                                               if (notification.other_items > 0)
+                                                   ImGui::TextDisabled("and %zu more in the delivery box", notification.other_items); }); });
+}
+
 void Render::render_squad_note_notifications(float &offset_y)
 {
     static constexpr auto NOTIFICATION_SECONDS = 3.0f;
@@ -4674,6 +4912,7 @@ void Render::settings_child()
         ImGui::SameLine();
     Theme::BeginCard("Orders", card_size);
     checkbox("Show Outdated Orders Popup", Settings::ShowOutdatedOrders);
+    checkbox("Show Filled Orders Popup", Settings::ShowFilledOrders);
     Theme::EndCard();
 
     Theme::BeginCard("Collections", card_size);
@@ -4703,10 +4942,13 @@ void Render::render()
 
     const auto theme = Theme::Scope{Settings::ThemeName};
 
+    Trading::UpdateItemNames();
     update_outdated_order_notifications();
+    update_filled_order_notifications();
     update_watchlist_price_alerts();
     auto popup_offset_y = POPUP_START_Y;
     render_squad_note_notifications(popup_offset_y);
+    render_filled_order_notifications(popup_offset_y);
     render_outdated_order_notifications(popup_offset_y);
     render_watchlist_price_alert_notifications();
     apply_picked_squad_notes_path();

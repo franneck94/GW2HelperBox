@@ -2,6 +2,7 @@
 #include <iostream>
 #include <list>
 #include <map>
+#include <ranges>
 #include <set>
 #include <string>
 #include <utility>
@@ -225,10 +226,10 @@ void Data::request_my_orders()
     const auto token = std::wstring(Settings::APIKey.begin(), Settings::APIKey.end());
     const std::wstring base = L"https://api.guildwars2.com/v2/commerce/transactions/current/";
 
-    my_orders_buys_future = HTTPClient::GetRequestAsync(base + L"buys?access_token=" + token);
-    my_orders_sells_future = HTTPClient::GetRequestAsync(base + L"sells?access_token=" + token);
-    my_orders_items_future.reset();
-    my_orders_prices_future.reset();
+    my_orders_buys_future = HTTPClient::GetRequestAsync(base + L"buys?page=0&page_size=200&access_token=" + token);
+    my_orders_sells_future = HTTPClient::GetRequestAsync(base + L"sells?page=0&page_size=200&access_token=" + token);
+    my_orders_items_futures.clear();
+    my_orders_prices_futures.clear();
     my_orders_stage = MyOrdersStage::Transactions;
 }
 
@@ -283,47 +284,52 @@ void Data::store_my_orders()
             return;
         }
 
-        std::wstring ids_param;
-        for (const auto id : ids)
+        constexpr auto MAX_IDS = 200; // that the API accepts at once
+        for (const auto &chunk : ids | std::views::chunk(MAX_IDS))
         {
-            if (!ids_param.empty())
-                ids_param += L",";
-            ids_param += std::to_wstring(id);
-        }
+            std::wstring ids_param;
+            for (const auto id : chunk)
+            {
+                if (!ids_param.empty())
+                    ids_param += L",";
+                ids_param += std::to_wstring(id);
+            }
 
-        my_orders_items_future = HTTPClient::GetRequestAsync(L"https://api.guildwars2.com/v2/items?lang=en&ids=" + ids_param);
-        my_orders_prices_future = HTTPClient::GetRequestAsync(L"https://api.guildwars2.com/v2/commerce/prices?ids=" + ids_param);
+            my_orders_items_futures.push_back(HTTPClient::GetRequestAsync(L"https://api.guildwars2.com/v2/items?lang=en&ids=" + ids_param));
+            my_orders_prices_futures.push_back(HTTPClient::GetRequestAsync(L"https://api.guildwars2.com/v2/commerce/prices?ids=" + ids_param));
+        }
         my_orders_stage = MyOrdersStage::Details;
         return;
     }
 
     if (my_orders_stage == MyOrdersStage::Details)
     {
-        if (!my_orders_items_future.has_value() || !my_orders_prices_future.has_value())
-            return;
-        if (my_orders_items_future->wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-            return;
-        if (my_orders_prices_future->wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        const auto is_ready = [](const std::future<std::string> &future)
+        { return future.wait_for(std::chrono::seconds(0)) == std::future_status::ready; };
+        if (!std::ranges::all_of(my_orders_items_futures, is_ready) || !std::ranges::all_of(my_orders_prices_futures, is_ready))
             return;
 
         try
         {
-            const auto items_json = json::parse(my_orders_items_future->get());
-            const auto prices_json = json::parse(my_orders_prices_future->get());
-
             auto names = std::map<int, std::string>{};
-            for (const auto &item : items_json)
-                names[item.value("id", 0)] = item.value("name", std::string{});
+            for (auto &future : my_orders_items_futures)
+            {
+                for (const auto &item : json::parse(future.get()))
+                    names[item.value("id", 0)] = item.value("name", std::string{});
+            }
 
             auto highest_buy = std::map<int, int>{};
             auto lowest_sell = std::map<int, int>{};
-            for (const auto &price : prices_json)
+            for (auto &future : my_orders_prices_futures)
             {
-                const auto id = price.value("id", 0);
-                if (price.contains("buys"))
-                    highest_buy[id] = price["buys"].value("unit_price", 0);
-                if (price.contains("sells"))
-                    lowest_sell[id] = price["sells"].value("unit_price", 0);
+                for (const auto &price : json::parse(future.get()))
+                {
+                    const auto id = price.value("id", 0);
+                    if (price.contains("buys"))
+                        highest_buy[id] = price["buys"].value("unit_price", 0);
+                    if (price.contains("sells"))
+                        lowest_sell[id] = price["sells"].value("unit_price", 0);
+                }
             }
 
             const auto lookup_name = [&](int item_id)
@@ -376,8 +382,8 @@ void Data::store_my_orders()
             my_orders_sells_current.clear();
         }
 
-        my_orders_items_future.reset();
-        my_orders_prices_future.reset();
+        my_orders_items_futures.clear();
+        my_orders_prices_futures.clear();
         my_orders_raw_buys.clear();
         my_orders_raw_sells.clear();
         my_orders_stage = MyOrdersStage::Idle;
@@ -392,8 +398,14 @@ void Data::shutdown()
 
     futures.clear();
 
-    for (auto *future : {&my_orders_buys_future, &my_orders_sells_future,
-                         &my_orders_items_future, &my_orders_prices_future})
+    for (auto *requests : {&my_orders_items_futures, &my_orders_prices_futures})
+    {
+        for (const auto &future : *requests)
+            future.wait();
+        requests->clear();
+    }
+
+    for (auto *future : {&my_orders_buys_future, &my_orders_sells_future})
     {
         if (future->has_value())
         {

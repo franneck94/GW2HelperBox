@@ -98,11 +98,15 @@ private:
     void update_outdated_order_notifications();
     void render_squad_note_notifications(float &offset_y);
     void render_outdated_order_notifications(float &offset_y);
+    void update_filled_order_notifications();
+    void render_filled_order_notifications(float &offset_y);
     void update_watchlist_price_alerts();
     void render_watchlist_price_alert_notifications();
 
     std::vector<OutdatedOrderNotification> outdated_order_notifications;
     std::vector<OutdatedOrderNotification> pending_outdated_order_notifications;
+    std::vector<FilledOrderNotification> filled_order_notifications;
+    std::vector<FilledOrderNotification> pending_filled_order_notifications;
     std::chrono::steady_clock::time_point last_my_orders_poll_time{};
     bool my_orders_polling_started = false;
     bool outdated_order_baseline_initialized = false;

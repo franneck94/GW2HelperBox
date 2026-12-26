@@ -276,6 +276,17 @@ struct OutdatedOrderNotification
     std::chrono::steady_clock::time_point created_at;
 };
 
+struct FilledOrderNotification
+{
+    int item_id;
+    std::string item_name;
+    int quantity;
+    long long total; // after fees for sold items
+    bool is_buy;
+    std::size_t other_items = 0; // that were filled at the same time, but have no own popup
+    std::chrono::steady_clock::time_point created_at;
+};
+
 struct SquadNoteNotification
 {
     std::string account_name;

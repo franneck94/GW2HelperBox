@@ -466,6 +466,38 @@ namespace
                                                                    { return spec.profession == profession; });
     }
 
+    /* A dot for each boon in the lower right corner */
+    void draw_boon_dots(const Specialization &spec, const ImVec2 &icon_end, const float alpha)
+    {
+        const auto radius = Theme::Scaled(3.0f);
+        auto center = ImVec2(icon_end.x - radius - 1.0f, icon_end.y - radius - 1.0f);
+        for (const auto boon : {SquadRoles::Boon::Alacrity, SquadRoles::Boon::Quickness})
+        {
+            if (!SquadRoles::CanGive(spec, boon))
+                continue;
+            auto color = SquadRoles::ColorOf(boon);
+            color.w = alpha;
+            auto *draw_list = ImGui::GetWindowDrawList();
+            draw_list->AddCircleFilled(center, radius + 1.0f, ImGui::GetColorU32(ImVec4(0.0f, 0.0f, 0.0f, alpha)), 12);
+            draw_list->AddCircleFilled(center, radius, ImGui::GetColorU32(color), 12);
+            center.x -= radius * 2.0f + 2.0f;
+        }
+    }
+
+    void render_boon_legend()
+    {
+        const auto radius = Theme::Scaled(3.0f);
+        for (const auto &[boon, name] : {std::pair{SquadRoles::Boon::Quickness, "Quickness"}, std::pair{SquadRoles::Boon::Alacrity, "Alacrity"}})
+        {
+            ImGui::SameLine(0.0f, Theme::Scaled(16.0f));
+            const auto position = ImGui::GetCursorScreenPos();
+            ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(position.x + radius, position.y + ImGui::GetFrameHeight() * 0.5f), radius, ImGui::GetColorU32(SquadRoles::ColorOf(boon)), 12);
+            ImGui::Dummy(ImVec2(radius * 2.0f, ImGui::GetFrameHeight()));
+            ImGui::SameLine(0.0f, Theme::Scaled(5.0f));
+            ImGui::TextDisabled("%s", name);
+        }
+    }
+
     void render_spec_filter(const Specialization &spec, const std::string &player, const float size)
     {
         const auto excluded = !is_included(spec, player);
@@ -474,10 +506,12 @@ namespace
         auto border_color = Professions::Find(spec.profession)->color;
         border_color.w = excluded ? 0.15f : 0.8f;
         ImGui::GetWindowDrawList()->AddRect(position, ImVec2(position.x + size, position.y + size), ImGui::GetColorU32(border_color), 4.0f);
+        if (Settings::WheelRoles)
+            draw_boon_dots(spec, ImVec2(position.x + size, position.y + size), excluded ? 0.25f : 1.0f);
         if (!ImGui::IsItemHovered())
             return;
 
-        ImGui::SetTooltip("%s\nClick to %s, right-click for all of %s", spec.name, excluded ? "add" : "remove", spec.profession);
+        ImGui::SetTooltip("%s\n%s\nClick to %s, right-click for all of %s", spec.name, SquadRoles::DescribeBoons(spec).c_str(), excluded ? "add" : "remove", spec.profession);
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
             set_included(spec, player, excluded);
         else if (ImGui::IsMouseClicked(ImGuiMouseButton_Right))
@@ -543,6 +577,8 @@ namespace
         render_all_and_none_buttons("");
         ImGui::SameLine();
         render_base_class_filter();
+        if (Settings::WheelRoles)
+            render_boon_legend();
 
         for (const auto &profession : Professions::All())
         {
@@ -631,15 +667,31 @@ namespace
         const auto selection = selection_name(player);
         const auto &chosen = wish_of(selection);
         const auto is_any = chosen.slot.role == SquadRoles::Role::Any;
+        const auto can_play = [specs = specs_of(selection)](const SquadRoles::Wish &wish)
+        { return std::ranges::any_of(specs, [&wish](const Specialization *spec)
+                                     { return SquadRoles::CanPlay(*spec, wish.slot); }); };
+        const auto is_possible = can_play(chosen);
         const auto normal_color = ImGui::GetStyleColorVec4(ImGuiCol_Text);
         ImGui::SetNextItemWidth(-FLT_MIN);
-        ImGui::PushStyleColor(ImGuiCol_Text, is_any ? normal_color : SquadRoles::ColorOf(chosen.slot));
+        const auto role_color = is_any ? normal_color : SquadRoles::ColorOf(chosen.slot);
+        ImGui::PushStyleColor(ImGuiCol_Text, is_possible ? role_color : Theme::WARNING_TEXT_COLOR);
         const auto is_open = Theme::BeginCombo("##Role", chosen.name, ImGuiComboFlags_HeightLargest);
         ImGui::PopStyleColor();
         if (!is_open)
+        {
+            if (!is_possible && ImGui::IsItemHovered())
+                ImGui::SetTooltip("None of the chosen specs can be played as %s.", chosen.name);
             return;
+        }
         for (const auto &wish : SquadRoles::WISHES)
         {
+            if (!can_play(wish))
+            {
+                ImGui::Selectable(wish.name, false, ImGuiSelectableFlags_Disabled);
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                    ImGui::SetTooltip("None of the chosen specs can be played as %s.", wish.name);
+                continue;
+            }
             ImGui::PushStyleColor(ImGuiCol_Text, wish.slot.role == SquadRoles::Role::Any ? normal_color : SquadRoles::ColorOf(wish.slot));
             const auto is_clicked = ImGui::Selectable(wish.name, &wish == &chosen);
             ImGui::PopStyleColor();
@@ -720,13 +772,14 @@ namespace
         }
         else if (result->second.IsRevealed())
         {
+            const auto column_end = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
             render_spec(*result->second.spec);
             if (!result->second.role.has_value())
                 return;
             const auto &[slot, subgroup] = *result->second.role;
             const auto *role = SquadRoles::NameOf(slot);
-            const auto space = ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - ImGui::CalcTextSize(role).x;
-            ImGui::SameLine(space);
+            ImGui::SameLine();
+            ImGui::SetCursorPosX(column_end - ImGui::CalcTextSize(role).x);
             ImGui::TextColored(SquadRoles::ColorOf(slot), "%s", role);
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("Subgroup %d", subgroup);

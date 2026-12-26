@@ -17,6 +17,7 @@ const char *API_KEY = "APIKey";
 const char *SHOW_API_KEYS = "ShowAPIKeys";
 const char *SCRIPTS_IN_BACKGROUND = "ScriptsInBackground";
 const char *SHOW_OUTDATED_ORDERS = "ShowOutdatedOrders";
+const char *SHOW_FILLED_ORDERS = "ShowFilledOrders";
 const char *HIDE_NOTIFICATIONS_IN_COMBAT = "HideNotificationsInCombat";
 const char *SHOW_TRADING_TABS = "ShowTradingTabs";
 const char *SHOW_RAIDING_TABS = "ShowRaidingTabs";
@@ -109,6 +110,8 @@ namespace Settings
             Settings[SCRIPTS_IN_BACKGROUND].get_to<bool>(ScriptsInBackground);
         if (!Settings[SHOW_OUTDATED_ORDERS].is_null())
             Settings[SHOW_OUTDATED_ORDERS].get_to<bool>(ShowOutdatedOrders);
+        if (!Settings[SHOW_FILLED_ORDERS].is_null())
+            Settings[SHOW_FILLED_ORDERS].get_to<bool>(ShowFilledOrders);
         if (!Settings[HIDE_NOTIFICATIONS_IN_COMBAT].is_null())
             Settings[HIDE_NOTIFICATIONS_IN_COMBAT].get_to<bool>(HideNotificationsInCombat);
         if (!Settings[SHOW_TRADING_TABS].is_null())
@@ -219,6 +222,7 @@ namespace Settings
             Settings[SHOW_API_KEYS] = ShowAPIKeys;
             Settings[SCRIPTS_IN_BACKGROUND] = ScriptsInBackground;
             Settings[SHOW_OUTDATED_ORDERS] = ShowOutdatedOrders;
+            Settings[SHOW_FILLED_ORDERS] = ShowFilledOrders;
             Settings[HIDE_NOTIFICATIONS_IN_COMBAT] = HideNotificationsInCombat;
             Settings[SHOW_TRADING_TABS] = ShowTradingTabs;
             Settings[SHOW_RAIDING_TABS] = ShowRaidingTabs;
@@ -284,6 +288,7 @@ namespace Settings
     bool ShowAPIKeys = false;
     bool ScriptsInBackground = true;
     bool ShowOutdatedOrders = true;
+    bool ShowFilledOrders = true;
     bool HideNotificationsInCombat = true;
     bool ShowTradingTabs = true;
     bool ShowRaidingTabs = true;

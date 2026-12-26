@@ -32,11 +32,11 @@ namespace
         {"Willbender", ALAC_HEAL | ALAC_DPS},
         {"Luminary", ALAC_HEAL | ALAC_DPS},
         {"Berserker", QUICK_HEAL | QUICK_DPS},
-        {"Bladesworn", ALAC_DPS},
+        {"Bladesworn", ALAC_HEAL | ALAC_DPS},
         {"Paragon", ALAC_HEAL | ALAC_DPS},
         {"Scrapper", QUICK_HEAL | QUICK_DPS},
         {"Mechanist", ALAC_HEAL | ALAC_DPS},
-        {"Amalgam", ALAC_DPS},
+        {"Amalgam", ALAC_HEAL | ALAC_DPS},
         {"Druid", ALAC_HEAL | ALAC_DPS},
         {"Untamed", QUICK_HEAL | QUICK_DPS},
         {"Galeshot", QUICK_DPS},
@@ -47,14 +47,15 @@ namespace
         {"Catalyst", QUICK_HEAL | QUICK_DPS},
         {"Evoker", QUICK_HEAL | ALAC_HEAL | QUICK_DPS | ALAC_DPS},
         {"Chronomancer", QUICK_HEAL | ALAC_HEAL | QUICK_DPS | ALAC_DPS},
-        {"Mirage", ALAC_DPS},
+        {"Mirage", ALAC_HEAL | ALAC_DPS},
         {"Troubadour", QUICK_HEAL | QUICK_DPS},
         {"Scourge", ALAC_HEAL | ALAC_DPS},
         {"Harbinger", QUICK_DPS},
         {"Ritualist", QUICK_HEAL | QUICK_DPS},
         {"Herald", QUICK_HEAL | QUICK_DPS},
         {"Renegade", ALAC_HEAL | ALAC_DPS},
-        {"Conduit", QUICK_DPS},
+        {"Vindicator", ALAC_HEAL},
+        {"Conduit", QUICK_HEAL | QUICK_DPS},
     };
 
     /* A healer or a boon DPS that a subgroup needs */
@@ -146,6 +147,26 @@ bool SquadRoles::CanPlay(const Specialization &spec, const Slot &slot)
     return (abilities->second & wanted) != 0;
 }
 
+bool SquadRoles::CanGive(const Specialization &spec, const Boon boon)
+{
+    return CanPlay(spec, Slot{Role::Heal, boon}) || CanPlay(spec, Slot{Role::BoonDps, boon});
+}
+
+std::string SquadRoles::DescribeBoons(const Specialization &spec)
+{
+    std::string text;
+    for (const auto &[boon, name] : {std::pair{Boon::Quickness, "Quickness"}, std::pair{Boon::Alacrity, "Alacrity"}})
+    {
+        if (!CanGive(spec, boon))
+            continue;
+        const auto can_heal = CanPlay(spec, Slot{Role::Heal, boon});
+        const auto can_dps = CanPlay(spec, Slot{Role::BoonDps, boon});
+        const auto *healer_text = can_dps ? "Heal or DPS" : "Heal";
+        text += std::format("{}{} as {}", text.empty() ? "" : "\n", name, can_heal ? healer_text : "DPS");
+    }
+    return text.empty() ? "No quickness or alacrity for the subgroup" : text;
+}
+
 SquadRoles::Plan SquadRoles::Draw(const std::vector<Member> &members, std::mt19937 &random_engine)
 {
     constexpr auto TRIES = 60;
@@ -224,6 +245,11 @@ const char *SquadRoles::NameOf(const Slot &slot)
     return wish != WISHES.end() ? wish->name : "DPS";
 }
 
+ImVec4 SquadRoles::ColorOf(const Boon boon)
+{
+    return boon == Boon::Alacrity ? ImVec4(0.60f, 0.70f, 1.0f, 1.0f) : ImVec4(0.90f, 0.62f, 0.95f, 1.0f);
+}
+
 ImVec4 SquadRoles::ColorOf(const Slot &slot)
 {
     switch (slot.role)
@@ -231,7 +257,7 @@ ImVec4 SquadRoles::ColorOf(const Slot &slot)
     case Role::Heal:
         return ImVec4(0.45f, 0.87f, 0.55f, 1.0f);
     case Role::BoonDps:
-        return slot.boon == Boon::Alacrity ? ImVec4(0.60f, 0.70f, 1.0f, 1.0f) : ImVec4(0.90f, 0.62f, 0.95f, 1.0f);
+        return ColorOf(slot.boon);
     default:
         return ImVec4(0.96f, 0.58f, 0.50f, 1.0f);
     }

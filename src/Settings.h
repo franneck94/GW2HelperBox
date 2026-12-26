@@ -43,6 +43,7 @@ namespace Settings
     extern bool ShowAPIKeys;
     extern bool ScriptsInBackground;
     extern bool ShowOutdatedOrders;
+    extern bool ShowFilledOrders;
     extern bool HideNotificationsInCombat;
     extern bool ShowTradingTabs;
     extern bool ShowRaidingTabs;
