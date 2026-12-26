@@ -72,7 +72,6 @@ private:
     void request_dyes();
     void store_dyes();
     void render_missing_unlocks(const std::string &title, const char *column_name, const ImVec4 &color, MissingUnlocks &unlocks);
-    void render_affordable_collections();
     void sort_collections(std::vector<LockedCollection> &collections) const;
     void render_locked_collection(const LockedCollection &entry, bool can_skip);
     void delivery_child();
@@ -125,7 +124,6 @@ private:
     bool collection_prices_loaded = false;
     CollectionSort collection_sort = CollectionSort::InstantBuy;
     bool collections_sort_ascending = true;
-    std::vector<std::pair<long long, std::string>> buyable_collections; // price and name, collected in the previous frame
 
     std::optional<std::future<std::string>> account_minis_future;
     std::optional<std::future<std::string>> minis_def_future;

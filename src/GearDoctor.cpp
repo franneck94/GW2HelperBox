@@ -381,9 +381,9 @@ void GearDoctor::RenderReports(const std::vector<GearReport> &reports)
 {
     static auto only_active = true;
     static auto only_findings = true;
-    ImGui::Checkbox("Only active templates", &only_active);
+    Theme::Checkbox("Only active templates", &only_active);
     ImGui::SameLine();
-    ImGui::Checkbox("Hide the ones that are ready", &only_findings);
+    Theme::Checkbox("Hide the ones that are ready", &only_findings);
 
     std::vector<const GearReport *> shown;
     for (const auto &report : reports)
@@ -451,7 +451,7 @@ void GearDoctor::Render(const std::string &api_key)
         return;
     }
 
-    if (ImGui::Button(has_check ? "Check Again" : "Check Gear"))
+    if (Theme::Button(has_check ? "Check Again" : "Check Gear"))
         start(examination, api_key);
     if (!examination.error.empty())
     {

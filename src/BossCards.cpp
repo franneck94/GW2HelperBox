@@ -87,8 +87,11 @@ namespace
         auto *draw_list = ImGui::GetWindowDrawList();
         const auto rounding = Theme::Scaled(8.0f);
         const auto center = start.x + size.x * 0.5f;
+        const auto is_hovered = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(start, end);
+        const auto hover = Theme::Animate(ImGui::GetID(card.name.c_str()), is_hovered ? 1.0f : 0.0f);
+        const auto zoom = hover * 0.04f;
         if (const auto *texture = BossPictures::CardTexture(card.name); texture != nullptr && texture->Resource != nullptr)
-            draw_list->AddImageRounded(texture->Resource, start, end, ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), IM_COL32_WHITE, rounding);
+            draw_list->AddImageRounded(texture->Resource, start, end, ImVec2(zoom, zoom), ImVec2(1.0f - zoom, 1.0f - zoom), IM_COL32_WHITE, rounding);
         else
         {
             const auto letter = card.name.substr(0, 1);
@@ -98,8 +101,8 @@ namespace
             draw_text(draw_list, letter_size, ImVec2(center - width * 0.5f, start.y + size.y * 0.2f), Theme::MUTED_TEXT_COLOR, letter);
         }
 
-        const auto border_color = card.is_done ? DONE_COLOR : card.color;
-        draw_list->AddRect(start, end, ImGui::GetColorU32(border_color), rounding, ImDrawCornerFlags_All, Theme::Scaled(1.5f));
+        const auto border_color = Theme::Mix(card.is_done ? DONE_COLOR : card.color, Theme::AccentColor(), hover);
+        draw_list->AddRect(start, end, ImGui::GetColorU32(border_color), rounding, ImDrawCornerFlags_All, Theme::Scaled(1.5f + hover));
         const auto margin = Theme::Scaled(6.0f);
         if (!card.label.empty())
             draw_label(draw_list, card.label, card.color, ImVec2(start.x + margin, start.y + margin));
@@ -171,7 +174,9 @@ namespace
         const auto is_complete = done == static_cast<std::ptrdiff_t>(cards.size());
         draw_text(draw_list, ImGui::GetFontSize(), ImVec2(start.x + padding, text_y), color, name);
         draw_text(draw_list, ImGui::GetFontSize(), ImVec2(end.x - padding - count_width, text_y), is_complete ? DONE_COLOR : ImGui::GetStyleColorVec4(ImGuiCol_Text), count_text);
+        ImGui::PushID(name.c_str());
         draw_cards(cards, grid.columns, ImVec2(start.x + padding, title_end.y + padding));
+        ImGui::PopID();
     }
 }
 

@@ -141,6 +141,25 @@ void Picture::AddRoundedRect(Gdiplus::GraphicsPath &path, const Gdiplus::RectF &
     path.CloseFigure();
 }
 
+void Picture::FillGradient(Gdiplus::Graphics &graphics, const Gdiplus::RectF &rect, const Gdiplus::Color &from, const Gdiplus::Color &to, const Gdiplus::LinearGradientMode mode)
+{
+    /* The brush covers a bit more, because it would start again at its borders. */
+    auto brush_rect = rect;
+    brush_rect.Inflate(1.0f, 1.0f);
+    const auto brush = Gdiplus::LinearGradientBrush(brush_rect, from, to, mode);
+    graphics.FillRectangle(&brush, rect);
+}
+
+void Picture::PaintClipped(Gdiplus::Graphics &graphics, const Gdiplus::RectF &card, const float radius, const std::function<void()> &paint)
+{
+    Gdiplus::GraphicsPath path;
+    AddRoundedRect(path, card, radius);
+    const auto state = graphics.Save();
+    graphics.SetClip(&path, Gdiplus::CombineModeIntersect);
+    paint();
+    graphics.Restore(state);
+}
+
 Picture::Painter::Painter(Gdiplus::Graphics &graphics) : graphics(graphics)
 {
     graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);

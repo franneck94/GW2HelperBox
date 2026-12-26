@@ -20,6 +20,7 @@
 #include "Professions.h"
 #include "Settings.h"
 #include "Shared.h"
+#include "SquadRoles.h"
 #include "Theme.h"
 #include "Wheel.h"
 
@@ -42,6 +43,7 @@ namespace
     {
         const Specialization *spec = nullptr;
         double reveal_time = 0.0;
+        std::optional<SquadRoles::Assignment> role = {}; // empty if the roll ignores them
 
         bool IsRevealed() const { return ImGui::GetTime() >= reveal_time; }
     };
@@ -54,6 +56,7 @@ namespace
     std::string wheel_player;    // whose specs are on the wheel, empty for the own ones
     std::optional<Result> solo_result;
     std::map<std::string, Result> squad_results; // by player
+    std::vector<std::string> role_problems;
     std::vector<std::string> added_players;      // by hand
     bool is_image_requested = false;
     bool is_card_outdated = false;
@@ -89,6 +92,13 @@ namespace
     {
         return std::ranges::any_of(Professions::Specializations(), [&player](const Specialization &spec)
                                    { return is_included(spec, player); });
+    }
+
+    const SquadRoles::Wish &wish_of(const std::string &player)
+    {
+        const auto name = Settings::WheelPlayerRoles.find(player);
+        const auto wish = name == Settings::WheelPlayerRoles.end() ? SquadRoles::WISHES.end() : std::ranges::find(SquadRoles::WISHES, std::string_view{name->second}, &SquadRoles::Wish::name);
+        return wish != SquadRoles::WISHES.end() ? *wish : SquadRoles::WISHES.front();
     }
 
     bool is_category_included(const BossWheel::Category category)
@@ -207,6 +217,7 @@ namespace
         spec_wheel.SpinTo(static_cast<size_t>(std::ranges::find(specs, &spec) - specs.begin()), SPEC_SPIN_SECONDS);
         solo_result.reset();
         squad_results.clear();
+        role_problems.clear();
         card_texture.clear();
         is_card_outdated = true;
         reset_copy();
@@ -220,22 +231,42 @@ namespace
         solo_result = Result{spec, ImGui::GetTime() + SPEC_SPIN_SECONDS};
     }
 
+    void remove_other_roles(Specs &specs, const SquadRoles::Slot &slot)
+    {
+        std::erase_if(specs, [&slot](const Specialization *spec)
+                      { return !SquadRoles::CanPlay(*spec, slot); });
+    }
+
     /* The wheel shows the own specialization, the others are revealed one after another. */
     void spin_for_squad(const std::vector<BossWheel::Boss> &bosses, const std::vector<BossWheel::Player> &players)
     {
+        std::vector<SquadRoles::Member> members;
         std::vector<Specs> choices;
         for (const auto &player : players)
-            choices.push_back(specs_of(selection_name(player)));
+        {
+            const auto selection = selection_name(player);
+            choices.push_back(specs_of(selection));
+            members.push_back(SquadRoles::Member{player.name, player.subgroup, wish_of(selection).slot, choices.back()});
+        }
+        const auto plan = Settings::WheelRoles ? SquadRoles::Draw(members, random_engine) : SquadRoles::Plan{};
+        for (size_t index = 0; index < plan.assignments.size(); ++index)
+            remove_other_roles(choices[index], plan.assignments[index].slot);
         const auto specs = draw_specs(std::move(choices));
         const auto self = std::ranges::find(players, true, &BossWheel::Player::is_self);
         const auto wheel_index = self != players.end() ? static_cast<size_t>(self - players.begin()) : 0;
         wheel_player = selection_name(players[wheel_index]);
         spin_wheels(bosses, *specs[wheel_index]);
+        role_problems = plan.problems;
 
         const auto now = ImGui::GetTime();
         const auto interval = (std::min)(MAX_REVEAL_INTERVAL, MAX_REVEAL_SECONDS / static_cast<double>(players.size()));
         for (size_t index = 0; index < players.size(); ++index)
-            squad_results[players[index].name] = Result{specs[index], now + (index == wheel_index ? SPEC_SPIN_SECONDS : BOSS_SPIN_SECONDS + interval * static_cast<double>(index + 1))};
+        {
+            auto &result = squad_results[players[index].name];
+            result = Result{specs[index], now + (index == wheel_index ? SPEC_SPIN_SECONDS : BOSS_SPIN_SECONDS + interval * static_cast<double>(index + 1))};
+            if (!plan.assignments.empty())
+                result.role = plan.assignments[index];
+        }
     }
 
     void reroll_player(const BossWheel::Player &player)
@@ -244,15 +275,18 @@ namespace
         const auto is_taken = [](const Specialization *spec)
         { return std::ranges::any_of(squad_results, [spec](const auto &entry)
                                      { return entry.second.spec == spec; }); };
+        auto &result = squad_results[player.name];
         auto specs = specs_of(selection_name(player));
+        if (result.role.has_value())
+            remove_other_roles(specs, result.role->slot);
         if (specs.empty())
             return;
         std::ranges::shuffle(specs, random_engine);
-        std::ranges::stable_partition(specs, [previous = squad_results[player.name].spec](const Specialization *spec)
+        std::ranges::stable_partition(specs, [previous = result.spec](const Specialization *spec)
                                       { return spec != previous; });
         std::ranges::stable_partition(specs, [&is_taken](const Specialization *spec)
                                       { return !is_taken(spec); });
-        squad_results[player.name] = Result{specs.front(), ImGui::GetTime() + REROLL_SECONDS};
+        result = Result{specs.front(), ImGui::GetTime() + REROLL_SECONDS, result.role};
         is_card_outdated = true;
         reset_copy();
     }
@@ -260,6 +294,27 @@ namespace
     std::string boss_text()
     {
         return rolled_mode.empty() ? rolled_boss.name : rolled_boss.name + " " + rolled_mode;
+    }
+
+    struct Row
+    {
+        const BossWheel::Player *player;
+        const Result *result;
+        int subgroup = 0;
+    };
+
+    /* Healers first, then boon DPS. Without roles, the players keep their order. */
+    std::vector<Row> squad_rows(const std::vector<BossWheel::Player> &players)
+    {
+        std::vector<Row> rows;
+        for (const auto &player : players)
+        {
+            if (const auto entry = squad_results.find(player.name); entry != squad_results.end())
+                rows.push_back(Row{&player, &entry->second, entry->second.role.has_value() ? entry->second.role->subgroup : player.subgroup});
+        }
+        std::ranges::stable_sort(rows, {}, [](const Row &row)
+                                 { return row.result->role.has_value() ? row.result->role->slot.role : SquadRoles::Role::Dps; });
+        return rows;
     }
 
     /* With the formatting of Discord */
@@ -270,10 +325,10 @@ namespace
 
         auto text = "**" + boss_text() + "**\n";
         std::map<int, std::string> subgroups;
-        for (const auto &player : players)
+        for (const auto &[player, result, subgroup] : squad_rows(players))
         {
-            if (const auto result = squad_results.find(player.name); result != squad_results.end())
-                subgroups[player.subgroup] += "- " + player.name + ": " + result->second.spec->name + "\n";
+            const auto role = result->role.has_value() ? std::format(" ({})", SquadRoles::NameOf(result->role->slot)) : std::string{};
+            subgroups[subgroup] += "- " + player->name + ": " + result->spec->name + role + "\n";
         }
         for (const auto &[subgroup, lines] : subgroups)
         {
@@ -293,13 +348,17 @@ namespace
         {
             auto &player = content.players.emplace_back(name, subgroup, spec.name, spec.profession, Professions::Find(spec.profession)->color);
             is_complete = Professions::LoadPicture(spec, player.icon) && is_complete;
+            return &player;
         };
         if (solo_result.has_value())
             add_player("", 0, *solo_result->spec);
-        for (const auto &player : players)
+        for (const auto &[player, result, subgroup] : squad_rows(players))
         {
-            if (const auto result = squad_results.find(player.name); result != squad_results.end())
-                add_player(player.name, player.subgroup, *result->second.spec);
+            auto *added = add_player(player->name, subgroup, *result->spec);
+            if (!result->role.has_value())
+                continue;
+            added->role = SquadRoles::NameOf(result->role->slot);
+            added->role_color = SquadRoles::ColorOf(result->role->slot);
         }
         return is_complete;
     }
@@ -346,7 +405,7 @@ namespace
         ImGui::TextUnformatted(label);
         const auto is_label_clicked = ImGui::IsItemClicked();
         ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
-        const auto is_box_clicked = ImGui::Checkbox((std::string{"##"} + label).c_str(), &value);
+        const auto is_box_clicked = Theme::Checkbox((std::string{"##"} + label).c_str(), &value);
         ImGui::EndGroup();
         if (is_label_clicked)
             value = !value;
@@ -452,7 +511,7 @@ namespace
         for (const auto &[label, included] : {std::pair{"All", true}, std::pair{"None", false}})
         {
             ImGui::SameLine();
-            if (!ImGui::Button(label))
+            if (!Theme::Button(label))
                 continue;
             for (const auto &spec : Professions::Specializations())
                 set_included(spec, player, included);
@@ -535,7 +594,7 @@ namespace
         const auto is_all = specs.size() == Professions::Specializations().size();
         const auto position = ImGui::GetCursorScreenPos();
         ImGui::SetNextItemWidth(-FLT_MIN);
-        if (ImGui::BeginCombo("##Specs", is_all ? "All" : specs.empty() ? "None" : "", ImGuiComboFlags_HeightLargest))
+        if (Theme::BeginCombo("##Specs", is_all ? "All" : specs.empty() ? "None" : "", ImGuiComboFlags_HeightLargest))
         {
             render_player_choices(player.name, selection);
             ImGui::EndCombo();
@@ -567,6 +626,34 @@ namespace
             ImGui::Text("+%d", static_cast<int>(specs.size() - shown));
     }
 
+    void render_role_choice(const BossWheel::Player &player)
+    {
+        const auto selection = selection_name(player);
+        const auto &chosen = wish_of(selection);
+        const auto is_any = chosen.slot.role == SquadRoles::Role::Any;
+        const auto normal_color = ImGui::GetStyleColorVec4(ImGuiCol_Text);
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        ImGui::PushStyleColor(ImGuiCol_Text, is_any ? normal_color : SquadRoles::ColorOf(chosen.slot));
+        const auto is_open = Theme::BeginCombo("##Role", chosen.name, ImGuiComboFlags_HeightLargest);
+        ImGui::PopStyleColor();
+        if (!is_open)
+            return;
+        for (const auto &wish : SquadRoles::WISHES)
+        {
+            ImGui::PushStyleColor(ImGuiCol_Text, wish.slot.role == SquadRoles::Role::Any ? normal_color : SquadRoles::ColorOf(wish.slot));
+            const auto is_clicked = ImGui::Selectable(wish.name, &wish == &chosen);
+            ImGui::PopStyleColor();
+            if (!is_clicked)
+                continue;
+            if (wish.slot.role == SquadRoles::Role::Any)
+                Settings::WheelPlayerRoles.erase(selection);
+            else
+                Settings::WheelPlayerRoles[selection] = wish.name;
+            Settings::Save(Globals::SettingsPath);
+        }
+        ImGui::EndCombo();
+    }
+
     void render_spec(const Specialization &spec)
     {
         Professions::RenderIcon(spec, ImGui::GetFrameHeight());
@@ -580,10 +667,10 @@ namespace
         const auto can_spin = !boss_wheel.IsEmpty() && !is_rolling();
         const auto have_all_specs = std::ranges::all_of(players, [](const BossWheel::Player &player)
                                                         { return has_specs(selection_name(player)); });
-        if (ImGui::Button("Spin") && can_spin && has_specs(""))
+        if (Theme::Button("Spin") && can_spin && has_specs(""))
             spin_for_one(bosses);
         ImGui::SameLine();
-        if (ImGui::Button(("Spin for Squad (" + std::to_string(players.size()) + ")###SpinSquad").c_str()) && can_spin && have_all_specs && !players.empty())
+        if (Theme::Button(("Spin for Squad (" + std::to_string(players.size()) + ")###SpinSquad").c_str()) && can_spin && have_all_specs && !players.empty())
             spin_for_squad(bosses, players);
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
@@ -598,14 +685,14 @@ namespace
             ImGui::TextDisabled("What should I do?");
         else
         {
-            if (ImGui::Button("Copy Text"))
+            if (Theme::Button("Copy Text"))
             {
                 ImGui::SetClipboardText(result_text(players).c_str());
                 reset_copy();
                 copy_status = "Copied!";
             }
             ImGui::SameLine();
-            if (ImGui::Button("Copy Image"))
+            if (Theme::Button("Copy Image"))
                 is_image_requested = true;
             if (is_image_requested)
                 copy_image(players);
@@ -632,7 +719,18 @@ namespace
             ImGui::TextDisabled("-");
         }
         else if (result->second.IsRevealed())
+        {
             render_spec(*result->second.spec);
+            if (!result->second.role.has_value())
+                return;
+            const auto &[slot, subgroup] = *result->second.role;
+            const auto *role = SquadRoles::NameOf(slot);
+            const auto space = ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - ImGui::CalcTextSize(role).x;
+            ImGui::SameLine(space);
+            ImGui::TextColored(SquadRoles::ColorOf(slot), "%s", role);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Subgroup %d", subgroup);
+        }
         else
         {
             const auto specs = Professions::Specializations();
@@ -646,21 +744,40 @@ namespace
     {
         ImGui::BeginGroup();
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+        ImGui::AlignTextToFramePadding();
         ImGui::TextColored(Theme::AccentColor(), "Squad");
+        ImGui::SameLine(0.0f, Theme::Scaled(16.0f));
+        if (labeled_checkbox("Roles", Settings::WheelRoles))
+            Settings::Save(Globals::SettingsPath);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Each subgroup of 5 gets one healer, one boon DPS, and three DPS.\nOne of the first two gives quickness and the other one alacrity.");
+        if (Settings::WheelRoles)
+        {
+            ImGui::SameLine(0.0f, Theme::Scaled(16.0f));
+            ImGui::TextDisabled("10 players: 2 Heal, 2 Boon DPS, 6 DPS");
+        }
         if (!squad_hint.empty())
             ImGui::TextDisabled("%s", squad_hint.c_str());
+        if (!is_rolling())
+        {
+            for (const auto &problem : role_problems)
+                ImGui::TextColored(Theme::WARNING_TEXT_COLOR, "%s", problem.c_str());
+        }
         ImGui::PopTextWrapPos();
 
         const auto button_width = ImGui::CalcTextSize("Reroll").x + ImGui::GetStyle().FramePadding.x * 2.0f;
         const auto can_reroll = !rolled_boss.name.empty() && !solo_result.has_value() && !is_rolling();
         std::string removed_player;
         constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
-        if (!players.empty() && ImGui::BeginTable("WheelSquadTable", 5, flags, ImVec2(width, 0.0f)))
+        const auto with_roles = Settings::WheelRoles;
+        if (!players.empty() && ImGui::BeginTable(with_roles ? "WheelSquadRoles" : "WheelSquadTable", with_roles ? 6 : 5, flags, ImVec2(width, 0.0f)))
         {
             ImGui::TableSetupColumn("Player", ImGuiTableColumnFlags_WidthStretch);
             ImGui::TableSetupColumn("Sub", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(28.0f));
             ImGui::TableSetupColumn("Can play", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(80.0f));
-            ImGui::TableSetupColumn("Spec", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(128.0f));
+            if (with_roles)
+                ImGui::TableSetupColumn("Role", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(104.0f));
+            ImGui::TableSetupColumn("Spec", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(with_roles ? 208.0f : 128.0f));
             ImGui::TableSetupColumn("##Action", ImGuiTableColumnFlags_WidthFixed, button_width);
             ImGui::TableHeadersRow();
             for (const auto &player : players)
@@ -669,23 +786,31 @@ namespace
                 ImGui::TableNextRow();
                 ImGui::TableNextColumn();
                 ImGui::AlignTextToFramePadding();
+                const auto is_cut_off = ImGui::CalcTextSize(player.name.c_str()).x > ImGui::GetContentRegionAvail().x;
                 ImGui::TextUnformatted(player.name.c_str());
+                if (is_cut_off && ImGui::IsItemHovered())
+                    ImGui::SetTooltip("%s", player.name.c_str());
                 ImGui::TableNextColumn();
                 if (player.subgroup > 0)
                     ImGui::Text("%d", player.subgroup);
                 else if (!is_rolling() && std::ranges::find(added_players, player.name) != added_players.end())
                 {
-                    if (ImGui::Button("x", ImVec2(-FLT_MIN, 0.0f)))
+                    if (Theme::Button("x", ImVec2(-FLT_MIN, 0.0f)))
                         removed_player = player.name;
                     if (ImGui::IsItemHovered())
                         ImGui::SetTooltip("Remove this player");
                 }
                 ImGui::TableNextColumn();
                 render_player_filter(player);
+                if (with_roles)
+                {
+                    ImGui::TableNextColumn();
+                    render_role_choice(player);
+                }
                 ImGui::TableNextColumn();
                 render_player_result(player.name);
                 ImGui::TableNextColumn();
-                if (can_reroll && ImGui::Button("Reroll", ImVec2(-FLT_MIN, 0.0f)))
+                if (can_reroll && Theme::Button("Reroll", ImVec2(-FLT_MIN, 0.0f)))
                     reroll_player(player);
                 ImGui::PopID();
             }
@@ -698,7 +823,7 @@ namespace
         ImGui::SetNextItemWidth(width - button_width - ImGui::GetStyle().ItemSpacing.x);
         const auto submitted = ImGui::InputTextWithHint("##NewWheelPlayer", "Add a player", new_player, sizeof(new_player), ImGuiInputTextFlags_EnterReturnsTrue);
         ImGui::SameLine();
-        if ((ImGui::Button("Add", ImVec2(button_width, 0.0f)) || submitted) && new_player[0] != '\0')
+        if ((Theme::Button("Add", ImVec2(button_width, 0.0f)) || submitted) && new_player[0] != '\0')
         {
             if (std::ranges::find(players, new_player, &BossWheel::Player::name) == players.end())
                 added_players.push_back(new_player);
@@ -743,8 +868,8 @@ void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const
 
     /* the squad is next to the wheels if there is enough space */
     const auto available_width = ImGui::GetContentRegionAvail().x;
-    const auto squad_beside = available_width >= Theme::Scaled(1010.0f);
-    const auto squad_width = squad_beside ? (std::max)(available_width * 0.3f, Theme::Scaled(478.0f)) : (std::min)(available_width, Theme::Scaled(500.0f));
+    const auto squad_beside = available_width >= Theme::Scaled(Settings::WheelRoles ? 1170.0f : 1010.0f);
+    const auto squad_width = squad_beside ? (std::max)(available_width * 0.3f, Theme::Scaled(Settings::WheelRoles ? 662.0f : 478.0f)) : (std::min)(available_width, Theme::Scaled(Settings::WheelRoles ? 680.0f : 500.0f));
     const auto wheels_width = squad_beside ? available_width - squad_width - ImGui::GetStyle().ItemSpacing.x : available_width;
     const auto side_by_side = wheels_width >= Theme::Scaled(500.0f);
     const auto wheel_space = side_by_side ? wheels_width * 0.5f : wheels_width;

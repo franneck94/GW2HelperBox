@@ -37,7 +37,9 @@ namespace Wingman
         std::string name;
         std::string type; // "raid", "strike", "fractal" or "golem"
         std::string icon_url;
-        int wing = 0; // only for raids
+        std::string banner_url; // a wide picture of the place, can be empty
+        int wing = 0;           // only for raids
+        int fractal = 0;        // only for fractals, 1 is Nightmare
         int order = (std::numeric_limits<int>::max)();
     };
 
@@ -87,7 +89,7 @@ namespace Wingman
     {
         std::string global;
         std::map<std::string, std::string> by_category;
-        std::map<BossKey, std::string> damage_by_boss;
+        std::map<BossKey, std::map<std::string, std::string>> by_boss; // also by category
     };
 
     struct RankedPlayer
@@ -98,12 +100,12 @@ namespace Wingman
 
     struct Leaderboard : Answer
     {
-        std::vector<RankedPlayer> players;
+        std::map<std::string, std::vector<RankedPlayer>> by_type; // as in Boss, best first
     };
 
     /* All of them load the data on the first call. */
     const Bosses &AllBosses();
-    /* The ten best of the raid leaderboard in the current patch */
+    /* The 100 best players of raids, strikes, and fractals in the current patch */
     const Leaderboard &TopPlayers();
     const PlayerKills &KillsOf(const std::string &account);
     /* Needs all data of the player, which are some MB. */

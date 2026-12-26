@@ -2,6 +2,7 @@
 #include <array>
 #include <cctype>
 #include <format>
+#include <functional>
 #include <iterator>
 #include <optional>
 #include <string>
@@ -162,4 +163,9 @@ std::string SkinPictures::Url(std::string file)
     BCryptHash(BCRYPT_MD5_ALG_HANDLE, nullptr, 0, reinterpret_cast<unsigned char *>(file.data()), static_cast<unsigned long>(file.size()), hash.data(), static_cast<unsigned long>(hash.size()));
 
     return std::format("https://wiki.guildwars2.com/images/{:x}/{:02x}/{}", hash[0] >> 4, hash[0], HTTPClient::EncodeUrl(file));
+}
+
+std::string SkinPictures::CacheName(const std::string &file)
+{
+    return "picture_" + std::to_string(std::hash<std::string>{}(file));
 }

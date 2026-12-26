@@ -10,6 +10,16 @@ All notable changes to this project will be documented in this file.
 3. Start the game and load the Addon. This will trigger the download of the updated. exe files
 4. Restart the game
 
+## 1.8.0
+
+- Wingman: raids, strikes, and fractals have their own colors, banners, ranks, and Top 10, and each has its own player card to swipe through.
+- Wingman: fractal bosses are grouped by fractal.
+- Roulette: the squad roll also gives out the roles (heal, boon DPS, DPS) with quickness and alacrity in each subgroup, and you can set the role of each player.
+- Fashion: save outfits, share them as a card with pictures, prices, and dyes, and rarity borders on the skin icons.
+- Completions: progress rings for the Wizard's Vault, strikes, raids, bounties, dungeons, and world bosses.
+- Buttons, tabs, and boss cards fade softly, and a line slides to the active tab.
+- Collections: removed the line about how many collections you can afford.
+
 ## 1.7.0
 
 - Completions: strikes, raids, and bounties as cards with boss artwork, raid bounties of the next 7 days, and buttons to share the bounties as text or image.

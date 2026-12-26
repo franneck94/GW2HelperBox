@@ -2,6 +2,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "imgui.h"
@@ -23,8 +24,27 @@ namespace Theme
     std::vector<const char *> Names();
     /* The color of headings in the active theme. */
     const ImVec4 &AccentColor();
+    /* The color of the item borders in the game, neutral for unknown rarities. */
+    ImVec4 RarityColor(std::string_view rarity);
     /* A size in pixels, adapted to the font size of the addon. */
     float Scaled(float pixels);
+
+    /* A value between both colors, 0 is the first one. */
+    ImVec4 Mix(const ImVec4 &from, const ImVec4 &to, float amount);
+    /* Gets closer to the target in each frame. It begins with the start value if the key was not used in the previous frame. */
+    float Animate(ImGuiID key, float target, float start = 0.0f);
+
+    /* Like the ones of ImGui, but the colors fade when the mouse enters or leaves them. */
+    bool Button(const char *label, const ImVec2 &size = ImVec2(0.0f, 0.0f));
+    bool SmallButton(const char *label);
+    bool Checkbox(const char *label, bool *value);
+    bool RadioButton(const char *label, bool is_active);
+    bool Combo(const char *label, int *index, const char *items);
+    bool Combo(const char *label, int *index, const char *const items[], int count);
+    bool BeginCombo(const char *label, const char *preview, ImGuiComboFlags flags = 0);
+    bool CollapsingHeader(const char *label, ImGuiTreeNodeFlags flags = 0);
+    /* A line slides to the active tab. */
+    bool BeginTabItem(const char *label);
 
     /* The font size of the addon. It is only active during the lifetime of this object, as all addons share one font. */
     class FontScale
@@ -79,6 +99,16 @@ namespace Theme
 
     /* A star in the size of the text, filled if it is active. Returns true when it is clicked. */
     bool StarButton(const char *id, bool active);
+
+    /* A ring that fills up, with the numbers inside and the name below. As many next to each other as there is space for. */
+    struct Progress
+    {
+        std::string name;
+        int done = 0;
+        int count = 0;
+        ImVec4 color;
+    };
+    void ProgressRings(const std::vector<Progress> &rings);
 
     struct CoinStyle
     {

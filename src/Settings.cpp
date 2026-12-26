@@ -37,9 +37,12 @@ const char *WHEEL_OPEN_BOSSES_ONLY = "WheelOpenBossesOnly";
 const char *WHEEL_NORMAL_MODE = "WheelNormalMode";
 const char *WHEEL_CHALLENGE_MODE = "WheelChallengeMode";
 const char *FASHION_MALE = "FashionMale";
+const char *SAVED_OUTFITS = "SavedOutfits";
 const char *WINGMAN_PLAYER = "WingmanPlayer";
 const char *WHEEL_EXCLUDED_SPECS = "WheelExcludedSpecs";
 const char *WHEEL_PLAYER_EXCLUDED_SPECS = "WheelPlayerExcludedSpecs";
+const char *WHEEL_ROLES = "WheelRoles";
+const char *WHEEL_PLAYER_ROLES = "WheelPlayerRoles";
 const char *SQUAD_NOTES_SYNC_FOLDER = "SquadNotesSyncFolder";
 const char *SQUAD_NOTES_NAME = "SquadNotesName";
 const char *SQUAD_NOTES_ID = "SquadNotesId";
@@ -146,6 +149,8 @@ namespace Settings
             Settings[WHEEL_CHALLENGE_MODE].get_to<bool>(WheelChallengeMode);
         if (!Settings[FASHION_MALE].is_null())
             Settings[FASHION_MALE].get_to<bool>(FashionMale);
+        if (!Settings[SAVED_OUTFITS].is_null())
+            Settings[SAVED_OUTFITS].get_to<std::vector<SavedOutfit>>(SavedOutfits);
         /* older versions saved an empty name instead of the default player */
         if (Settings[WINGMAN_PLAYER].is_string() && !Settings[WINGMAN_PLAYER].get<std::string>().empty())
             Settings[WINGMAN_PLAYER].get_to<std::string>(WingmanPlayer);
@@ -153,6 +158,10 @@ namespace Settings
             Settings[WHEEL_EXCLUDED_SPECS].get_to<std::set<std::string>>(WheelExcludedSpecs);
         if (!Settings[WHEEL_PLAYER_EXCLUDED_SPECS].is_null())
             Settings[WHEEL_PLAYER_EXCLUDED_SPECS].get_to<std::map<std::string, std::set<std::string>>>(WheelPlayerExcludedSpecs);
+        if (!Settings[WHEEL_ROLES].is_null())
+            Settings[WHEEL_ROLES].get_to<bool>(WheelRoles);
+        if (!Settings[WHEEL_PLAYER_ROLES].is_null())
+            Settings[WHEEL_PLAYER_ROLES].get_to<std::map<std::string, std::string>>(WheelPlayerRoles);
         if (!Settings[SQUAD_NOTES_SYNC_FOLDER].is_null())
             Settings[SQUAD_NOTES_SYNC_FOLDER].get_to<std::string>(SquadNotesSyncFolder);
         if (!Settings[SQUAD_NOTES_NAME].is_null())
@@ -229,9 +238,12 @@ namespace Settings
             Settings[WHEEL_NORMAL_MODE] = WheelNormalMode;
             Settings[WHEEL_CHALLENGE_MODE] = WheelChallengeMode;
             Settings[FASHION_MALE] = FashionMale;
+            Settings[SAVED_OUTFITS] = SavedOutfits;
             Settings[WINGMAN_PLAYER] = WingmanPlayer;
             Settings[WHEEL_EXCLUDED_SPECS] = WheelExcludedSpecs;
             Settings[WHEEL_PLAYER_EXCLUDED_SPECS] = WheelPlayerExcludedSpecs;
+            Settings[WHEEL_ROLES] = WheelRoles;
+            Settings[WHEEL_PLAYER_ROLES] = WheelPlayerRoles;
             Settings[SQUAD_NOTES_SYNC_FOLDER] = SquadNotesSyncFolder;
             Settings[SQUAD_NOTES_NAME] = SquadNotesName;
             Settings[SQUAD_NOTES_ID] = SquadNotesId;
@@ -291,9 +303,12 @@ namespace Settings
     bool WheelNormalMode = false;
     bool WheelChallengeMode = false;
     bool FashionMale = false;
+    std::vector<SavedOutfit> SavedOutfits;
     std::string WingmanPlayer = "Kerkhoven.8264";
     std::set<std::string> WheelExcludedSpecs;
     std::map<std::string, std::set<std::string>> WheelPlayerExcludedSpecs;
+    bool WheelRoles = true;
+    std::map<std::string, std::string> WheelPlayerRoles;
     std::string SquadNotesSyncFolder;
     std::string SquadNotesName;
     std::string SquadNotesId;

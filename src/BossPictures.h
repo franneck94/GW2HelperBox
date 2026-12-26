@@ -8,7 +8,7 @@
 #include "imgui.h"
 #include "nexus/Nexus.h"
 
-/* Pictures about raid and strike bosses to share, for example on Discord. */
+/* Pictures about bosses to share, for example on Discord. */
 namespace BossPictures
 {
     inline const auto RAID_COLOR = ImVec4(0.45f, 0.68f, 0.95f, 1.0f);
@@ -53,6 +53,8 @@ namespace BossPictures
         std::string profession;
         ImVec4 color;
         std::filesystem::path icon;
+        std::string role; // like "Quick Heal", can be empty
+        ImVec4 role_color;
     };
 
     struct Roll

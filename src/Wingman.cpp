@@ -109,7 +109,10 @@ namespace
                 boss.name = text_of(entry, "name");
             boss.type = text_of(entry, "type");
             boss.icon_url = BASE_URL + text_of(entry, "icon");
+            const auto banner = text_of(entry, "bg").empty() ? text_of(entry, "bgCM") : text_of(entry, "bg");
+            boss.banner_url = banner.empty() ? "" : BASE_URL + banner;
             boss.wing = entry.value("wing", boss.wing);
+            boss.fractal = entry.value("fracType", boss.fractal);
             boss.order = entry.value("sort", boss.order);
             bosses.by_id[std::atoi(id.c_str())] = std::move(boss);
         }
@@ -117,19 +120,19 @@ namespace
 
     void parse_leaderboard(Wingman::Leaderboard &leaderboard, const json &data)
     {
-        constexpr auto TOP_PLAYERS = size_t{10};
-
-        /* "*" is the ranking over all specs. Its names have an underscore instead of the dot. */
-        for (const auto &[name, score] : data.at("profession_leaderboard").at("raid").at("*").items())
+        for (const auto *type : {"raid", "strike", "fractal"})
         {
-            auto account = name;
-            if (const auto separator = account.rfind('_'); separator != std::string::npos)
-                account[separator] = '.';
-            leaderboard.players.push_back(Wingman::RankedPlayer{account, score.get<int>()});
+            /* "*" is the ranking over all specs. Its names have an underscore instead of the dot. */
+            auto &players = leaderboard.by_type[type];
+            for (const auto &[name, score] : data.at("profession_leaderboard").at(type).at("*").items())
+            {
+                auto account = name;
+                if (const auto separator = account.rfind('_'); separator != std::string::npos)
+                    account[separator] = '.';
+                players.push_back(Wingman::RankedPlayer{account, score.get<int>()});
+            }
+            std::ranges::stable_sort(players, std::greater{}, &Wingman::RankedPlayer::score);
         }
-        std::ranges::stable_sort(leaderboard.players, std::greater{}, &Wingman::RankedPlayer::score);
-        if (leaderboard.players.size() > TOP_PLAYERS)
-            leaderboard.players.resize(TOP_PLAYERS);
     }
 
     Wingman::KillsByBoss parse_kills_by_boss(const json &data)
@@ -225,7 +228,10 @@ namespace
         for (const auto &category : data.at("ranksByCategory").items())
             player.by_category[category.key()] = text_of(data.at("ranksByCategory"), category.key().c_str());
         for (const auto &[boss, ranks] : data.at("bestPerBoss").items())
-            player.damage_by_boss[parse_boss_key(boss)] = text_of(ranks, "Damage");
+        {
+            for (const auto &category : ranks.items())
+                player.by_boss[parse_boss_key(boss)][category.key()] = text_of(ranks, category.key().c_str());
+        }
     }
 }
 

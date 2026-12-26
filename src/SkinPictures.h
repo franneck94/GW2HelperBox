@@ -36,4 +36,6 @@ namespace SkinPictures
     std::vector<Picture> OfArmorSkin(int skin_id, const Look &look);
 
     std::string Url(std::string file);
+    /* The name of the file for Icons */
+    std::string CacheName(const std::string &file);
 }

@@ -62,9 +62,12 @@ namespace Settings
     extern bool WheelNormalMode;
     extern bool WheelChallengeMode;
     extern bool FashionMale;
+    extern std::vector<SavedOutfit> SavedOutfits;
     extern std::string WingmanPlayer;
     extern std::set<std::string> WheelExcludedSpecs;
     extern std::map<std::string, std::set<std::string>> WheelPlayerExcludedSpecs; // of the other players
+    extern bool WheelRoles;
+    extern std::map<std::string, std::string> WheelPlayerRoles; // a name of SquadRoles::WISHES, the own name is empty
     extern std::string SquadNotesSyncFolder;
     extern std::string SquadNotesName;
     extern std::string SquadNotesId;

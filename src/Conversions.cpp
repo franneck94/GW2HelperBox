@@ -38,7 +38,6 @@ namespace
     const auto ERROR_COLOR = ImVec4(1.0f, 0.6f, 0.2f, 1.0f);
     const auto PROFIT_COLOR = ImVec4(0.4f, 1.0f, 0.4f, 1.0f);
 
-    constexpr auto COIN_ID = 1; // the currency
     constexpr auto ECTO_ID = 19721;
     constexpr std::array SALVAGE_ITEM_IDS = {ECTO_ID, 85016, 84731, 83008}; // always shown, the last three are unidentified gear
     constexpr auto LUCENT_MOTE_ID = 89140;
@@ -304,7 +303,7 @@ namespace
         ImGui::SetNextItemWidth(Theme::Scaled(170.0f));
         auto mode = sell_with_orders ? 1 : 0;
         const char *modes[] = {"Instantly", "With sell orders"};
-        if (ImGui::Combo("##SellMode", &mode, modes, IM_ARRAYSIZE(modes)))
+        if (Theme::Combo("##SellMode", &mode, modes, IM_ARRAYSIZE(modes)))
             sell_with_orders = mode == 1;
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Instantly: to the highest buy orders.\nWith sell orders: for the lowest price of other sellers, but at most twice the highest buy order. This can take long.\nThe trading post tax of 15%% is already deducted.");
@@ -313,7 +312,7 @@ namespace
             ImGui::TextUnformatted("Loading prices...");
         else
         {
-            if (ImGui::Button("Refresh"))
+            if (Theme::Button("Refresh"))
             {
                 request_prices();
                 request_wallet();
@@ -670,18 +669,6 @@ namespace
     }
 }
 
-Conversions::WalletGold Conversions::wallet_gold()
-{
-    update_wallet();
-    const auto coins = wallet.find(COIN_ID);
-    return WalletGold{wallet_future.has_value(), wallet_error, coins != wallet.end() ? coins->second : 0};
-}
-
-void Conversions::refresh_wallet()
-{
-    request_wallet();
-}
-
 void Conversions::render_currency_converter(const float width)
 {
     update_data();
@@ -700,7 +687,7 @@ void Conversions::render_currency_converter(const float width)
     else if (!wallet_error.empty())
         ImGui::TextColored(ERROR_COLOR, "%s (the API key needs the \"wallet\" permission)", wallet_error.c_str());
     else
-        ImGui::Checkbox("Only currencies I have", &only_owned_currencies);
+        Theme::Checkbox("Only currencies I have", &only_owned_currencies);
 
     constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
     if (ImGui::BeginTable("CurrencyTable", 5, flags))

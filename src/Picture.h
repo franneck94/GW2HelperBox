@@ -29,6 +29,9 @@ namespace Picture
     /* The color with another brightness, black is 0 */
     Gdiplus::Color Shade(const ImVec4 &color, float brightness, int alpha = 255);
     void AddRoundedRect(Gdiplus::GraphicsPath &path, const Gdiplus::RectF &rect, float radius);
+    void FillGradient(Gdiplus::Graphics &graphics, const Gdiplus::RectF &rect, const Gdiplus::Color &from, const Gdiplus::Color &to, Gdiplus::LinearGradientMode mode);
+    /* Everything that is painted stays inside the rounded card. */
+    void PaintClipped(Gdiplus::Graphics &graphics, const Gdiplus::RectF &card, float radius, const std::function<void()> &paint);
 
     class Painter
     {

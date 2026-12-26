@@ -154,6 +154,16 @@ struct CharacterInfo
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CharacterInfo, name, race, profession, level, age_seconds,
                                                 created, deaths, inventory_slots, has_inventory, crafting, has_equipment, gathering_tools)
 
+/* Of the Fashion tab, with 0 for slots without a skin */
+struct SavedOutfit
+{
+    std::string name;
+    std::string profession;
+    std::vector<int> skin_ids;
+    std::vector<int> dye_ids; // empty without dyes
+};
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SavedOutfit, name, profession, skin_ids, dye_ids)
+
 /* Of one equipment template */
 struct GearReport
 {

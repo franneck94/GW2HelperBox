@@ -19,7 +19,9 @@
 namespace
 {
     using Picture::Align;
+    using Picture::FillGradient;
     using Picture::MUTED;
+    using Picture::PaintClipped;
     using Picture::Painter;
     using Picture::Shade;
     using Picture::WHITE;
@@ -77,32 +79,25 @@ namespace
         {"Statues of Grenth", "Broken_King.jpg"},
         {"Gate", "The_Key_of_Ahdashim_screenshot_5.jpg"},
         {"Camp", "Mount_Balrior.jpg"},
+        {"Freezie", "Freezie.jpg"},
+        {"Vloxx", "Director_Vloxx.jpg"},
+        /* fractals */
+        {"MAMA", "MAMA.jpg"},
+        {"Siax", "Siax_the_Corrupted.jpg"},
+        {"Ensolyss", "Ensolyss_of_the_Endless_Torment.jpg"},
+        {"Skorvald", "Skorvald_the_Shattered.jpg"},
+        {"Artsariiv", "Artsariiv.jpg"},
+        {"Arkk", "Arkk.jpg"},
+        {"Elemental Ai", "Sorrowful_Spellcaster.jpg"},
+        {"Dark Ai", "Ai,_Keeper_of_the_Peak.jpg"},
+        {"Kanaxai", "Kanaxai,_Scythe_of_House_Aurkus.jpg"},
+        {"Eparch", "Eparch.jpg"},
+        {"Whispering Shadow", "Legendary_Whispering_Shadow.jpg"},
     };
 
     const ImVec4 &type_color(const BossPictures::Boss &boss)
     {
         return boss.is_strike ? BossPictures::STRIKE_COLOR : BossPictures::RAID_COLOR;
-    }
-
-    /* The brush covers a bit more, because it would start again at its borders. */
-    void fill_gradient(Gdiplus::Graphics &graphics, const Gdiplus::RectF &rect, const Gdiplus::Color &from, const Gdiplus::Color &to, const Gdiplus::LinearGradientMode mode)
-    {
-        auto brush_rect = rect;
-        brush_rect.Inflate(1.0f, 1.0f);
-        const auto brush = Gdiplus::LinearGradientBrush(brush_rect, from, to, mode);
-        graphics.FillRectangle(&brush, rect);
-    }
-
-    /* Everything that is painted stays inside the rounded card. */
-    template <typename Paint>
-    void paint_clipped(Gdiplus::Graphics &graphics, const Gdiplus::RectF &card, const float radius, const Paint &paint)
-    {
-        Gdiplus::GraphicsPath path;
-        Picture::AddRoundedRect(path, card, radius);
-        const auto state = graphics.Save();
-        graphics.SetClip(&path, Gdiplus::CombineModeIntersect);
-        paint();
-        graphics.Restore(state);
     }
 
     /* The first letter of the name if there is no artwork */
@@ -111,7 +106,7 @@ namespace
         if (painter.Photo(boss.art, rect))
             return;
         const auto &color = type_color(boss);
-        fill_gradient(graphics, rect, Shade(color, 0.45f), Shade(color, 0.15f), Gdiplus::LinearGradientModeVertical);
+        FillGradient(graphics, rect, Shade(color, 0.45f), Shade(color, 0.15f), Gdiplus::LinearGradientModeVertical);
         const auto size = (std::min)(110.0f, rect.Height * 0.4f);
         painter.Text(boss.name.substr(0, 1), rect.X + rect.Width * 0.5f, rect.Y + rect.Height * 0.5f - size * 0.73f, size, Shade(color, 1.0f), Align::Center);
     }
@@ -162,11 +157,11 @@ namespace
     void draw_bounty(Gdiplus::Graphics &graphics, Painter &painter, const BossPictures::Boss &boss, const Gdiplus::RectF &card)
     {
         constexpr auto RADIUS = 14.0f;
-        paint_clipped(graphics, card, RADIUS, [&]
+        PaintClipped(graphics, card, RADIUS, [&]
                       {
                           draw_art(graphics, painter, boss, card);
                           const auto fade = Gdiplus::RectF(card.X, card.GetBottom() - 130.0f, card.Width, 130.0f);
-                          fill_gradient(graphics, fade, Gdiplus::Color(0, 10, 11, 16), Gdiplus::Color(250, 10, 11, 16), Gdiplus::LinearGradientModeVertical); });
+                          FillGradient(graphics, fade, Gdiplus::Color(0, 10, 11, 16), Gdiplus::Color(250, 10, 11, 16), Gdiplus::LinearGradientModeVertical); });
         painter.Panel(card, RADIUS, Gdiplus::Color(0, 0, 0, 0), Shade(type_color(boss), 0.6f));
         draw_label(painter, boss.is_strike ? "Strike" : "Raid", card.X + 9.0f, card.Y + 9.0f, type_color(boss));
         draw_centered_name(painter, boss.name, card.X + card.Width * 0.5f, card.GetBottom() - 12.0f, card.Width - 20.0f);
@@ -205,11 +200,11 @@ namespace
         constexpr auto LINE_HEIGHT = 19.0f;
         const auto fill = Gdiplus::Color(255, 31, 34, 44);
         painter.Panel(tile, RADIUS, fill, fill);
-        paint_clipped(graphics, tile, RADIUS, [&]
+        PaintClipped(graphics, tile, RADIUS, [&]
                       {
                           const auto art = Gdiplus::RectF(tile.X, tile.Y, ART_WIDTH, tile.Height);
                           draw_art(graphics, painter, boss, art);
-                          fill_gradient(graphics, Gdiplus::RectF(art.X + art.Width * 0.5f, art.Y, art.Width * 0.5f + 1.0f, art.Height),
+                          FillGradient(graphics, Gdiplus::RectF(art.X + art.Width * 0.5f, art.Y, art.Width * 0.5f + 1.0f, art.Height),
                                         Gdiplus::Color(0, fill.GetR(), fill.GetG(), fill.GetB()), fill, Gdiplus::LinearGradientModeHorizontal); });
         painter.Panel(tile, RADIUS, Gdiplus::Color(0, 0, 0, 0), Shade(type_color(boss), 0.6f));
 
@@ -305,14 +300,15 @@ namespace
     {
         constexpr auto RADIUS = 10.0f;
         constexpr auto ICON_SIZE = 40.0f;
-        paint_clipped(graphics, rect, RADIUS, [&]
-                      { fill_gradient(graphics, rect, Shade(player.color, 0.32f), Gdiplus::Color(255, 31, 34, 44), Gdiplus::LinearGradientModeHorizontal); });
+        PaintClipped(graphics, rect, RADIUS, [&]
+                      { FillGradient(graphics, rect, Shade(player.color, 0.32f), Gdiplus::Color(255, 31, 34, 44), Gdiplus::LinearGradientModeHorizontal); });
         painter.Panel(rect, RADIUS, Gdiplus::Color(0, 0, 0, 0), Shade(player.color, 0.55f));
         painter.Icon(player.icon, Gdiplus::RectF(rect.X + 8.0f, rect.Y + (rect.Height - ICON_SIZE) * 0.5f, ICON_SIZE, ICON_SIZE));
         const auto text_x = rect.X + ICON_SIZE + 18.0f;
         const auto max_width = rect.GetRight() - 10.0f - text_x;
         painter.Text(player.name, text_x, rect.Y + 3.0f, 18.0f, WHITE, Align::Left, max_width);
-        painter.Text(player.spec, text_x, rect.Y + 26.0f, 15.0f, Shade(player.color, 1.0f), Align::Left, max_width);
+        const auto role_width = player.role.empty() ? 0.0f : painter.Text(player.role, rect.GetRight() - 10.0f, rect.Y + 26.0f, 15.0f, Shade(player.role_color, 1.0f), Align::Right) + 8.0f;
+        painter.Text(player.spec, text_x, rect.Y + 26.0f, 15.0f, Shade(player.color, 1.0f), Align::Left, max_width - role_width);
     }
 
     /* Instead of the list if the roll is for one player */
@@ -321,9 +317,9 @@ namespace
         constexpr auto RADIUS = 16.0f;
         const auto icon_size = rect.Height - 44.0f;
         const auto icon = Gdiplus::RectF(rect.X + 24.0f, rect.Y + 22.0f, icon_size, icon_size);
-        paint_clipped(graphics, rect, RADIUS, [&]
+        PaintClipped(graphics, rect, RADIUS, [&]
                       {
-                          fill_gradient(graphics, rect, Shade(player.color, 0.30f), Shade(player.color, 0.10f), Gdiplus::LinearGradientModeHorizontal);
+                          FillGradient(graphics, rect, Shade(player.color, 0.30f), Shade(player.color, 0.10f), Gdiplus::LinearGradientModeHorizontal);
                           auto glow_rect = icon;
                           glow_rect.Inflate(icon_size * 0.45f, icon_size * 0.45f);
                           Gdiplus::GraphicsPath circle;
@@ -357,14 +353,14 @@ namespace
         const auto transparent = Gdiplus::Color(0, BACKGROUND.GetR(), BACKGROUND.GetG(), BACKGROUND.GetB());
 
         painter.Panel(card, CARD_RADIUS, BACKGROUND, BACKGROUND);
-        paint_clipped(graphics, card, CARD_RADIUS, [&]
+        PaintClipped(graphics, card, CARD_RADIUS, [&]
                       {
                           const auto art = Gdiplus::RectF(card.X, card.Y, ART_WIDTH, (std::min)(card.Height, MAX_ART_HEIGHT));
                           draw_art(graphics, painter, content.boss, art);
                           const auto side = Gdiplus::RectF(art.X + art.Width * 0.55f, art.Y, art.Width * 0.45f + 1.0f, art.Height);
-                          fill_gradient(graphics, side, transparent, BACKGROUND, Gdiplus::LinearGradientModeHorizontal);
+                          FillGradient(graphics, side, transparent, BACKGROUND, Gdiplus::LinearGradientModeHorizontal);
                           if (art.Height < card.Height)
-                              fill_gradient(graphics, Gdiplus::RectF(art.X, art.GetBottom() - 160.0f, art.Width, 161.0f), transparent, BACKGROUND, Gdiplus::LinearGradientModeVertical); });
+                              FillGradient(graphics, Gdiplus::RectF(art.X, art.GetBottom() - 160.0f, art.Width, 161.0f), transparent, BACKGROUND, Gdiplus::LinearGradientModeVertical); });
         painter.Panel(card, CARD_RADIUS, Gdiplus::Color(0, 0, 0, 0), Shade(content.accent_color, 0.8f));
 
         painter.Text("BOSS ROULETTE", LEFT, 22.0f, 16.0f, Shade(content.accent_color, 1.0f));
@@ -429,7 +425,7 @@ Texture_t *BossPictures::CardTexture(const std::string &name)
                                                const auto area = Gdiplus::RectF(0.0f, 0.0f, static_cast<float>(CARD_WIDTH), static_cast<float>(CARD_HEIGHT));
                                                has_art = painter.Photo(boss.art, area);
                                                const auto fade = Gdiplus::RectF(0.0f, area.Height * 0.5f, area.Width, area.Height * 0.5f);
-                                               fill_gradient(graphics, fade, Gdiplus::Color(0, 10, 11, 16), Gdiplus::Color(245, 10, 11, 16), Gdiplus::LinearGradientModeVertical); });
+                                               FillGradient(graphics, fade, Gdiplus::Color(0, 10, 11, 16), Gdiplus::Color(245, 10, 11, 16), Gdiplus::LinearGradientModeVertical); });
             if (has_art)
                 Icons::Save(card, png);
         }

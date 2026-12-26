@@ -9,7 +9,6 @@
 #include <future>
 #include <iterator>
 #include <map>
-#include <numeric>
 #include <optional>
 #include <ranges>
 #include <string>
@@ -28,44 +27,45 @@
 #include "Icons.h"
 #include "KillProof.h"
 #include "Professions.h"
-#include "RaiderCard.h"
-#include "RaidWings.h"
 #include "Settings.h"
 #include "Shared.h"
 #include "Theme.h"
 #include "Wingman.h"
+#include "WingmanCards.h"
+#include "WingmanContent.h"
 #include "WingmanTab.h"
 
 namespace
 {
+    using WingmanContent::ALL;
+    using WingmanContent::Content;
+    using WingmanContent::FRACTALS;
+    using WingmanContent::GOLEMS;
+    using WingmanContent::Group;
+    using WingmanContent::ModeSuffix;
+    using WingmanContent::RAIDS;
+    using WingmanContent::RankColor;
+    using WingmanContent::SpecsOf;
+    using WingmanContent::STRIKES;
+    using WingmanContent::TotalOf;
+    using WingmanContent::WithSeparators;
+
     constexpr auto SHOWN_SPECS = 10;
     const auto ERROR_COLOR = ImVec4(1.0f, 0.6f, 0.2f, 1.0f);
 
-    struct Content
-    {
-        const char *label;
-        std::string_view type; // empty for raids, strikes and fractals together
-    };
-    constexpr auto CONTENTS = std::array{Content{"All Bosses", ""}, Content{"Raids", "raid"}, Content{"Strikes", "strike"},
-                                         Content{"Fractals", "fractal"}, Content{"Golems", "golem"}};
-    /* Each has its own table, the last one is for bosses that Wingman does not describe. */
-    constexpr auto BOSS_TABLES = std::array{Content{"Raids", "raid"}, Content{"Strikes", "strike"}, Content{"Fractals", "fractal"},
-                                            Content{"Golems", "golem"}, Content{"Other Bosses", ""}};
+    const auto CONTENTS = std::array{ALL, RAIDS, STRIKES, FRACTALS, GOLEMS};
 
-    /* Strikes have no wings, so they are grouped by expansion. */
-    struct StrikeGroup
+    /* Raids and strikes belong together, fractals are something else. */
+    struct Area
     {
-        const char *name;
-        const char *tag;
-        ImVec4 color;
-        std::vector<int> boss_ids;
+        const char *title;
+        std::vector<Content> contents; // each has its own table
     };
-    const auto STRIKE_GROUPS = std::array{
-        StrikeGroup{"The Icebrood Saga", "IBS", ImVec4(0.50f, 0.76f, 0.95f, 1.0f), {22154, 22343, 22492, 22521, 22711}},
-        StrikeGroup{"End of Dragons", "EoD", ImVec4(0.36f, 0.78f, 0.66f, 1.0f), {24033, 23957, 24485, 24375}},
-        StrikeGroup{"Secrets of the Obscure", "SotO", ImVec4(0.88f, 0.76f, 0.42f, 1.0f), {25705, 25989}},
-        StrikeGroup{"Visions of Eternity", "VoE", ImVec4(0.90f, 0.54f, 0.44f, 1.0f), {27124, 28106}},
-        StrikeGroup{"Core Game", "Core", ImVec4(0.76f, 0.79f, 0.84f, 1.0f), {25413, 21333}},
+    const auto AREAS = std::array{
+        Area{"SQUAD OF 10", {RAIDS, STRIKES}},
+        Area{"PARTY OF 5", {FRACTALS}},
+        Area{"TRAINING", {GOLEMS}},
+        Area{"OTHER", {Content{"Other Bosses", "", Theme::SILVER_COLOR}}}, // Wingman does not describe them
     };
 
     struct Tile
@@ -75,22 +75,13 @@ namespace
         ImVec4 color;
     };
 
-    /* A raid wing, or the strikes of an expansion */
-    struct BossGroup
-    {
-        int order = 0;
-        std::string name; // empty for bosses without a group
-        std::string tag;  // short, like "W1"
-        ImVec4 color;
-    };
-
     struct BossRow
     {
         Wingman::BossKey key;
         std::string name;
-        std::string type; // as in Content
+        std::string type; // as in Wingman::Boss
         std::string icon_url;
-        BossGroup group;
+        Group group;
         int order = 0;
         std::vector<Wingman::SpecKills> specs; // most played first
         int kills = 0;
@@ -113,15 +104,6 @@ namespace
 
     int content_index = 0;
     bool all_patches = false;
-
-    struct Card
-    {
-        std::string account; // empty until it is drawn
-        RaiderCard::Content content;
-        std::string texture;
-        bool copied = false;
-        std::string error;
-    } card;
 
     /* The account of the API key */
     struct KeyOwner
@@ -165,74 +147,6 @@ namespace
         ShellExecuteA(nullptr, "open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     }
 
-    std::string with_separators(const int number)
-    {
-        auto text = std::to_string(number);
-        for (auto position = static_cast<int>(text.size()) - 3; position > 0; position -= 3)
-            text.insert(position, ",");
-        return text;
-    }
-
-    int total_of(const std::vector<Wingman::SpecKills> &specs)
-    {
-        return std::accumulate(specs.begin(), specs.end(), 0, [](const int sum, const Wingman::SpecKills &entry)
-                               { return sum + entry.kills; });
-    }
-
-    ImVec4 rank_color(const std::string &rank)
-    {
-        if (rank.starts_with("S"))
-            return Theme::GOLD_COLOR;
-        if (rank.starts_with("A"))
-            return ImVec4(0.55f, 0.85f, 0.5f, 1.0f);
-        if (rank.starts_with("B"))
-            return ImVec4(0.45f, 0.72f, 0.95f, 1.0f);
-        return Theme::MUTED_TEXT_COLOR;
-    }
-
-    /* From SSS to F, a plus is better and a minus is worse */
-    int rank_value(const std::string &rank)
-    {
-        if (rank.empty())
-            return -1;
-        const auto letter = rank.front() == 'S' ? 6 + static_cast<int>(std::ranges::count(rank, 'S')) : 'G' - rank.front();
-        return letter * 3 + (rank.ends_with('+') ? 1 : 0) - (rank.ends_with('-') ? 1 : 0);
-    }
-
-    const char *mode_suffix(const Wingman::Mode mode)
-    {
-        switch (mode)
-        {
-        case Wingman::Mode::Challenge:
-            return " CM";
-        case Wingman::Mode::Legendary:
-            return " LCM";
-        default:
-            return "";
-        }
-    }
-
-    bool is_shown(const Wingman::Bosses &bosses, const int boss_id, const Content &content)
-    {
-        const auto boss = bosses.by_id.find(boss_id);
-        if (boss == bosses.by_id.end())
-            return content.type.empty();
-        const auto &type = boss->second.type;
-        return content.type.empty() ? type == "raid" || type == "strike" || type == "fractal" : type == content.type;
-    }
-
-    /* All bosses together include the golems here, as on the website of Wingman. */
-    std::vector<Wingman::SpecKills> specs_of(const Wingman::PlayerKills &player, const Wingman::Bosses &bosses, const Content &content)
-    {
-        std::vector<int> boss_ids;
-        for (const auto &boss : player.by_boss | std::views::keys)
-        {
-            if (content.type.empty() || is_shown(bosses, boss.id, content))
-                boss_ids.push_back(boss.id);
-        }
-        return Wingman::SpecsAt(player, boss_ids);
-    }
-
     void render_spec(const Specialization &spec)
     {
         Professions::RenderIcon(spec, ImGui::GetTextLineHeight());
@@ -271,9 +185,10 @@ namespace
         ImGui::PopStyleVar();
     }
 
-    void render_ranks(const Wingman::PlayerRanks &ranks)
+    /* The ranks of the chosen content */
+    void render_ranks(const Wingman::PlayerRanks &ranks, const Wingman::Bosses &bosses)
     {
-        if (ranks.is_loading)
+        if (ranks.is_loading || bosses.is_loading)
         {
             ImGui::TextDisabled("Loading the ranks...");
             return;
@@ -284,26 +199,38 @@ namespace
             return;
         }
 
-        std::vector<Tile> tiles{Tile{"Overall", ranks.global, rank_color(ranks.global)}};
-        for (const auto &[category, rank] : ranks.by_category)
+        const auto &content = CONTENTS[content_index];
+        const auto shown = content.type.empty() ? WingmanContent::Ranks{ranks.global, ranks.by_category} : WingmanContent::RanksIn(ranks, bosses, content);
+        if (shown.overall.empty())
+        {
+            ImGui::TextDisabled("Not ranked in %s in the current patch", content.label);
+            return;
+        }
+        std::vector<Tile> tiles{Tile{"Overall", shown.overall, RankColor(shown.overall)}};
+        for (const auto &[category, rank] : shown.by_category)
         {
             if (!rank.empty())
-                tiles.push_back(Tile{category, rank, rank_color(rank)});
+                tiles.push_back(Tile{category, rank, RankColor(rank)});
         }
-        ImGui::TextDisabled("Ranks in the current patch");
+        if (content.type.empty())
+            ImGui::TextDisabled("Ranks in the current patch");
+        else
+            ImGui::TextColored(content.color, "Ranks in %s", content.label);
+        if (ImGui::IsItemHovered() && !content.type.empty())
+            ImGui::SetTooltip("In the current patch, from the ten best bosses of each category");
         render_tiles(tiles);
     }
 
     void render_summary(const Wingman::PlayerKills &player, const Wingman::Bosses &bosses)
     {
-        render_ranks(Wingman::RanksOf(Settings::WingmanPlayer));
+        render_ranks(Wingman::RanksOf(Settings::WingmanPlayer), bosses);
         ImGui::Spacing();
 
         std::vector<Tile> tiles;
         for (const auto &content : CONTENTS)
         {
-            if (const auto kills = total_of(specs_of(player, bosses, content)); kills > 0)
-                tiles.push_back(Tile{content.label, with_separators(kills), ImGui::GetStyleColorVec4(ImGuiCol_Text)});
+            if (const auto kills = TotalOf(SpecsOf(player, bosses, content)); kills > 0)
+                tiles.push_back(Tile{content.label, WithSeparators(kills), content.color});
         }
         if (!tiles.empty())
         {
@@ -322,63 +249,40 @@ namespace
             ImGui::TextColored(ERROR_COLOR, "Wingman says that these kills are outdated.");
     }
 
-    BossGroup group_of(const int boss_id, const Wingman::Boss &boss)
-    {
-        if (boss.type == "raid" && boss.wing > 0)
-        {
-            const auto tag = std::format("W{}", boss.wing);
-            const auto index = static_cast<size_t>(boss.wing) - 1;
-            if (index >= RaidWings::WINGS.size())
-                return BossGroup{boss.wing, std::format("Wing {}", boss.wing), tag, Theme::SILVER_COLOR};
-            return BossGroup{boss.wing, std::format("Wing {} - {}", boss.wing, RaidWings::WINGS[index].name), tag, RaidWings::WINGS[index].color};
-        }
-        if (boss.type == "strike")
-        {
-            const auto group = std::ranges::find_if(STRIKE_GROUPS, [boss_id](const StrikeGroup &entry)
-                                                    { return std::ranges::contains(entry.boss_ids, boss_id); });
-            const auto order = static_cast<int>(group - STRIKE_GROUPS.begin());
-            if (group == STRIKE_GROUPS.end())
-                return BossGroup{order, "Other Strikes", "", Theme::SILVER_COLOR};
-            return BossGroup{order, group->name, group->tag, group->color};
-        }
-        return {};
-    }
-
     std::vector<BossRow> boss_rows(const Wingman::KillsByBoss &kills_by_boss, const Wingman::PlayerRecords &records, const Wingman::PlayerRanks &ranks, const KillProof::Player &proofs, const Wingman::Bosses &bosses)
     {
         std::vector<BossRow> rows;
         for (const auto &[key, specs] : kills_by_boss)
         {
-            if (!is_shown(bosses, key.id, CONTENTS[content_index]))
+            if (!WingmanContent::Contains(CONTENTS[content_index], bosses, key.id))
                 continue;
 
             BossRow row;
             row.key = key;
             if (const auto boss = bosses.by_id.find(key.id); boss != bosses.by_id.end())
             {
-                row.name = boss->second.name;
                 row.type = boss->second.type;
                 row.icon_url = boss->second.icon_url;
-                row.group = group_of(key.id, boss->second);
+                row.group = WingmanContent::GroupOf(key.id, boss->second);
                 row.order = boss->second.order;
             }
             else
-            {
-                row.name = std::format("Boss {}", key.id);
                 row.order = key.id;
-            }
-            row.name += mode_suffix(key.mode);
+            row.name = WingmanContent::NameOf(bosses, key.id) + ModeSuffix(key.mode);
             for (const auto &[spec, kills] : specs)
                 row.specs.push_back(Wingman::SpecKills{spec, kills});
             std::ranges::stable_sort(row.specs, std::greater{}, &Wingman::SpecKills::kills);
-            row.kills = total_of(row.specs);
+            row.kills = TotalOf(row.specs);
             row.proofs = KillProof::ItemsAt(proofs, key);
             for (const auto &item : row.proofs)
                 row.proof_count += item.amount;
             if (const auto record = records.by_boss.find(key); record != records.by_boss.end())
                 row.record = record->second;
-            if (const auto rank = ranks.damage_by_boss.find(key); rank != ranks.damage_by_boss.end())
-                row.rank = rank->second;
+            if (const auto boss_ranks = ranks.by_boss.find(key); boss_ranks != ranks.by_boss.end())
+            {
+                if (const auto damage = boss_ranks->second.find("Damage"); damage != boss_ranks->second.end())
+                    row.rank = damage->second;
+            }
             rows.push_back(std::move(row));
         }
         std::ranges::sort(rows, {}, [](const BossRow &row)
@@ -420,7 +324,7 @@ namespace
             case COLUMN_DPS:
                 return row.record.dps;
             case COLUMN_RANK:
-                return rank_value(row.rank);
+                return WingmanContent::RankValue(row.rank);
             default:
                 return row.record.duration_ms;
             }
@@ -451,7 +355,7 @@ namespace
     void render_proofs(const BossRow &row, const KillProof::Player &proofs)
     {
         if (row.proof_count > 0)
-            ImGui::TextUnformatted(with_separators(row.proof_count).c_str());
+            ImGui::TextUnformatted(WithSeparators(row.proof_count).c_str());
         else
             ImGui::TextDisabled(proofs.is_loading ? "..." : "-");
         if (!ImGui::IsItemHovered() || proofs.is_loading)
@@ -465,7 +369,7 @@ namespace
         else
         {
             for (const auto &item : row.proofs)
-                ImGui::Text("%s: %s", item.name.c_str(), with_separators(item.amount).c_str());
+                ImGui::Text("%s: %s", item.name.c_str(), WithSeparators(item.amount).c_str());
             ImGui::TextDisabled("Of all time, from KillProof.me");
         }
         ImGui::EndTooltip();
@@ -485,15 +389,15 @@ namespace
         ImGui::GetWindowDrawList()->AddRectFilled(start, end, ImGui::GetColorU32(color));
     }
 
-    void render_group_header(const BossGroup &group, const int kills)
+    void render_group_header(const Group &group, const int kills)
     {
         begin_group_row(group.color, 0.26f);
         ImGui::TextUnformatted(group.name.c_str());
         ImGui::TableNextColumn();
-        ImGui::TextUnformatted(with_separators(kills).c_str());
+        ImGui::TextUnformatted(WithSeparators(kills).c_str());
     }
 
-    void render_boss_row(const BossRow &row, const KillProof::Player &proofs, const bool with_ranks, const bool with_tag)
+    void render_boss_row(const BossRow &row, const KillProof::Player &proofs, const bool with_proofs, const bool with_ranks, const bool with_tag)
     {
         const auto size = ImGui::GetTextLineHeight();
         if (row.group.name.empty())
@@ -520,10 +424,13 @@ namespace
         ImGui::TextUnformatted(row.name.c_str());
 
         ImGui::TableNextColumn();
-        ImGui::TextUnformatted(with_separators(row.kills).c_str());
+        ImGui::TextUnformatted(WithSeparators(row.kills).c_str());
 
-        ImGui::TableNextColumn();
-        render_proofs(row, proofs);
+        if (with_proofs)
+        {
+            ImGui::TableNextColumn();
+            render_proofs(row, proofs);
+        }
 
         ImGui::TableNextColumn();
         ImGui::BeginGroup();
@@ -538,7 +445,7 @@ namespace
             {
                 render_spec(*spec);
                 ImGui::SameLine();
-                ImGui::TextDisabled("%s", with_separators(kills).c_str());
+                ImGui::TextDisabled("%s", WithSeparators(kills).c_str());
             }
             ImGui::EndTooltip();
         }
@@ -550,12 +457,12 @@ namespace
             ImGui::SameLine(0.0f, Theme::Scaled(4.0f));
         }
         const auto character = row.record.spec != nullptr ? std::format("{} ({})", row.record.character, row.record.spec->name) : row.record.character;
-        render_log_link(row.record.dps, with_separators(row.record.dps) + "##Dps", row.record.dps_log, character);
+        render_log_link(row.record.dps, WithSeparators(row.record.dps) + "##Dps", row.record.dps_log, character);
 
         if (with_ranks)
         {
             ImGui::TableNextColumn();
-            ImGui::TextColored(rank_color(row.rank), "%s", row.rank.empty() ? "-" : row.rank.c_str());
+            ImGui::TextColored(RankColor(row.rank), "%s", row.rank.empty() ? "-" : row.rank.c_str());
             if (!row.rank.empty() && ImGui::IsItemHovered())
                 ImGui::SetTooltip("Damage rank compared to all players");
         }
@@ -576,16 +483,17 @@ namespace
         return (std::max)(Theme::Scaled(min_width), std::ceil(ImGui::CalcTextSize(name).x + arrow_width));
     }
 
-    void render_boss_table(std::vector<BossRow> rows, const KillProof::Player &proofs, const bool with_ranks)
+    void render_boss_table(std::vector<BossRow> rows, const KillProof::Player &proofs, const bool with_proofs, const bool with_ranks)
     {
         constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_Sortable;
-        if (!ImGui::BeginTable(with_ranks ? "WingmanBosses" : "WingmanBossesAllTime", with_ranks ? 7 : 6, flags))
+        if (!ImGui::BeginTable(with_ranks ? "WingmanBosses" : "WingmanBossesAllTime", 5 + (with_proofs ? 1 : 0) + (with_ranks ? 1 : 0), flags))
             return;
 
         constexpr auto descending = ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_PreferSortDescending;
         ImGui::TableSetupColumn("Boss", ImGuiTableColumnFlags_WidthStretch | ImGuiTableColumnFlags_DefaultSort, 1.1f, COLUMN_BOSS);
         ImGui::TableSetupColumn("Kills", descending, column_width("Kills", 48.0f), COLUMN_KILLS);
-        ImGui::TableSetupColumn("KP", descending, column_width("KP", 48.0f), COLUMN_PROOFS);
+        if (with_proofs)
+            ImGui::TableSetupColumn("KP", descending, column_width("KP", 48.0f), COLUMN_PROOFS);
         ImGui::TableSetupColumn("Most Played", ImGuiTableColumnFlags_WidthStretch, 1.0f, COLUMN_SPEC);
         ImGui::TableSetupColumn("Best DPS", descending, column_width("Best DPS", 76.0f), COLUMN_DPS);
         if (with_ranks)
@@ -605,17 +513,135 @@ namespace
                 render_group_header(row.group, group_kills[row.group.order]);
                 shown_group = row.group.order;
             }
-            render_boss_row(row, proofs, with_ranks, !is_grouped);
+            render_boss_row(row, proofs, with_proofs, with_ranks, !is_grouped);
         }
         ImGui::EndTable();
     }
 
+    /* A title between two lines */
+    void render_area_title(const char *title)
+    {
+        const auto start = ImGui::GetCursorScreenPos();
+        const auto width = ImGui::GetContentRegionAvail().x;
+        const auto text_width = ImGui::CalcTextSize(title).x;
+        const auto height = ImGui::GetTextLineHeight();
+        const auto gap = Theme::Scaled(10.0f);
+        const auto text_x = start.x + (width - text_width) * 0.5f;
+        const auto y = std::floor(start.y + height * 0.5f);
+        const auto color = ImGui::GetColorU32(ImVec4(Theme::MUTED_TEXT_COLOR.x, Theme::MUTED_TEXT_COLOR.y, Theme::MUTED_TEXT_COLOR.z, 0.5f));
+        auto *draw_list = ImGui::GetWindowDrawList();
+        draw_list->AddLine(ImVec2(start.x, y), ImVec2(text_x - gap, y), color);
+        draw_list->AddLine(ImVec2(text_x + text_width + gap, y), ImVec2(start.x + width, y), color);
+        draw_list->AddText(ImVec2(text_x, start.y), ImGui::GetColorU32(Theme::MUTED_TEXT_COLOR), title);
+        ImGui::Dummy(ImVec2(width, height));
+    }
+
+    /* The place of the boss with the most kills, without changing the proportions */
+    void draw_banner_picture(const std::vector<BossRow> &rows, const Wingman::Bosses &bosses, const ImVec2 &start, const ImVec2 &end)
+    {
+        const auto &favorite = *std::ranges::max_element(rows, {}, &BossRow::kills);
+        const auto boss = bosses.by_id.find(favorite.key.id);
+        if (boss == bosses.by_id.end() || boss->second.banner_url.empty())
+            return;
+        const auto *picture = Icons::FromUrl(std::format("wingman_banner_{}", favorite.key.id), boss->second.banner_url);
+        if (picture == nullptr || picture->Resource == nullptr || picture->Width == 0 || picture->Height == 0)
+            return;
+        const auto scale = (std::max)((end.x - start.x) / static_cast<float>(picture->Width), (end.y - start.y) / static_cast<float>(picture->Height));
+        const auto border = ImVec2(0.5f - (end.x - start.x) / scale / static_cast<float>(picture->Width) * 0.5f, 0.5f - (end.y - start.y) / scale / static_cast<float>(picture->Height) * 0.5f);
+        ImGui::GetWindowDrawList()->AddImage(picture->Resource, start, end, border, ImVec2(1.0f - border.x, 1.0f - border.y));
+    }
+
+    /* The title of a table in the color of its content. A click opens or closes the table, returns whether it is open. */
+    bool render_banner(const Content &content, const std::vector<BossRow> &rows, const Wingman::Bosses &bosses)
+    {
+        static std::map<std::string, bool> closed;
+        auto &is_closed = closed[content.label];
+        const auto start = ImGui::GetCursorScreenPos();
+        const auto size = ImVec2(ImGui::GetContentRegionAvail().x, Theme::Scaled(46.0f));
+        const auto end = ImVec2(start.x + size.x, start.y + size.y);
+        if (ImGui::InvisibleButton(content.label, size))
+            is_closed = !is_closed;
+        const auto hover = Theme::Animate(ImGui::GetID(content.label), ImGui::IsItemHovered() ? 1.0f : 0.0f);
+
+        auto *draw_list = ImGui::GetWindowDrawList();
+        draw_banner_picture(rows, bosses, start, end);
+        const auto &color = content.color;
+        const auto left = ImGui::GetColorU32(ImVec4(color.x * 0.34f, color.y * 0.34f, color.z * 0.34f, 0.97f));
+        const auto right = ImGui::GetColorU32(ImVec4(color.x * 0.34f, color.y * 0.34f, color.z * 0.34f, 0.55f - 0.2f * hover));
+        draw_list->AddRectFilledMultiColor(start, end, left, right, right, left);
+        draw_list->AddRectFilled(start, ImVec2(start.x + Theme::Scaled(5.0f), end.y), ImGui::GetColorU32(color));
+        draw_list->AddRect(start, end, ImGui::GetColorU32(ImVec4(color.x, color.y, color.z, 0.45f + 0.55f * hover)));
+
+        const auto font_size = ImGui::GetFontSize();
+        const auto title_size = font_size * 1.35f;
+        const auto center_y = (start.y + end.y) * 0.5f;
+        const auto arrow_x = start.x + Theme::Scaled(20.0f);
+        const auto arrow = Theme::Scaled(5.0f);
+        if (is_closed)
+            draw_list->AddTriangleFilled(ImVec2(arrow_x - arrow * 0.7f, center_y - arrow), ImVec2(arrow_x + arrow, center_y), ImVec2(arrow_x - arrow * 0.7f, center_y + arrow), ImGui::GetColorU32(color));
+        else
+            draw_list->AddTriangleFilled(ImVec2(arrow_x - arrow, center_y - arrow * 0.7f), ImVec2(arrow_x + arrow, center_y - arrow * 0.7f), ImVec2(arrow_x, center_y + arrow), ImGui::GetColorU32(color));
+
+        const auto add_text = [draw_list](const float text_size, const ImVec2 &position, const ImVec4 &text_color, const char *text)
+        {
+            const auto shadow = Theme::Scaled(1.0f);
+            draw_list->AddText(ImGui::GetFont(), text_size, ImVec2(position.x + shadow, position.y + shadow), IM_COL32(0, 0, 0, 200), text);
+            draw_list->AddText(ImGui::GetFont(), text_size, position, ImGui::GetColorU32(text_color), text);
+        };
+        const auto title_x = arrow_x + Theme::Scaled(16.0f);
+        const auto title_width = ImGui::GetFont()->CalcTextSizeA(title_size, FLT_MAX, 0.0f, content.label).x;
+        add_text(title_size, ImVec2(title_x, center_y - title_size * 0.5f), ImVec4(1.0f, 1.0f, 1.0f, 1.0f), content.label);
+
+        auto kills = 0;
+        auto best_dps = 0;
+        for (const auto &row : rows)
+        {
+            kills += row.kills;
+            best_dps = (std::max)(best_dps, row.record.dps);
+        }
+        auto details = std::format("{} kills", WithSeparators(kills));
+        const auto details_end = end.x - Theme::Scaled(12.0f);
+        const auto fits = [&](const std::string &text)
+        { return details_end - ImGui::CalcTextSize(text.c_str()).x > title_x + title_width + Theme::Scaled(12.0f); };
+        if (const auto with_dps = std::format("{}  |  Best DPS {}", details, WithSeparators(best_dps)); best_dps > 0 && fits(with_dps))
+            details = with_dps;
+        if (fits(details))
+            add_text(font_size, ImVec2(details_end - ImGui::CalcTextSize(details.c_str()).x, center_y - font_size * 0.5f), ImVec4(0.92f, 0.93f, 0.96f, 1.0f), details.c_str());
+        return !is_closed;
+    }
+
+    /* A button for each content in its color */
+    void render_content_filter()
+    {
+        const auto spacing = Theme::Scaled(4.0f);
+        const auto line_end = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+        const auto padding = ImGui::GetStyle().FramePadding.x * 2.0f;
+        for (auto index = 0; index < static_cast<int>(CONTENTS.size()); ++index)
+        {
+            const auto &[label, type, color] = CONTENTS[index];
+            if (index > 0 && ImGui::GetItemRectMax().x + spacing + ImGui::CalcTextSize(label).x + padding <= line_end)
+                ImGui::SameLine(0.0f, spacing);
+            const auto is_active = index == content_index;
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(color.x, color.y, color.z, is_active ? 0.45f : 0.10f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(color.x, color.y, color.z, is_active ? 0.55f : 0.30f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(color.x, color.y, color.z, 0.60f));
+            ImGui::PushStyleColor(ImGuiCol_Text, is_active ? ImVec4(1.0f, 1.0f, 1.0f, 1.0f) : color);
+            if (Theme::Button(label))
+            {
+                content_index = index;
+                WingmanCards::Show(type);
+            }
+            ImGui::PopStyleColor(4);
+        }
+    }
+
     void render_bosses(const Wingman::PlayerKills &player, const Wingman::Bosses &bosses)
     {
-        if (ImGui::RadioButton("Current Patch", !all_patches))
+        render_content_filter();
+        if (Theme::RadioButton("Current Patch", !all_patches))
             all_patches = false;
         ImGui::SameLine();
-        if (ImGui::RadioButton("All Time", all_patches))
+        if (Theme::RadioButton("All Time", all_patches))
             all_patches = true;
 
         const auto &records = Wingman::RecordsOf(Settings::WingmanPlayer, all_patches);
@@ -644,150 +670,39 @@ namespace
         }
 
         ImGui::BeginChild("##BossTables");
-        for (const auto &[label, type] : BOSS_TABLES)
+        for (const auto &[title, contents] : AREAS)
         {
-            std::vector<BossRow> table_rows;
-            std::ranges::copy_if(rows, std::back_inserter(table_rows), [type](const BossRow &row)
-                                 { return row.type == type; });
-            if (table_rows.empty())
-                continue;
+            auto has_title = false;
+            for (const auto &content : contents)
+            {
+                std::vector<BossRow> table_rows;
+                std::ranges::copy_if(rows, std::back_inserter(table_rows), [&content](const BossRow &row)
+                                     { return row.type == content.type; });
+                if (table_rows.empty())
+                    continue;
+                if (!has_title)
+                    render_area_title(title);
+                has_title = true;
+                if (!render_banner(content, table_rows, bosses))
+                    continue;
 
-            ImGui::PushStyleColor(ImGuiCol_Text, Theme::AccentColor());
-            const auto is_open = ImGui::CollapsingHeader(label, ImGuiTreeNodeFlags_DefaultOpen);
-            ImGui::PopStyleColor();
-            if (!is_open)
-                continue;
-            ImGui::PushID(label);
-            render_boss_table(std::move(table_rows), proofs, !all_patches); /* the ranks are only known for the current patch */
-            ImGui::PopID();
-            ImGui::Spacing();
+                /* a line in the color of the content holds the table and its title together */
+                const auto line_start = ImGui::GetItemRectMin().x;
+                const auto line_top = ImGui::GetItemRectMax().y;
+                const auto indent = Theme::Scaled(10.0f);
+                ImGui::Indent(indent);
+                ImGui::PushID(content.label);
+                /* only raids and strikes have kill proofs, and the ranks are only known for the current patch */
+                render_boss_table(std::move(table_rows), proofs, content.type == RAIDS.type || content.type == STRIKES.type, !all_patches);
+                ImGui::PopID();
+                ImGui::Unindent(indent);
+                ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(line_start, line_top), ImVec2(line_start + Theme::Scaled(5.0f), ImGui::GetItemRectMax().y), ImGui::GetColorU32(content.color));
+                ImGui::Spacing();
+            }
+            if (has_title)
+                ImGui::Dummy(ImVec2(0.0f, Theme::Scaled(8.0f)));
         }
         ImGui::EndChild();
-    }
-
-    /* Returns false as long as something is loading. */
-    bool collect_card(const Wingman::PlayerKills &player, const Wingman::Bosses &bosses, RaiderCard::Content &content)
-    {
-        const auto &ranks = Wingman::RanksOf(Settings::WingmanPlayer);
-        const auto &records = Wingman::RecordsOf(Settings::WingmanPlayer, true);
-        if (bosses.is_loading || ranks.is_loading || records.is_loading)
-            return false;
-
-        content.account = Settings::WingmanPlayer;
-        content.rank = RaiderCard::Rank{"RANK", ranks.global, rank_color(ranks.global)};
-        for (const auto &[category, rank] : ranks.by_category)
-        {
-            if (!rank.empty())
-                content.category_ranks.push_back(RaiderCard::Rank{category, rank, rank_color(rank)});
-        }
-
-        auto is_complete = true;
-        const auto specs = specs_of(player, bosses, CONTENTS.front());
-        if (!specs.empty())
-        {
-            const auto &main_spec = *specs.front().spec;
-            const auto total = total_of(specs);
-            content.spec = main_spec.name;
-            content.spec_color = Professions::Find(main_spec.profession)->color;
-            content.spec_details = std::format("{:.0f}% of {} kills", 100.0f * static_cast<float>(specs.front().kills) / static_cast<float>(total), with_separators(total));
-            is_complete = Professions::LoadPicture(main_spec, content.spec_icon) && is_complete;
-        }
-
-        std::map<int, int> kills;
-        for (const auto &[key, boss_specs] : player.by_boss)
-        {
-            if (is_shown(bosses, key.id, CONTENTS.front()))
-                kills[key.id] += std::ranges::fold_left(boss_specs | std::views::values, 0, std::plus{});
-        }
-        const auto name_of = [&bosses](const int boss_id)
-        {
-            const auto boss = bosses.by_id.find(boss_id);
-            return boss != bosses.by_id.end() ? boss->second.name : std::format("Boss {}", boss_id);
-        };
-        if (const auto signature = std::ranges::max_element(kills, {}, [](const auto &entry)
-                                                            { return entry.second; });
-            signature != kills.end())
-        {
-            const auto &[boss_id, count] = *signature;
-            const auto boss_specs = Wingman::SpecsAt(player, {boss_id});
-            auto row = RaiderCard::Row{"SIGNATURE BOSS", name_of(boss_id), std::format("kills, mostly as {}", boss_specs.front().spec->name), with_separators(count), {}};
-            if (const auto boss = bosses.by_id.find(boss_id); boss != bosses.by_id.end())
-                is_complete = Icons::Load(std::format("wingman_{}", boss_id), boss->second.icon_url, row.icon) && is_complete;
-            content.rows.push_back(std::move(row));
-        }
-
-        const std::pair<const Wingman::BossKey, Wingman::BossRecord> *best = nullptr;
-        for (const auto &entry : records.by_boss)
-        {
-            if (is_shown(bosses, entry.first.id, CONTENTS.front()) && entry.second.spec != nullptr && (best == nullptr || entry.second.dps > best->second.dps))
-                best = &entry;
-        }
-        if (best != nullptr && best->second.dps > 0)
-        {
-            const auto &[key, record] = *best;
-            auto row = RaiderCard::Row{"BEST DPS", name_of(key.id) + mode_suffix(key.mode), std::format("as {}", record.spec->name), with_separators(record.dps), {}};
-            is_complete = Professions::LoadPicture(*record.spec, row.icon) && is_complete;
-            content.rows.push_back(std::move(row));
-        }
-        return is_complete;
-    }
-
-    void render_card_content(const Wingman::PlayerKills &player, const Wingman::Bosses &bosses)
-    {
-        if (card.account != Settings::WingmanPlayer)
-        {
-            RaiderCard::Content content;
-            if (!collect_card(player, bosses, content))
-            {
-                ImGui::TextDisabled("Drawing the card...");
-                return;
-            }
-            card = Card{.account = Settings::WingmanPlayer, .content = content};
-            if (content.spec.empty())
-                card.error = "This player has no kills on Wingman.";
-            else if (auto png = RaiderCard::Draw(content); png.empty())
-                card.error = "The card could not be drawn.";
-            else
-            {
-                card.texture = std::format("GW2HB_CARD_{:x}", std::hash<std::string>{}(png));
-                Globals::APIDefs->Textures_LoadFromMemory(card.texture.c_str(), png.data(), png.size(), nullptr);
-            }
-        }
-        if (!card.error.empty())
-        {
-            ImGui::TextColored(ERROR_COLOR, "%s", card.error.c_str());
-            return;
-        }
-
-        if (ImGui::Button("Copy Picture"))
-            card.copied = RaiderCard::Copy(card.content);
-        ImGui::SameLine();
-        ImGui::TextDisabled(card.copied ? "Copied! Paste it with Ctrl+V." : "For Discord");
-
-        /* without the scrollbar, as it would come and go with the height of the picture */
-        const auto available_width = ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x * 2.0f;
-        const auto width = (std::min)(available_width, Theme::Scaled(330.0f));
-        const auto size = ImVec2(width, width * static_cast<float>(RaiderCard::HEIGHT) / static_cast<float>(RaiderCard::WIDTH));
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (available_width - width) * 0.5f);
-        const auto *texture = Globals::APIDefs->Textures_Get(card.texture.c_str());
-        if (texture != nullptr && texture->Resource != nullptr)
-            ImGui::Image(texture->Resource, size);
-        else
-            ImGui::Dummy(size);
-    }
-
-    void render_content_combo()
-    {
-        ImGui::SetNextItemWidth(Theme::Scaled(110.0f));
-        if (ImGui::BeginCombo("##WingmanContent", CONTENTS[content_index].label))
-        {
-            for (auto index = 0; index < static_cast<int>(CONTENTS.size()); ++index)
-            {
-                if (ImGui::Selectable(CONTENTS[index].label, index == content_index))
-                    content_index = index;
-            }
-            ImGui::EndCombo();
-        }
     }
 
     struct Pick
@@ -857,20 +772,30 @@ namespace
         if (!members.empty() && begin_picks(std::format("Squad ({})###Squad", members.size()), members.size() <= RAID_SQUAD_SIZE))
             render_picks("##SquadPicks", members);
 
-        if (begin_picks("Top 10 in Raids", true))
+        /* the best raiders if all content is shown */
+        constexpr auto TOP_PLAYERS = size_t{10};
+        const auto &chosen = CONTENTS[content_index];
+        const auto &leaderboard = chosen.type == STRIKES.type || chosen.type == FRACTALS.type ? chosen : RAIDS;
+        ImGui::PushStyleColor(ImGuiCol_Text, leaderboard.color);
+        const auto is_open = begin_picks(std::format("Top 10 in {}###Top", leaderboard.label), true);
+        ImGui::PopStyleColor();
+        if (is_open)
         {
             const auto &top = Wingman::TopPlayers();
+            const auto players = top.by_type.find(std::string{leaderboard.type});
             if (top.is_loading)
                 ImGui::TextDisabled("Loading the players...");
             else if (!top.error.empty())
                 ImGui::TextDisabled("%s", top.error.c_str());
-            else if (top.players.empty())
+            else if (players == top.by_type.end() || players->second.empty())
                 ImGui::TextDisabled("Wingman has no ranking for this patch yet.");
-
-            std::vector<Pick> best;
-            for (const auto &player : top.players)
-                best.push_back(Pick{std::format("{}.", best.size() + 1), player.account});
-            render_picks("##TopPicks", best);
+            else
+            {
+                std::vector<Pick> best;
+                for (const auto &player : players->second | std::views::take(TOP_PLAYERS))
+                    best.push_back(Pick{std::format("{}.", best.size() + 1), player.account});
+                render_picks("##TopPicks", best);
+            }
         }
         ImGui::Separator();
     }
@@ -900,7 +825,7 @@ namespace
         ImGui::SetNextItemWidth(Theme::Scaled(180.0f));
         const auto submitted = ImGui::InputTextWithHint("##WingmanPlayer", "Player, like Name.1234", account, sizeof(account), ImGuiInputTextFlags_EnterReturnsTrue);
         ImGui::SameLine();
-        if ((ImGui::Button("Show") || submitted) && account[0] != '\0')
+        if ((Theme::Button("Show") || submitted) && account[0] != '\0')
             show_player(account);
     }
 
@@ -914,7 +839,7 @@ namespace
         ImGui::TableSetupColumn("Kills", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(55.0f));
         ImGui::TableSetupColumn("Share", ImGuiTableColumnFlags_WidthStretch, 1.0f);
         ImGui::TableHeadersRow();
-        const auto total = total_of(specs);
+        const auto total = TotalOf(specs);
         const auto render_row = [total](const Specialization *spec, const std::string &name, const int kills)
         {
             const auto share = static_cast<float>(kills) / static_cast<float>(total);
@@ -926,7 +851,7 @@ namespace
             else
                 ImGui::TextColored(color, "%s", name.c_str());
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(with_separators(kills).c_str());
+            ImGui::TextUnformatted(WithSeparators(kills).c_str());
             ImGui::TableNextColumn();
             ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(color.x * 0.65f, color.y * 0.65f, color.z * 0.65f, 1.0f));
             ImGui::ProgressBar(share, ImVec2(-FLT_MIN, ImGui::GetTextLineHeight()), std::format("{:.0f}%", share * 100.0f).c_str());
@@ -966,18 +891,17 @@ void WingmanTab::Render(const std::string &own_account, const std::vector<std::s
                         ImGui::TextWrapped("Pick a player or enter an account name to see the statistics of this player on GW2 Wingman.");
                         return;
                     }
-                    if (ImGui::Button("Refresh"))
+                    if (Theme::Button("Refresh"))
                     {
                         Wingman::Forget(account);
                         KillProof::Forget(account);
-                        card.account.clear();
+                        WingmanCards::Forget();
                         if (key_owner.account.empty())
                             key_owner.key.clear();
                     }
                     ImGui::SameLine();
-                    if (ImGui::Button("Open Profile"))
+                    if (Theme::Button("Open Profile"))
                         open_url(Wingman::ProfileUrl(account));
-                    render_content_combo();
 
                     const auto &player = Wingman::KillsOf(account);
                     if (player.is_loading)
@@ -998,8 +922,8 @@ void WingmanTab::Render(const std::string &own_account, const std::vector<std::s
         return;
 
     const auto &bosses = Wingman::AllBosses();
-    render_card("Raider Card", width, card_height, [&]
-                { render_card_content(player, bosses); });
+    render_card("Player Cards", width, card_height, [&]
+                { WingmanCards::Render(player, bosses); });
 
     if (side_by_side)
         ImGui::SetCursorPos(ImVec2(start.x + width + ImGui::GetStyle().ItemSpacing.x, start.y));
@@ -1008,7 +932,7 @@ void WingmanTab::Render(const std::string &own_account, const std::vector<std::s
     Theme::BeginCard("Bosses", ImVec2(0.0f, height));
     render_bosses(player, bosses);
     Theme::EndCard();
-    if (const auto specs = specs_of(player, bosses, CONTENTS[content_index]); !specs.empty())
+    if (const auto specs = SpecsOf(player, bosses, CONTENTS[content_index]); !specs.empty())
         render_card("Most Played Specs", 0.0f, specs_height, [&]
                     { render_specs(specs); });
     ImGui::EndGroup();

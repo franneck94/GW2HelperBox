@@ -3,9 +3,11 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdlib>
+#include <format>
 #include <numbers>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 
@@ -113,6 +115,67 @@ namespace
         double time = -CHANGE_SECONDS;
     };
     std::unordered_map<ImGuiID, Change> changes;
+
+    struct Animation
+    {
+        float value;
+        int frame; // the last one in which it was used
+    };
+    std::unordered_map<ImGuiID, Animation> animations;
+
+    /* From 0 to 1 while the mouse is over the item, and back to 0 afterwards */
+    float hover_amount(const ImGuiID item)
+    {
+        return Theme::Animate(item, ImGui::GetCurrentContext()->HoveredIdPreviousFrame == item ? 1.0f : 0.0f);
+    }
+
+    /* Each color changes into the next one, render has to use both. */
+    template <size_t Count>
+    bool render_fading(const char *label, const std::array<std::pair<ImGuiCol, ImGuiCol>, Count> &colors, const auto &render)
+    {
+        const auto amount = hover_amount(ImGui::GetID(label));
+        for (const auto &[normal, hovered] : colors)
+        {
+            const auto color = Theme::Mix(ImGui::GetStyleColorVec4(normal), ImGui::GetStyleColorVec4(hovered), amount);
+            ImGui::PushStyleColor(normal, color);
+            ImGui::PushStyleColor(hovered, color);
+        }
+        const auto result = render();
+        ImGui::PopStyleColor(static_cast<int>(Count) * 2);
+        return result;
+    }
+
+    using ColorPair = std::pair<ImGuiCol, ImGuiCol>;
+    constexpr std::array BUTTON_COLORS = {ColorPair{ImGuiCol_Button, ImGuiCol_ButtonHovered}};
+    constexpr std::array FRAME_COLORS = {ColorPair{ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered}};
+    constexpr std::array COMBO_COLORS = {ColorPair{ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered}, ColorPair{ImGuiCol_Button, ImGuiCol_ButtonHovered}};
+    constexpr std::array HEADER_COLORS = {ColorPair{ImGuiCol_Header, ImGuiCol_HeaderHovered}};
+    const auto DONE_COLOR = ImVec4(0.40f, 0.85f, 0.45f, 1.0f);
+
+    void draw_ring(const Theme::Progress &progress, const ImVec2 &center, const float radius)
+    {
+        constexpr auto TOP = -std::numbers::pi_v<float> * 0.5f;
+        constexpr auto SEGMENTS = 48;
+        const auto thickness = Theme::Scaled(6.0f);
+        const auto share = static_cast<float>(progress.done) / static_cast<float>(progress.count);
+        const auto amount = Theme::Animate(ImGui::GetID(progress.name.c_str()), share);
+        const auto color = ImGui::GetColorU32(progress.done >= progress.count ? DONE_COLOR : progress.color);
+
+        auto *draw_list = ImGui::GetWindowDrawList();
+        draw_list->AddCircle(center, radius, ImGui::GetColorU32(ImGuiCol_FrameBgActive, 0.7f), SEGMENTS, thickness);
+        if (amount > 0.0f)
+        {
+            const auto end = TOP + std::numbers::pi_v<float> * 2.0f * amount;
+            draw_list->PathArcTo(center, radius, TOP, end, SEGMENTS);
+            draw_list->PathStroke(color, false, thickness);
+            for (const auto angle : {TOP, end})
+                draw_list->AddCircleFilled(ImVec2(center.x + std::cos(angle) * radius, center.y + std::sin(angle) * radius), thickness * 0.5f, color, 12);
+        }
+
+        const auto text = std::format("{}/{}", progress.done, progress.count);
+        const auto text_size = ImGui::CalcTextSize(text.c_str());
+        draw_list->AddText(ImVec2(center.x - text_size.x * 0.5f, center.y - text_size.y * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), text.c_str());
+    }
 }
 
 std::vector<const char *> Theme::Names()
@@ -128,6 +191,134 @@ std::vector<const char *> Theme::Names()
 const ImVec4 &Theme::AccentColor()
 {
     return accent_color;
+}
+
+ImVec4 Theme::RarityColor(const std::string_view rarity)
+{
+    static const std::unordered_map<std::string_view, ImVec4> COLORS = {
+        {"Fine", ImVec4(0.38f, 0.64f, 0.85f, 1.0f)},
+        {"Masterwork", ImVec4(0.10f, 0.72f, 0.20f, 1.0f)},
+        {"Rare", ImVec4(0.99f, 0.82f, 0.04f, 1.0f)},
+        {"Exotic", ImVec4(1.00f, 0.55f, 0.02f, 1.0f)},
+        {"Ascended", ImVec4(0.98f, 0.24f, 0.55f, 1.0f)},
+        {"Legendary", ImVec4(0.55f, 0.25f, 0.95f, 1.0f)},
+    };
+    const auto color = COLORS.find(rarity);
+    return color != COLORS.end() ? color->second : ImVec4(0.50f, 0.54f, 0.60f, 1.0f);
+}
+
+ImVec4 Theme::Mix(const ImVec4 &from, const ImVec4 &to, const float amount)
+{
+    return ImLerp(from, to, amount);
+}
+
+float Theme::Animate(const ImGuiID key, const float target, const float start)
+{
+    constexpr auto SPEED = 14.0f; // nearly there after 0.2 seconds
+    constexpr auto TOLERANCE = 0.002f;
+    const auto frame = ImGui::GetFrameCount();
+    auto &animation = animations.try_emplace(key, Animation{start, frame}).first->second;
+    if (animation.frame < frame - 1)
+        animation.value = start;
+    if (animation.frame != frame)
+        animation.value += (target - animation.value) * (1.0f - std::exp(-ImGui::GetIO().DeltaTime * SPEED));
+    if (std::abs(target - animation.value) < TOLERANCE)
+        animation.value = target;
+    animation.frame = frame;
+    return animation.value;
+}
+
+bool Theme::Button(const char *label, const ImVec2 &size)
+{
+    return render_fading(label, BUTTON_COLORS, [&]
+                         { return ImGui::Button(label, size); });
+}
+
+bool Theme::SmallButton(const char *label)
+{
+    return render_fading(label, BUTTON_COLORS, [&]
+                         { return ImGui::SmallButton(label); });
+}
+
+bool Theme::Checkbox(const char *label, bool *value)
+{
+    return render_fading(label, FRAME_COLORS, [&]
+                         { return ImGui::Checkbox(label, value); });
+}
+
+bool Theme::RadioButton(const char *label, const bool is_active)
+{
+    return render_fading(label, FRAME_COLORS, [&]
+                         { return ImGui::RadioButton(label, is_active); });
+}
+
+bool Theme::Combo(const char *label, int *index, const char *items)
+{
+    return render_fading(label, COMBO_COLORS, [&]
+                         { return ImGui::Combo(label, index, items); });
+}
+
+bool Theme::Combo(const char *label, int *index, const char *const items[], const int count)
+{
+    return render_fading(label, COMBO_COLORS, [&]
+                         { return ImGui::Combo(label, index, items, count); });
+}
+
+bool Theme::BeginCombo(const char *label, const char *preview, const ImGuiComboFlags flags)
+{
+    return render_fading(label, COMBO_COLORS, [&]
+                         { return ImGui::BeginCombo(label, preview, flags); });
+}
+
+bool Theme::CollapsingHeader(const char *label, const ImGuiTreeNodeFlags flags)
+{
+    return render_fading(label, HEADER_COLORS, [&]
+                         { return ImGui::CollapsingHeader(label, flags); });
+}
+
+bool Theme::BeginTabItem(const char *label)
+{
+    const auto *tab_bar = ImGui::GetCurrentContext()->CurrentTabBar;
+    const auto was_active = tab_bar->VisibleTabId == ImGui::GetID(label);
+    const auto is_focused = (tab_bar->Flags & ImGuiTabBarFlags_IsFocused) != 0;
+    const auto normal = was_active ? (is_focused ? ImGuiCol_TabActive : ImGuiCol_TabUnfocusedActive) : (is_focused ? ImGuiCol_Tab : ImGuiCol_TabUnfocused);
+    const auto is_active = render_fading(label, std::array{ColorPair{normal, ImGuiCol_TabHovered}}, [&]
+                                         { return ImGui::BeginTabItem(label); });
+    if (!is_active)
+        return false;
+
+    const auto window_x = ImGui::GetWindowPos().x;
+    const auto start = ImGui::GetItemRectMin().x - window_x;
+    const auto end = ImGui::GetItemRectMax().x - window_x;
+    const auto left = window_x + Animate(tab_bar->ID, start, start);
+    const auto right = window_x + Animate(tab_bar->ID + 1, end, end);
+    const auto bottom = ImGui::GetItemRectMax().y;
+    ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(left, bottom - Scaled(2.5f)), ImVec2(right, bottom), ImGui::GetColorU32(accent_color), 1.0f);
+    return true;
+}
+
+void Theme::ProgressRings(const std::vector<Progress> &rings)
+{
+    const auto radius = Scaled(30.0f);
+    const auto ring_height = radius * 2.0f + Scaled(8.0f);
+    auto cell_width = ring_height;
+    for (const auto &ring : rings)
+        cell_width = (std::max)(cell_width, ImGui::CalcTextSize(ring.name.c_str()).x);
+
+    const auto spacing = Scaled(16.0f);
+    const auto line_end = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+    ImGui::PushID("ProgressRings");
+    for (const auto &ring : rings)
+    {
+        if (&ring != &rings.front() && ImGui::GetItemRectMax().x + spacing + cell_width <= line_end)
+            ImGui::SameLine(0.0f, spacing);
+        const auto start = ImGui::GetCursorScreenPos();
+        const auto text_offset = (cell_width - ImGui::CalcTextSize(ring.name.c_str()).x) * 0.5f;
+        ImGui::Dummy(ImVec2(cell_width, ring_height + ImGui::GetTextLineHeight() + Scaled(4.0f)));
+        draw_ring(ring, ImVec2(start.x + cell_width * 0.5f, start.y + ring_height * 0.5f), radius);
+        ImGui::GetWindowDrawList()->AddText(ImVec2(start.x + text_offset, start.y + ring_height + Scaled(2.0f)), ImGui::GetColorU32(MUTED_TEXT_COLOR), ring.name.c_str());
+    }
+    ImGui::PopID();
 }
 
 float Theme::Scaled(const float pixels)

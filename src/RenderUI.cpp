@@ -505,7 +505,7 @@ void RenderUI::render_profit_calculator(const float width)
     render_price_input("Buy Price", buy_price);
     render_price_input("Sell Price", sell_price);
 
-    if (ImGui::Button("Calculate"))
+    if (Theme::Button("Calculate"))
     {
         (void)Globals::APIDefs->Log(LOGL_DEBUG, Globals::ADDON_NAME, "Calculating profit...");
         profit_total = static_cast<int>(sell_price.total() * TAX_RATE - buy_price.total());
@@ -661,7 +661,7 @@ void RenderUI::render_gem_gold_calculator(const float width)
     Theme::BeginCard("Gem <-> Gold Exchange", ImVec2(width, Theme::CardHeight(2, 2)));
 
     render_amount_input("Gold", "##exchange-gold", gold_input, sizeof(gold_input));
-    if (ImGui::Button("Convert to Gems"))
+    if (Theme::Button("Convert to Gems"))
     {
         const long long copper = (std::max)(0LL, atoll(gold_input) * 10000LL);
         const auto url = L"https://api.guildwars2.com/v2/commerce/exchange/coins?quantity=" + std::to_wstring(copper);
@@ -672,7 +672,7 @@ void RenderUI::render_gem_gold_calculator(const float width)
         ImGui::TextColored(Theme::GOLD_COLOR, "%s", gold_to_gems_result.c_str());
 
     render_amount_input("Gems", "##exchange-gems", gems_input, sizeof(gems_input));
-    if (ImGui::Button("Convert to Gold"))
+    if (Theme::Button("Convert to Gold"))
     {
         const long long gems = (std::max)(0LL, atoll(gems_input));
         const auto url = L"https://api.guildwars2.com/v2/commerce/exchange/gems?quantity=" + std::to_wstring(gems);
@@ -780,7 +780,7 @@ void RenderUI::render_top_controls(Data &data, std::chrono::steady_clock::time_p
 
     if (data.loaded)
     {
-        if (ImGui::Button(refresh_button_label))
+        if (Theme::Button(refresh_button_label))
         {
             data.loaded = false;
             data.requested = false;
@@ -808,7 +808,7 @@ void RenderUI::render_top_controls(Data &data, std::chrono::steady_clock::time_p
     ImGui::InputInt("##NumForges", &num_forges, 1, 250);
 
     ImGui::SameLine();
-    if (ImGui::Button(forge_button_label))
+    if (Theme::Button(forge_button_label))
     {
         const auto forge_exe_path = (Globals::AddonPath / "GW2_Forge.exe").string();
         const auto forge_args = "-n " + std::to_string(num_forges);
@@ -825,7 +825,7 @@ void RenderUI::render_top_controls(Data &data, std::chrono::steady_clock::time_p
     ImGui::InputInt("##Clicks", &num_clicks, 1, 1000);
 
     ImGui::SameLine();
-    if (ImGui::Button(clicker_button_label))
+    if (Theme::Button(clicker_button_label))
     {
         const auto clicker_exe_path = (Globals::AddonPath / "GW2_AutoClicker.exe").string();
         const auto clicker_args = std::to_string(num_clicks);

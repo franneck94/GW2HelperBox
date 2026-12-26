@@ -441,13 +441,13 @@ namespace
     void render_copy_buttons(CopyState &state, const GetText &get_text, const CopyImage &copy_image)
     {
         constexpr auto COPIED = "Copied! Paste it with Ctrl+V.";
-        if (ImGui::Button("Copy Text"))
+        if (Theme::Button("Copy Text"))
         {
             ImGui::SetClipboardText(get_text().c_str());
             state = CopyState{false, COPIED};
         }
         ImGui::SameLine();
-        if (ImGui::Button("Copy Image"))
+        if (Theme::Button("Copy Image"))
             state.is_image_requested = true;
         ImGui::SameLine();
         ImGui::TextDisabled("%s", state.is_image_requested ? "Loading the pictures..." : state.status);
@@ -530,7 +530,7 @@ namespace
     {
         constexpr auto SHOWN_DAYS = 7;
         ImGui::SetNextItemOpen(false, ImGuiCond_Once);
-        if (!ImGui::CollapsingHeader("Raid Bounties of the Next 7 Days"))
+        if (!Theme::CollapsingHeader("Raid Bounties of the Next 7 Days"))
             return;
 
         std::vector<std::chrono::sys_days> days;
@@ -579,35 +579,45 @@ namespace
         return BossCards::Card{encounter_name(event_id, name), is_today ? "Today" : "", is_today ? Theme::GOLD_COLOR : ImVec4(0.5f, 0.55f, 0.65f, 0.6f), is_done};
     }
 
-    /* Returns whether the section is open. */
-    bool begin_weekly_section(const char *name, const std::vector<BossCards::Group> &groups)
+    Theme::Progress progress_of(const char *name, const std::vector<BossCards::Group> &groups, const ImVec4 &color)
     {
-        auto done = std::ptrdiff_t{0};
-        auto count = size_t{0};
+        auto progress = Theme::Progress{.name = name, .color = color};
         for (const auto &group : groups)
         {
-            done += std::ranges::count(group.cards, true, &BossCards::Card::is_done);
-            count += group.cards.size();
+            progress.done += static_cast<int>(std::ranges::count(group.cards, true, &BossCards::Card::is_done));
+            progress.count += static_cast<int>(group.cards.size());
         }
+        return progress;
+    }
+
+    /* Returns whether the section is open. */
+    bool begin_weekly_section(const Theme::Progress &progress)
+    {
+        const auto &[name, done, count, color] = progress;
         ImGui::Spacing();
         ImGui::PushStyleColor(ImGuiCol_Text, Theme::AccentColor());
-        const auto is_open = ImGui::CollapsingHeader(std::format("{} (weekly reset) ({}/{})###{}", name, done, count, name).c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+        const auto is_open = Theme::CollapsingHeader(std::format("{} (weekly reset) ({}/{})###{}", name, done, count, name).c_str(), ImGuiTreeNodeFlags_DefaultOpen);
         ImGui::PopStyleColor();
         return is_open;
     }
 
-    void render_daily_raid_rotations(const std::set<std::string> &cleared_raid_events,
-                                     const std::set<std::string> &cleared_strike_events)
+    std::vector<BossCards::Card> bounty_cards(const std::set<std::string> &cleared_raid_events, const std::set<std::string> &cleared_strike_events)
+    {
+        std::vector<BossCards::Card> cards;
+        for (const auto bounty : daily_raid_bounties(utc_today()))
+        {
+            const auto matches_bounty = [bounty](const std::string &event_id)
+            { return raid_event_matches_bounty(event_id, bounty); };
+            const auto is_cleared = std::ranges::any_of(cleared_raid_events, matches_bounty) || std::ranges::any_of(cleared_strike_events, matches_bounty);
+            cards.push_back(BossCards::Card{daily_raid_bounty_name(bounty), is_strike(bounty) ? "Strike" : "Raid",
+                                            is_strike(bounty) ? BossPictures::STRIKE_COLOR : BossPictures::RAID_COLOR, is_cleared});
+        }
+        return cards;
+    }
+
+    void render_daily_raid_rotations(const std::vector<BossCards::Card> &cards)
     {
         const auto current_bounties = daily_raid_bounties(utc_today());
-        const auto bounty_is_cleared = [&](const DailyRaidBounty bounty)
-        {
-            const auto matches_bounty = [&](const std::string &event_id)
-            { return raid_event_matches_bounty(event_id, bounty); };
-            return std::any_of(cleared_raid_events.begin(), cleared_raid_events.end(), matches_bounty) ||
-                   std::any_of(cleared_strike_events.begin(), cleared_strike_events.end(), matches_bounty);
-        };
-
         const auto &accent = Theme::AccentColor();
         ImGui::Dummy(ImVec2(0.0f, Theme::Scaled(4.0f)));
         ImGui::PushStyleColor(ImGuiCol_Separator, ImVec4(accent.x, accent.y, accent.z, 0.5f));
@@ -618,17 +628,13 @@ namespace
         ImGui::TextColored(accent, "Today's Raid Bounties (UTC reset)");
         ImGui::SameLine();
         render_copy_today_buttons(current_bounties);
-        std::vector<BossCards::Card> cards;
-        for (const auto bounty : current_bounties)
-            cards.push_back(BossCards::Card{daily_raid_bounty_name(bounty), is_strike(bounty) ? "Strike" : "Raid",
-                                            is_strike(bounty) ? BossPictures::STRIKE_COLOR : BossPictures::RAID_COLOR, bounty_is_cleared(bounty)});
         BossCards::Render(cards);
         ImGui::Spacing();
 
         render_next_bounties();
 
         ImGui::SetNextItemOpen(false, ImGuiCond_Once);
-        if (!ImGui::CollapsingHeader("Full Daily Raid Bounty Rotation"))
+        if (!Theme::CollapsingHeader("Full Daily Raid Bounty Rotation"))
             return;
 
         if (!ImGui::BeginTable("DailyRaidBountyRotationTable", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg))
@@ -640,13 +646,13 @@ namespace
         ImGui::TableSetupColumn("Boss 4", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableHeadersRow();
 
-        const auto render_cell = [&](const auto &rotation, std::size_t row, DailyRaidBounty current)
+        const auto render_cell = [&](const auto &rotation, std::size_t row, std::size_t column)
         {
             ImGui::TableNextColumn();
             if (row < rotation.size())
             {
-                const auto selected = rotation[row] == current;
-                const auto cleared = selected && bounty_is_cleared(rotation[row]);
+                const auto selected = rotation[row] == current_bounties[column];
+                const auto cleared = selected && cards[column].is_done;
                 if (selected)
                     ImGui::PushStyleColor(ImGuiCol_Text, cleared ? ImVec4(0.4f, 1.0f, 0.4f, 1.0f)
                                                                : ImVec4(1.0f, 0.85f, 0.4f, 1.0f));
@@ -661,10 +667,10 @@ namespace
         for (std::size_t row = 0; row < BOSS_2_DAILY_ROTATION.size(); ++row)
         {
             ImGui::TableNextRow();
-            render_cell(BOSS_1_DAILY_ROTATION, row, current_bounties[0]);
-            render_cell(BOSS_2_DAILY_ROTATION, row, current_bounties[1]);
-            render_cell(BOSS_3_DAILY_ROTATION, row, current_bounties[2]);
-            render_cell(BOSS_4_DAILY_ROTATION, row, current_bounties[3]);
+            render_cell(BOSS_1_DAILY_ROTATION, row, 0);
+            render_cell(BOSS_2_DAILY_ROTATION, row, 1);
+            render_cell(BOSS_3_DAILY_ROTATION, row, 2);
+            render_cell(BOSS_4_DAILY_ROTATION, row, 3);
         }
 
         ImGui::EndTable();
@@ -801,7 +807,7 @@ namespace
             ImGui::TextUnformatted(label);
             ImGui::SameLine(Theme::Scaled(90.0f));
             ImGui::SetNextItemWidth(Theme::Scaled(160.0f));
-            return ImGui::BeginCombo((std::string("##") + label).c_str(), preview.c_str());
+            return Theme::BeginCombo((std::string("##") + label).c_str(), preview.c_str());
         };
 
         if (begin_combo("Theme", Settings::ThemeName))
@@ -870,7 +876,7 @@ namespace
             ImGui::SetNextItemWidth(-FLT_MIN);
             ImGui::InputTextWithHint("##MainKey", "No API key set", main_key, sizeof(main_key), key_flags);
             ImGui::TableNextColumn();
-            if (ImGui::Button("Save", ImVec2(-FLT_MIN, 0.0f)))
+            if (Theme::Button("Save", ImVec2(-FLT_MIN, 0.0f)))
             {
                 Settings::APIKey = main_key;
                 Settings::Save(Globals::SettingsPath);
@@ -889,7 +895,7 @@ namespace
                 ImGui::SetNextItemWidth(-FLT_MIN);
                 ImGui::InputText("##Key", account.api_key.data(), account.api_key.size() + 1, key_flags | ImGuiInputTextFlags_ReadOnly);
                 ImGui::TableNextColumn();
-                if (ImGui::Button("Remove", ImVec2(-FLT_MIN, 0.0f)))
+                if (Theme::Button("Remove", ImVec2(-FLT_MIN, 0.0f)))
                     remove_index = i;
                 ImGui::PopID();
             }
@@ -902,7 +908,7 @@ namespace
             ImGui::SetNextItemWidth(-FLT_MIN);
             ImGui::InputTextWithHint("##NewKey", "API key of another account", new_key, sizeof(new_key), key_flags);
             ImGui::TableNextColumn();
-            if (ImGui::Button("Add", ImVec2(-FLT_MIN, 0.0f)) && new_key[0] != '\0')
+            if (Theme::Button("Add", ImVec2(-FLT_MIN, 0.0f)) && new_key[0] != '\0')
             {
                 const auto label = new_label[0] != '\0'
                                        ? std::string(new_label)
@@ -921,7 +927,7 @@ namespace
             }
         }
 
-        if (ImGui::Checkbox("Show API Keys", &Settings::ShowAPIKeys))
+        if (Theme::Checkbox("Show API Keys", &Settings::ShowAPIKeys))
             Settings::Save(Globals::SettingsPath);
     }
 
@@ -1063,7 +1069,7 @@ namespace
         ImGui::PushStyleColor(ImGuiCol_HeaderHovered, hovered_color);
         ImGui::PushStyleColor(ImGuiCol_HeaderActive, hovered_color);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, 6.0f));
-        const auto open = ImGui::CollapsingHeader(label.c_str(), flags);
+        const auto open = Theme::CollapsingHeader(label.c_str(), flags);
         ImGui::PopStyleVar();
         ImGui::PopStyleColor(3);
         return open;
@@ -1118,12 +1124,12 @@ namespace
     void queue_account_refresh(const AccountKeys &accounts, const int selected_index, const bool requested,
                                AccountKeys &queue, std::set<std::string> &failed_accounts)
     {
-        const auto refresh = ImGui::Button("Refresh");
+        const auto refresh = Theme::Button("Refresh");
         auto refresh_all = false;
         if (accounts.size() > 1)
         {
             ImGui::SameLine();
-            refresh_all = ImGui::Button("Refresh All Accounts");
+            refresh_all = Theme::Button("Refresh All Accounts");
         }
         if ((!refresh && !refresh_all) || requested || !queue.empty())
             return;
@@ -1653,7 +1659,7 @@ void Render::table_child()
     auto filter_index = static_cast<int>(*price_filter);
     ImGui::SetCursorPosX(max(0.0f, (window_width - filter_width) * 0.5f));
     ImGui::SetNextItemWidth(filter_width);
-    if (ImGui::Combo("##PriceFilter", &filter_index, filter_labels, IM_ARRAYSIZE(filter_labels)))
+    if (Theme::Combo("##PriceFilter", &filter_index, filter_labels, IM_ARRAYSIZE(filter_labels)))
         price_filter = static_cast<PriceFilter>(filter_index);
 
     ImGui::Spacing();
@@ -1693,7 +1699,7 @@ void Render::my_orders_child()
         data.request_my_orders();
     data.store_my_orders();
 
-    if (ImGui::Button("Refresh My Orders"))
+    if (Theme::Button("Refresh My Orders"))
     {
         data.my_orders_requested = false;
         data.request_my_orders();
@@ -1782,7 +1788,7 @@ void Render::weekly_child()
                                                      { return !raid_wing_has_counted_events(wing) || raid_wing_complete(wing); });
     if (all_raid_wings_complete)
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.4f, 1.0f, 0.4f, 1.0f));
-    const auto account_combo_open = ImGui::BeginCombo("##CompletionsAccount", accounts[completions_account_index].first.c_str());
+    const auto account_combo_open = Theme::BeginCombo("##CompletionsAccount", accounts[completions_account_index].first.c_str());
     if (all_raid_wings_complete)
         ImGui::PopStyleColor();
     if (account_combo_open)
@@ -2084,7 +2090,7 @@ void Render::weekly_child()
 
             const auto header = pretty(group_id) + " (" + std::to_string(done_count) + "/" + std::to_string(entries.size()) +
                                 ")###" + id_prefix + group_id;
-            if (!ImGui::CollapsingHeader(header.c_str()))
+            if (!Theme::CollapsingHeader(header.c_str()))
                 continue;
 
             for (const auto &entry : entries)
@@ -2096,17 +2102,74 @@ void Render::weekly_child()
         }
     };
 
-    ImGui::Spacing();
+    std::vector<BossCards::Group> strikes;
+    const auto add_strikes = [&](const char *name, const ImVec4 &color, const auto &encounters)
+    {
+        auto &group = strikes.emplace_back(name, color);
+        for (const auto &encounter : encounters)
+        {
+            const auto is_done = std::ranges::any_of(cleared_strike_events, [&encounter](const std::string &event_id)
+                                                     { return strike_encounter_id_matches(event_id, encounter); });
+            group.cards.push_back(weekly_card(encounter.id, encounter.name, is_done));
+        }
+    };
+    add_strikes("The Icebrood Saga", ImVec4(0.55f, 0.80f, 1.0f, 1.0f), IBS_STRIKE_ENCOUNTERS);
+    add_strikes("End of Dragons", ImVec4(0.38f, 0.85f, 0.74f, 1.0f), EOD_STRIKE_ENCOUNTERS);
+    add_strikes("Secrets of the Obscure", ImVec4(0.78f, 0.64f, 1.0f, 1.0f), SOTO_STRIKE_ENCOUNTERS);
+    add_strikes("Other Strikes", Theme::SILVER_COLOR, OTHER_STRIKE_ENCOUNTERS);
+
+    std::vector<BossCards::Group> raids;
+    for (const auto &wing : raid_wings)
+    {
+        const auto name = pretty(wing.id);
+        auto group = BossCards::Group{name, RaidWings::ColorOf(name)};
+        for (const auto &event : wing.events | std::views::filter(raid_event_counts))
+            group.cards.push_back(weekly_card(event.id, pretty(event.id), cleared_raid_events.contains(event.id)));
+        if (!group.cards.empty())
+            raids.push_back(std::move(group));
+    }
+    const auto bounties = bounty_cards(cleared_raid_events, cleared_strike_events);
+    const auto strike_progress = progress_of("Strikes", strikes, BossPictures::STRIKE_COLOR);
+    const auto raid_progress = progress_of("Raids", raids, BossPictures::RAID_COLOR);
+
     const auto vault_completed = std::count_if(wizard_vault_weekly.begin(), wizard_vault_weekly.end(), [](const WizardVaultObjective &objective)
                                                { return objective.progress_complete > 0 && objective.progress_current >= objective.progress_complete; });
     const auto vault_claimed = std::count_if(wizard_vault_weekly.begin(), wizard_vault_weekly.end(), [](const WizardVaultObjective &objective)
                                              { return objective.claimed; });
+
+    std::vector<Theme::Progress> rings = {
+        {"Wizard's Vault", static_cast<int>(vault_completed), static_cast<int>(wizard_vault_weekly.size()), Theme::GOLD_COLOR},
+        strike_progress,
+        raid_progress,
+        progress_of("Today's Bounties", {{.cards = bounties}}, Theme::AccentColor()),
+    };
+    if (Settings::ShowDungeons)
+    {
+        auto &dungeons = rings.emplace_back(Theme::Progress{.name = "Dungeons", .color = ImVec4(0.38f, 0.85f, 0.74f, 1.0f)});
+        for (const auto &paths : dungeon_defs | std::views::values)
+        {
+            dungeons.done += static_cast<int>(std::ranges::count_if(paths, [this](const std::string &path)
+                                                                    { return cleared_dungeon_paths.contains(path); }));
+            dungeons.count += static_cast<int>(paths.size());
+        }
+    }
+    if (Settings::ShowWorldBosses)
+    {
+        const auto killed_count = std::ranges::count_if(world_bosses, [this](const std::string &boss)
+                                                        { return killed_world_bosses.contains(boss); });
+        rings.push_back({"World Bosses", static_cast<int>(killed_count), static_cast<int>(world_bosses.size()), ImVec4(1.0f, 0.60f, 0.40f, 1.0f)});
+    }
+    std::erase_if(rings, [](const Theme::Progress &ring)
+                  { return ring.count == 0; }); // not loaded
+    ImGui::Dummy(ImVec2(0.0f, Theme::Scaled(4.0f)));
+    Theme::ProgressRings(rings);
+
     const auto vault_header = "Wizard's Vault Weekly (" + std::to_string(vault_completed) + "/" +
                               std::to_string(wizard_vault_weekly.size()) + " complete, " +
                               std::to_string(vault_claimed) + " claimed)###WizardVaultWeeklyHeader";
     ImGui::SetNextItemOpen(false, ImGuiCond_Once);
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.85f, 0.4f, 1.0f));
-    const auto vault_expanded = ImGui::CollapsingHeader(vault_header.c_str());
+    const auto vault_expanded = Theme::CollapsingHeader(vault_header.c_str());
     ImGui::PopStyleColor();
     if (vault_expanded)
     {
@@ -2149,42 +2212,17 @@ void Render::weekly_child()
         }
     }
 
-    std::vector<BossCards::Group> strikes;
-    const auto add_strikes = [&](const char *name, const ImVec4 &color, const auto &encounters)
-    {
-        auto &group = strikes.emplace_back(name, color);
-        for (const auto &encounter : encounters)
-        {
-            const auto is_done = std::ranges::any_of(cleared_strike_events, [&encounter](const std::string &event_id)
-                                                     { return strike_encounter_id_matches(event_id, encounter); });
-            group.cards.push_back(weekly_card(encounter.id, encounter.name, is_done));
-        }
-    };
-    add_strikes("The Icebrood Saga", ImVec4(0.55f, 0.80f, 1.0f, 1.0f), IBS_STRIKE_ENCOUNTERS);
-    add_strikes("End of Dragons", ImVec4(0.38f, 0.85f, 0.74f, 1.0f), EOD_STRIKE_ENCOUNTERS);
-    add_strikes("Secrets of the Obscure", ImVec4(0.78f, 0.64f, 1.0f, 1.0f), SOTO_STRIKE_ENCOUNTERS);
-    add_strikes("Other Strikes", Theme::SILVER_COLOR, OTHER_STRIKE_ENCOUNTERS);
-    if (begin_weekly_section("Strikes", strikes))
+    if (begin_weekly_section(strike_progress))
     {
         if (!weekly_strikes_error.empty())
             ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "%s", weekly_strikes_error.c_str());
         BossCards::Render(strikes);
     }
 
-    std::vector<BossCards::Group> raids;
-    for (const auto &wing : raid_wings)
-    {
-        const auto name = pretty(wing.id);
-        auto group = BossCards::Group{name, RaidWings::ColorOf(name)};
-        for (const auto &event : wing.events | std::views::filter(raid_event_counts))
-            group.cards.push_back(weekly_card(event.id, pretty(event.id), cleared_raid_events.contains(event.id)));
-        if (!group.cards.empty())
-            raids.push_back(std::move(group));
-    }
-    if (begin_weekly_section("Raids", raids))
+    if (begin_weekly_section(raid_progress))
         BossCards::Render(raids);
 
-    render_daily_raid_rotations(cleared_raid_events, cleared_strike_events);
+    render_daily_raid_rotations(bounties);
 
     if (Settings::ShowDungeons)
         render_group("Dungeons (daily reset)", dungeon_defs, cleared_dungeon_paths, "dungeon_");
@@ -2201,7 +2239,7 @@ void Render::weekly_child()
                             std::to_string(world_bosses.size()) + ")###worldbosses";
         ImGui::TextColored(Theme::AccentColor(), "World Bosses (daily reset)");
         ImGui::Separator();
-        if (ImGui::CollapsingHeader(header.c_str()))
+        if (Theme::CollapsingHeader(header.c_str()))
             for (const auto &boss : world_bosses)
             {
                 const auto done = killed_world_bosses.count(boss) > 0;
@@ -2225,7 +2263,7 @@ void Render::characters_child()
     ImGui::TextUnformatted("Account");
     ImGui::SameLine();
     ImGui::SetNextItemWidth(Theme::Scaled(200.0f));
-    if (ImGui::BeginCombo("##CharactersAccount", accounts[characters_account_index].first.c_str()))
+    if (Theme::BeginCombo("##CharactersAccount", accounts[characters_account_index].first.c_str()))
     {
         for (auto account_index = 0; account_index < static_cast<int>(accounts.size()); ++account_index)
         {
@@ -2674,7 +2712,7 @@ void Render::render_note_input(const std::string &account_name)
 void Render::render_squad_notes_sync()
 {
     const auto sync_enabled = !Settings::SquadNotesSyncFolder.empty();
-    if (!ImGui::CollapsingHeader(sync_enabled ? "Sync with Friends (on)###SquadNotesSync" : "Sync with Friends (off)###SquadNotesSync"))
+    if (!Theme::CollapsingHeader(sync_enabled ? "Sync with Friends (on)###SquadNotesSync" : "Sync with Friends (off)###SquadNotesSync"))
         return;
 
     const auto status = SquadNotesSync::GetStatus();
@@ -2687,7 +2725,7 @@ void Render::render_squad_notes_sync()
         ImGui::TextDisabled("Enter your name to choose a folder.");
     else
     {
-        if (ImGui::Button(sync_enabled ? "Change Folder" : "Choose Shared Folder"))
+        if (Theme::Button(sync_enabled ? "Change Folder" : "Choose Shared Folder"))
         {
             picking_sync_folder = true;
             FileDialog::OpenFolder(L"Select the folder you share with your friends");
@@ -2700,10 +2738,10 @@ void Render::render_squad_notes_sync()
         return;
 
     ImGui::SameLine();
-    if (ImGui::Button("Sync Now"))
+    if (Theme::Button("Sync Now"))
         SquadNotesSync::SyncNow();
     ImGui::SameLine();
-    if (ImGui::Button("Stop Sharing"))
+    if (Theme::Button("Stop Sharing"))
     {
         SquadNotes::KeepSyncedNotes();
         Settings::SquadNotesSyncFolder.clear();
@@ -2751,7 +2789,7 @@ void Render::render_squad_notes_sharing()
 
     if (FileDialog::IsOpen())
         ImGui::TextDisabled("Choosing a file...");
-    else if (ImGui::Button("Merge"))
+    else if (Theme::Button("Merge"))
     {
         squad_notes_message.clear();
         picking_sync_folder = false;
@@ -2761,7 +2799,7 @@ void Render::render_squad_notes_sharing()
         ImGui::SetTooltip("Add the notes from another player's file.\nThey are shown under that player's name and do not change your own notes.");
 
     ImGui::SameLine();
-    if (ImGui::Button("Show My File"))
+    if (Theme::Button("Show My File"))
         show_own_squad_notes_file();
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Create a file with your notes and show it in its folder, so you can send it to a friend.");
@@ -2812,24 +2850,24 @@ void Render::render_squad_notes_sharing()
         ImGui::InputTextWithHint("##UnnamedNotesName", "Account or nickname", unnamed_notes_name, sizeof(unnamed_notes_name));
         ImGui::PopID();
         ImGui::SameLine();
-        if (ImGui::Button("Merge##UnnamedNotes") && unnamed_notes_name[0] != '\0')
+        if (Theme::Button("Merge##UnnamedNotes") && unnamed_notes_name[0] != '\0')
         {
             unnamed_notes->name = unnamed_notes_name;
             merge_squad_notes(std::move(*unnamed_notes));
             unnamed_notes.reset();
         }
         ImGui::SameLine();
-        if (ImGui::Button("Cancel##UnnamedNotes"))
+        if (Theme::Button("Cancel##UnnamedNotes"))
             unnamed_notes.reset();
     }
 
     const auto people = SquadNotes::MergedPeople();
-    if (!people.empty() && ImGui::CollapsingHeader(std::format("Merged Notes ({})###MergedSquadNotes", people.size()).c_str()))
+    if (!people.empty() && Theme::CollapsingHeader(std::format("Merged Notes ({})###MergedSquadNotes", people.size()).c_str()))
     {
         for (std::size_t index = 0; index < people.size(); ++index)
         {
             ImGui::PushID(static_cast<int>(index));
-            if (ImGui::SmallButton("Remove"))
+            if (Theme::SmallButton("Remove"))
                 SquadNotes::RemoveMergedNotes(index);
             ImGui::PopID();
             ImGui::SameLine();
@@ -3049,7 +3087,7 @@ void Render::squad_notes_child()
     ImGui::Separator();
     ImGui::Spacing();
 
-    ImGui::Checkbox("Show all saved accounts", &show_all_account_notes);
+    Theme::Checkbox("Show all saved accounts", &show_all_account_notes);
     ImGui::SameLine();
     render_squad_notes_sharing();
     squad_notes_controls_height = ImGui::GetCursorPosY() - controls_start;
@@ -3068,7 +3106,7 @@ void Render::squad_notes_child()
     ImGui::SetNextItemWidth(Theme::Scaled(160.0f));
     ImGui::InputTextWithHint("##NewAccountNote", "Account.1234", new_account, sizeof(new_account));
     ImGui::SameLine();
-    if (ImGui::Button("Add##AccountNote") && new_account[0] != '\0')
+    if (Theme::Button("Add##AccountNote") && new_account[0] != '\0')
     {
         SquadNotes::AddAccount(new_account);
         new_account[0] = '\0';
@@ -3132,7 +3170,7 @@ void Render::squad_notes_child()
             render_note_input(account_name);
 
             ImGui::TableNextColumn();
-            if (own_notes.contains(account_name) && ImGui::SmallButton(("Remove##" + account_name).c_str()))
+            if (own_notes.contains(account_name) && Theme::SmallButton(("Remove##" + account_name).c_str()))
                 account_to_remove = account_name;
 
             for (const auto &friend_note : shared_notes(account_name))
@@ -3437,7 +3475,7 @@ void Render::render_missing_unlocks(const std::string &title, const char *column
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::Spacing();
-        if (!ImGui::CollapsingHeader((label + " (" + std::to_string(names.size()) + ")###" + label).c_str()))
+        if (!Theme::CollapsingHeader((label + " (" + std::to_string(names.size()) + ")###" + label).c_str()))
             return;
 
         ImGui::PushID(label.c_str());
@@ -3504,7 +3542,7 @@ void Render::sort_collections(std::vector<LockedCollection> &collections) const
 void Render::render_locked_collection(const LockedCollection &entry, const bool can_skip)
 {
     const auto title = entry.name + "  (" + std::to_string(entry.rows.size()) + ")";
-    const auto open = ImGui::CollapsingHeader((title + "###" + entry.name).c_str());
+    const auto open = Theme::CollapsingHeader((title + "###" + entry.name).c_str());
 
     /* the coins can't be part of the label, so they are drawn behind it on top of the header */
     const auto title_end = ImGui::GetItemRectMin().x + ImGui::GetTreeNodeToLabelSpacing() + ImGui::GetStyle().FramePadding.x + ImGui::CalcTextSize(title.c_str()).x;
@@ -3545,7 +3583,7 @@ void Render::render_locked_collection(const LockedCollection &entry, const bool 
     std::stable_sort(rows.begin(), rows.end(), sort_row);
 
     ImGui::Spacing();
-    if (can_skip && ImGui::SmallButton(("Skip##" + entry.name).c_str()))
+    if (can_skip && Theme::SmallButton(("Skip##" + entry.name).c_str()))
     {
         Settings::SkippedCollections.insert(entry.name);
         Settings::Save(Globals::SettingsPath);
@@ -3622,62 +3660,6 @@ void Render::refresh_collections()
     account_skins_requested = false;
     collection_prices_requested = false;
     collection_prices_loaded = false;
-    Conversions::refresh_wallet();
-}
-
-/* How many of the open collections the player could finish right now, the cheapest ones first. */
-void Render::render_affordable_collections()
-{
-    static constexpr auto SHOWN_NAMES = size_t{4};
-
-    auto collections = std::exchange(buyable_collections, {});
-    if (!account_skins_loaded || !account_skins_error.empty() || !collection_prices_loaded)
-        return;
-
-    const auto wallet = Conversions::wallet_gold();
-    if (wallet.is_loading || !wallet.error.empty())
-    {
-        ImGui::TextDisabled("%s", wallet.is_loading ? "Loading your wallet..." : (wallet.error + " (needed to see which collections you can afford)").c_str());
-        return;
-    }
-    if (collections.empty())
-        return;
-
-    std::ranges::sort(collections);
-    ImGui::TextUnformatted("Your gold");
-    ImGui::SameLine(0.0f, Theme::Scaled(12.0f));
-    render_collection_price(wallet.copper);
-    ImGui::SameLine(0.0f, Theme::Scaled(12.0f));
-
-    auto budget = wallet.copper;
-    const auto end = std::ranges::find_if(collections, [&budget](const auto &collection)
-                                          { return (budget -= collection.first) < 0; });
-    const auto count = static_cast<size_t>(end - collections.begin());
-    if (count == 0)
-    {
-        const auto &[price, name] = collections.front();
-        ImGui::TextDisabled("not enough yet, the cheapest is %s for", name.c_str());
-        ImGui::SameLine(0.0f, Theme::Scaled(5.0f));
-        Theme::CoinText(price);
-        return;
-    }
-
-    ImGui::TextColored(Theme::AccentColor(), count == 1 ? "enough for %zu collection" : "enough for %zu collections", count);
-    const auto names = collections | std::views::values | std::views::take(count);
-    std::string text;
-    for (const auto &name : names | std::views::take(SHOWN_NAMES))
-        text += (text.empty() ? "" : ", ") + name;
-    if (count > SHOWN_NAMES)
-        text += std::format(" and {} more", count - SHOWN_NAMES);
-    ImGui::SameLine(0.0f, Theme::Scaled(8.0f));
-    ImGui::TextWrapped("%s", text.c_str());
-    if (count > SHOWN_NAMES && ImGui::IsItemHovered())
-    {
-        ImGui::BeginTooltip();
-        for (const auto &name : names)
-            ImGui::TextUnformatted(name.c_str());
-        ImGui::EndTooltip();
-    }
 }
 
 NeededRow Render::find_needed_row(const int skin_id, const std::string &skin_name) const
@@ -3725,9 +3707,6 @@ void Render::render_skin_collections(const std::string &title, const SkinCollect
         }
         total_buy_order += entry.total_buy_order;
         total_instant_buy += entry.total_instant_buy;
-        if (!entry.rows.empty() && std::ranges::all_of(entry.rows, [](const NeededRow &row)
-                                                       { return row.instant_buy > 0; }))
-            buyable_collections.emplace_back(entry.total_instant_buy, name);
         (entry.has_any_price ? priced : no_price).push_back(std::move(entry));
     }
 
@@ -3764,7 +3743,7 @@ void Render::render_skin_collections(const std::string &title, const SkinCollect
     ImGui::Spacing();
 
     ImGui::SetNextItemOpen(false, ImGuiCond_Once);
-    if (ImGui::CollapsingHeader(("Unlocked (" + std::to_string(done.size()) + ")").c_str()))
+    if (Theme::CollapsingHeader(("Unlocked (" + std::to_string(done.size()) + ")").c_str()))
     {
         for (const auto &name : done)
             ImGui::BulletText("%s", name.c_str());
@@ -3774,13 +3753,13 @@ void Render::render_skin_collections(const std::string &title, const SkinCollect
     ImGui::Separator();
     ImGui::Spacing();
     ImGui::SetNextItemOpen(false, ImGuiCond_Once);
-    if (ImGui::CollapsingHeader(("Skipped (" + std::to_string(skipped.size()) + ")").c_str()))
+    if (Theme::CollapsingHeader(("Skipped (" + std::to_string(skipped.size()) + ")").c_str()))
     {
         for (const auto &name : skipped)
         {
             ImGui::BulletText("%s", name.c_str());
             ImGui::SameLine();
-            if (ImGui::SmallButton(("Restore##" + name).c_str()))
+            if (Theme::SmallButton(("Restore##" + name).c_str()))
             {
                 Settings::SkippedCollections.erase(name);
                 Settings::Save(Globals::SettingsPath);
@@ -3940,7 +3919,7 @@ void Render::collections_child()
         }
     }
 
-    if (ImGui::Button("Check for newly finished"))
+    if (Theme::Button("Check for newly finished"))
         refresh_collections();
 
     ImGui::SameLine();
@@ -3972,7 +3951,7 @@ void Render::collections_child()
                                             [this](const auto &option)
                                             { return option.first == collection_sort; });
     const auto *sort_preview = selected_sort != sort_options.end() ? selected_sort->second : "Insta buy";
-    if (ImGui::BeginCombo("##CollectionsSort", sort_preview))
+    if (Theme::BeginCombo("##CollectionsSort", sort_preview))
     {
         for (const auto &[sort, label] : sort_options)
         {
@@ -3988,9 +3967,8 @@ void Render::collections_child()
     ImGui::SetNextItemWidth(Theme::Scaled(100.0f));
     const char *direction_labels[] = {"Ascending", "Descending"};
     auto direction_index = collections_sort_ascending ? 0 : 1;
-    if (ImGui::Combo("##CollectionsSortDirection", &direction_index, direction_labels, IM_ARRAYSIZE(direction_labels)))
+    if (Theme::Combo("##CollectionsSortDirection", &direction_index, direction_labels, IM_ARRAYSIZE(direction_labels)))
         collections_sort_ascending = direction_index == 0;
-    render_affordable_collections();
 
     ImGui::Separator();
 
@@ -4128,7 +4106,7 @@ void Render::delivery_child()
         }
     }
 
-    if (ImGui::Button("Refresh Delivery Box"))
+    if (Theme::Button("Refresh Delivery Box"))
     {
         delivery_requested = false;
         delivery_names_requested = false;
@@ -4199,7 +4177,7 @@ void Render::watchlist_child()
     ImGui::SetNextItemWidth(Theme::Scaled(160.0f));
     const auto name_submitted = ImGui::InputText("##WatchlistItemName", item_name_input, sizeof(item_name_input), ImGuiInputTextFlags_EnterReturnsTrue);
     ImGui::SameLine();
-    if (ImGui::Button("Add##Watchlist") || id_submitted || name_submitted)
+    if (Theme::Button("Add##Watchlist") || id_submitted || name_submitted)
     {
         const auto item_id = std::atoi(item_id_input);
         auto &custom_items = Settings::CustomItems;
@@ -4245,7 +4223,7 @@ void Render::watchlist_child()
         layout.BeginItem();
         ImGui::PushID(item_id);
 
-        if (ImGui::SmallButton(("Remove##" + std::to_string(item_id)).c_str()))
+        if (Theme::SmallButton(("Remove##" + std::to_string(item_id)).c_str()))
             remove_id = item_id;
 
         auto &alert = *std::find_if(Settings::WatchlistPriceAlerts.begin(), Settings::WatchlistPriceAlerts.end(), [item_id](const auto &candidate)
@@ -4633,7 +4611,7 @@ void Render::settings_child()
 {
     const auto checkbox = [](const char *label, bool &value)
     {
-        if (ImGui::Checkbox(label, &value))
+        if (Theme::Checkbox(label, &value))
             Settings::Save(Globals::SettingsPath);
     };
 
@@ -4651,7 +4629,7 @@ void Render::settings_child()
     ImGui::Spacing();
     render_appearance_settings();
     checkbox("Hide Notifications While In Combat", Settings::HideNotificationsInCombat);
-    if (ImGui::Button("Open Settings Folder"))
+    if (Theme::Button("Open Settings Folder"))
     {
         const auto settings_folder = Globals::SettingsPath.parent_path().string();
         ShellExecuteA(nullptr, "open", settings_folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
@@ -4675,18 +4653,18 @@ void Render::settings_child()
         Settings::EctoRate = std::clamp(Settings::EctoRate, 0.0f, 1.0f);
         Settings::Save(Globals::SettingsPath);
     }
-    if (ImGui::Button("Update Scripts"))
+    if (Theme::Button("Update Scripts"))
         ImGui::OpenPopup("Confirm Script Update");
     if (ImGui::BeginPopupModal("Confirm Script Update", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
     {
         ImGui::TextUnformatted("Download the latest scripts?");
-        if (ImGui::Button("OK"))
+        if (Theme::Button("OK"))
         {
             RenderUI::update_scripts(Globals::AddonPath);
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if (ImGui::Button("Cancel"))
+        if (Theme::Button("Cancel"))
             ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
@@ -4701,7 +4679,7 @@ void Render::settings_child()
     Theme::BeginCard("Collections", card_size);
     checkbox("Show Silver in Prices", Settings::ShowCollectionPriceSilver);
     checkbox("Show Copper in Prices", Settings::ShowCollectionPriceCopper);
-    if (ImGui::Checkbox("Show Weapon Collection and Armor", &Settings::ShowOtherCollections))
+    if (Theme::Checkbox("Show Weapon Collection and Armor", &Settings::ShowOtherCollections))
     {
         Settings::Save(Globals::SettingsPath);
         refresh_collections();
@@ -4748,7 +4726,7 @@ void Render::render()
         {
             const auto render_tab = [](const char *name, const bool is_shown, const auto &render_content)
             {
-                if (!is_shown || !ImGui::BeginTabItem(name))
+                if (!is_shown || !Theme::BeginTabItem(name))
                     return;
 
                 /* only the content scrolls, so the tabs stay visible */
