@@ -16,8 +16,12 @@ namespace
     constexpr auto CONTENT_WIDTH = WIDTH - MARGIN * 2.0f;
     constexpr auto CORNER_RADIUS = 30.0f;
     constexpr auto BORDER = 12.0f;
-    constexpr auto ART_HEIGHT = 360.0f;
     constexpr auto SPACING = 12.0f;
+    constexpr auto SECTION_SPACING = 22.0f;
+    constexpr auto ROW_HEIGHT = 88.0f;
+    constexpr auto GROUP_HEIGHT = 46.0f;
+    constexpr auto RANKS_HEIGHT = 24.0f;
+    constexpr auto FOOTER = HEIGHT - 42.0f;
 
     using Picture::AddRoundedRect;
     using Picture::Align;
@@ -28,17 +32,45 @@ namespace
     using Picture::Shade;
     using Picture::WHITE;
 
+    /* Where the parts start. They are stacked from the bottom, so that the artwork gets all the space that is left. */
+    struct Layout
+    {
+        float spec = 0.0f; // also the middle of the lower border of the artwork
+        float rows = 0.0f;
+        float groups = 0.0f;
+        float ranks = 0.0f;
+    };
+
+    Layout layout_of(const RaiderCard::Content &content)
+    {
+        constexpr auto SPEC_HEIGHT = 128.0f;
+        constexpr auto RANKS_SPACING = 12.0f;
+        auto layout = Layout{};
+        auto y = FOOTER - 16.0f;
+        if (!content.category_ranks.empty())
+            y -= RANKS_HEIGHT;
+        layout.ranks = y;
+        if (!content.groups.empty())
+            y -= GROUP_HEIGHT + (content.category_ranks.empty() ? 0.0f : RANKS_SPACING);
+        layout.groups = y;
+        const auto rows = static_cast<float>(content.rows.size());
+        y -= SECTION_SPACING + ROW_HEIGHT * rows + SPACING * (std::max)(rows - 1.0f, 0.0f);
+        layout.rows = y;
+        layout.spec = y - SPEC_HEIGHT;
+        return layout;
+    }
+
     /* The lower border of the artwork: a shield for raids, a slash for strikes, and shards for fractals */
-    std::vector<Gdiplus::PointF> art_edge(const RaiderCard::Design design)
+    std::vector<Gdiplus::PointF> art_edge(const RaiderCard::Design design, const float y)
     {
         switch (design)
         {
         case RaiderCard::Design::Raid:
-            return {{0.0f, 292.0f}, {WIDTH * 0.5f, 336.0f}, {WIDTH, 292.0f}};
+            return {{0.0f, y - 12.0f}, {WIDTH * 0.5f, y + 32.0f}, {WIDTH, y - 12.0f}};
         case RaiderCard::Design::Strike:
-            return {{0.0f, 344.0f}, {WIDTH, 250.0f}};
+            return {{0.0f, y + 40.0f}, {WIDTH, y - 54.0f}};
         default:
-            return {{0.0f, 322.0f}, {62.0f, 286.0f}, {128.0f, 334.0f}, {214.0f, 284.0f}, {286.0f, 330.0f}, {352.0f, 272.0f}, {438.0f, 326.0f}, {506.0f, 262.0f}, {WIDTH, 316.0f}};
+            return {{0.0f, y + 18.0f}, {62.0f, y - 18.0f}, {128.0f, y + 30.0f}, {214.0f, y - 20.0f}, {286.0f, y + 26.0f}, {352.0f, y - 32.0f}, {438.0f, y + 22.0f}, {506.0f, y - 42.0f}, {WIDTH, y + 12.0f}};
         }
     }
 
@@ -87,9 +119,11 @@ namespace
         }
     }
 
-    void draw_art(Gdiplus::Graphics &graphics, Painter &painter, const RaiderCard::Content &content)
+    void draw_art(Gdiplus::Graphics &graphics, Painter &painter, const RaiderCard::Content &content, const Layout &layout)
     {
-        const auto edge = art_edge(content.design);
+        constexpr auto SHADOW_HEIGHT = 160.0f;
+        const auto art_height = layout.spec + 56.0f;
+        const auto edge = art_edge(content.design, layout.spec);
         auto outline = edge;
         outline.emplace_back(WIDTH, 0.0f);
         outline.emplace_back(0.0f, 0.0f);
@@ -98,14 +132,14 @@ namespace
 
         const auto state = graphics.Save();
         graphics.SetClip(&path, Gdiplus::CombineModeIntersect);
-        const auto area = Gdiplus::RectF(0.0f, 0.0f, WIDTH, ART_HEIGHT);
+        const auto area = Gdiplus::RectF(0.0f, 0.0f, WIDTH, art_height);
         if (!painter.Photo(content.art, area))
             FillGradient(graphics, area, Shade(content.color, 0.6f), Shade(content.color, 0.2f), Gdiplus::LinearGradientModeVertical);
         const auto tint = Gdiplus::SolidBrush(Shade(content.color, 0.5f, 50));
         graphics.FillRectangle(&tint, area);
         /* dark at the top for the name */
         FillGradient(graphics, Gdiplus::RectF(0.0f, 0.0f, WIDTH, 200.0f), Gdiplus::Color(215, 10, 11, 16), Gdiplus::Color(0, 10, 11, 16), Gdiplus::LinearGradientModeVertical);
-        FillGradient(graphics, Gdiplus::RectF(0.0f, 200.0f, WIDTH, ART_HEIGHT - 200.0f), Gdiplus::Color(0, 10, 11, 16), Gdiplus::Color(190, 10, 11, 16), Gdiplus::LinearGradientModeVertical);
+        FillGradient(graphics, Gdiplus::RectF(0.0f, art_height - SHADOW_HEIGHT, WIDTH, SHADOW_HEIGHT), Gdiplus::Color(0, 10, 11, 16), Gdiplus::Color(190, 10, 11, 16), Gdiplus::LinearGradientModeVertical);
         graphics.Restore(state);
 
         for (const auto &[width, alpha] : {std::pair{16.0f, 45}, std::pair{9.0f, 80}, std::pair{4.0f, 255}})
@@ -116,7 +150,7 @@ namespace
         }
     }
 
-    void draw_background(Gdiplus::Graphics &graphics, Painter &painter, const RaiderCard::Content &content)
+    void draw_background(Gdiplus::Graphics &graphics, Painter &painter, const RaiderCard::Content &content, const Layout &layout)
     {
         Gdiplus::GraphicsPath card;
         AddRoundedRect(card, Gdiplus::RectF(0.0f, 0.0f, WIDTH, HEIGHT), CORNER_RADIUS);
@@ -132,7 +166,7 @@ namespace
                      {
                          FillGradient(graphics, inner_rect, Shade(content.color, 0.30f), Gdiplus::Color(255, 14, 15, 21), Gdiplus::LinearGradientModeVertical);
                          draw_pattern(graphics, content);
-                         draw_art(graphics, painter, content); });
+                         draw_art(graphics, painter, content, layout); });
 
         Gdiplus::GraphicsPath inner;
         AddRoundedRect(inner, inner_rect, INNER_RADIUS);
@@ -173,85 +207,82 @@ namespace
         painter.Text(content.rank.label, center, badge.Y + 63.0f, 15.0f, MUTED, Align::Center, BADGE_SIZE - 10.0f);
     }
 
-    void draw_spec(Painter &painter, const RaiderCard::Content &content)
+    void draw_spec(Painter &painter, const RaiderCard::Content &content, const float y)
     {
         constexpr auto EMBLEM_SIZE = 104.0f;
-        const auto emblem = Gdiplus::RectF(MARGIN, 304.0f, EMBLEM_SIZE, EMBLEM_SIZE);
+        const auto emblem = Gdiplus::RectF(MARGIN, y, EMBLEM_SIZE, EMBLEM_SIZE);
         painter.Panel(emblem, 24.0f, Gdiplus::Color(240, 14, 15, 21), Shade(content.color, 1.1f));
         painter.Icon(content.spec_icon, Gdiplus::RectF(emblem.X + 12.0f, emblem.Y + 12.0f, EMBLEM_SIZE - 24.0f, EMBLEM_SIZE - 24.0f));
 
         const auto x = emblem.GetRight() + 18.0f;
         const auto width = WIDTH - MARGIN - x;
-        painter.Text(content.spec, x, 343.0f, 36.0f, WHITE, Align::Left, width);
-        painter.Text(content.spec_details, x + 1.0f, 387.0f, 17.0f, MUTED, Align::Left, width, false);
+        painter.Text(content.spec, x, y + 39.0f, 36.0f, WHITE, Align::Left, width);
+        painter.Text(content.spec_details, x + 1.0f, y + 83.0f, 17.0f, MUTED, Align::Left, width, false);
     }
 
-    /* All of these return where the next part starts. */
-    float draw_rows(Painter &painter, const RaiderCard::Content &content, float y)
+    void draw_rows(Painter &painter, const RaiderCard::Content &content, float y)
     {
-        constexpr auto ROW_HEIGHT = 92.0f;
         constexpr auto ICON_SIZE = 64.0f;
         constexpr auto RIGHT = WIDTH - MARGIN;
         for (const auto &row : content.rows)
         {
-            painter.Panel(Gdiplus::RectF(MARGIN, y, CONTENT_WIDTH, ROW_HEIGHT), 14.0f, Gdiplus::Color(170, 34, 37, 49), Shade(content.color, 0.6f, 160));
+            painter.Panel(Gdiplus::RectF(MARGIN, y, CONTENT_WIDTH, ROW_HEIGHT), 14.0f, Gdiplus::Color(150, 34, 37, 49), Gdiplus::Color(0, 0, 0, 0));
             painter.Icon(row.icon, Gdiplus::RectF(MARGIN + 14.0f, y + (ROW_HEIGHT - ICON_SIZE) * 0.5f, ICON_SIZE, ICON_SIZE), 8.0f);
-            const auto value_width = painter.Text(row.value, RIGHT - 18.0f, y + 20.0f, 38.0f, WHITE, Align::Right);
+            const auto value_width = painter.Text(row.value, RIGHT - 18.0f, y + 18.0f, 38.0f, WHITE, Align::Right);
             const auto text_x = MARGIN + ICON_SIZE + 30.0f;
             const auto text_width = RIGHT - 18.0f - value_width - 14.0f - text_x;
-            painter.Text(row.label, text_x, y + 9.0f, 14.0f, Shade(content.color, 1.1f), Align::Left, text_width);
-            painter.Text(row.title, text_x, y + 26.0f, 25.0f, WHITE, Align::Left, text_width);
-            painter.Text(row.subtitle, text_x, y + 60.0f, 16.0f, MUTED, Align::Left, text_width, false);
+            painter.Text(row.label, text_x, y + 7.0f, 14.0f, Shade(content.color, 1.1f), Align::Left, text_width);
+            painter.Text(row.title, text_x, y + 24.0f, 25.0f, WHITE, Align::Left, text_width);
+            painter.Text(row.subtitle, text_x, y + 58.0f, 16.0f, MUTED, Align::Left, text_width, false);
             y += ROW_HEIGHT + SPACING;
         }
-        return y;
     }
 
     /* One segment for each boss */
-    float draw_groups(Gdiplus::Graphics &graphics, Painter &painter, const RaiderCard::Content &content, const float y)
+    void draw_groups(Gdiplus::Graphics &graphics, Painter &painter, const RaiderCard::Content &content, const float y)
     {
-        constexpr auto TILE_HEIGHT = 76.0f;
-        constexpr auto TILE_SPACING = 8.0f;
+        constexpr auto GROUP_SPACING = 14.0f;
+        constexpr auto SEGMENT_HEIGHT = 4.0f;
+        constexpr auto SEGMENT_SPACING = 3.0f;
         if (content.groups.empty())
-            return y;
+            return;
         const auto count = static_cast<float>(content.groups.size());
-        const auto width = (CONTENT_WIDTH - TILE_SPACING * (count - 1.0f)) / count;
+        const auto width = (CONTENT_WIDTH - GROUP_SPACING * (count - 1.0f)) / count;
+        const auto open = Gdiplus::SolidBrush(Gdiplus::Color(255, 52, 55, 68));
         auto x = MARGIN;
         for (const auto &group : content.groups)
         {
             const auto is_started = group.done > 0;
             const auto center = x + width * 0.5f;
-            painter.Panel(Gdiplus::RectF(x, y, width, TILE_HEIGHT), 11.0f, Shade(group.color, is_started ? 0.30f : 0.12f, 235), Shade(group.color, is_started ? 0.85f : 0.35f));
-            painter.Text(group.label, center, y + 6.0f, 16.0f, Shade(group.color, is_started ? 1.1f : 0.6f), Align::Center, width - 10.0f);
-            painter.Text(is_started ? group.value : "-", center, y + 27.0f, 21.0f, is_started ? WHITE : MUTED, Align::Center, width - 10.0f);
+            painter.Text(is_started ? group.value : "-", center, y, 18.0f, is_started ? WHITE : MUTED, Align::Center, width);
 
-            constexpr auto GAP = 3.0f;
             const auto bosses = static_cast<float>((std::max)(group.count, 1));
-            const auto segment = (width - 16.0f - GAP * (bosses - 1.0f)) / bosses;
-            const auto done = Gdiplus::SolidBrush(Shade(group.color, 1.1f));
-            const auto open = Gdiplus::SolidBrush(Gdiplus::Color(255, 52, 55, 68));
+            const auto segment = (width - SEGMENT_SPACING * (bosses - 1.0f)) / bosses;
+            const auto done = Gdiplus::SolidBrush(Shade(group.color, 1.0f));
             for (auto index = 0; index < group.count; ++index)
-                graphics.FillRectangle(index < group.done ? &done : &open, Gdiplus::RectF(x + 8.0f + (segment + GAP) * static_cast<float>(index), y + TILE_HEIGHT - 14.0f, segment, 6.0f));
-            x += width + TILE_SPACING;
+                graphics.FillRectangle(index < group.done ? &done : &open, Gdiplus::RectF(x + (segment + SEGMENT_SPACING) * static_cast<float>(index), y + 25.0f, segment, SEGMENT_HEIGHT));
+            painter.Text(group.label, center, y + 31.0f, 14.0f, MUTED, Align::Center, width, false);
+            x += width + GROUP_SPACING;
         }
-        return y + TILE_HEIGHT + SPACING;
     }
 
+    /* All in one line, from the left to the right border */
     void draw_category_ranks(Painter &painter, const RaiderCard::Content &content, const float y)
     {
-        constexpr auto TILE_SPACING = 10.0f;
-        constexpr auto TILE_HEIGHT = 72.0f;
+        constexpr auto VALUE_SIZE = 20.0f;
+        constexpr auto LABEL_SIZE = 14.0f;
+        constexpr auto VALUE_SPACING = 5.0f;
         if (content.category_ranks.empty())
             return;
-        const auto count = static_cast<float>(content.category_ranks.size());
-        const auto width = (CONTENT_WIDTH - TILE_SPACING * (count - 1.0f)) / count;
+        auto free_width = CONTENT_WIDTH;
+        for (const auto &rank : content.category_ranks)
+            free_width -= painter.Width(rank.value, VALUE_SIZE) + VALUE_SPACING + painter.Width(rank.label, LABEL_SIZE, false);
+        const auto spacing = free_width / static_cast<float>((std::max)(content.category_ranks.size() - 1, std::size_t{1}));
         auto x = MARGIN;
         for (const auto &[label, value, color] : content.category_ranks)
         {
-            painter.Panel(Gdiplus::RectF(x, y, width, TILE_HEIGHT), 12.0f, Shade(color, 0.22f, 235), Shade(color, 0.8f, 110));
-            painter.Text(value, x + width * 0.5f, y + 4.0f, 32.0f, Shade(color, 1.05f), Align::Center, width - 12.0f);
-            painter.Text(label, x + width * 0.5f, y + 45.0f, 15.0f, MUTED, Align::Center, width - 10.0f, false);
-            x += width + TILE_SPACING;
+            x += painter.Text(value, x, y, VALUE_SIZE, Shade(color, 1.05f)) + VALUE_SPACING;
+            x += painter.Text(label, x, y + 6.0f, LABEL_SIZE, MUTED, Align::Left, 0.0f, false) + spacing;
         }
     }
 }
@@ -260,13 +291,13 @@ std::string RaiderCard::Draw(const Content &content, const int scale)
 {
     return Picture::Draw(WIDTH, HEIGHT, scale, [&content](Gdiplus::Graphics &graphics, Painter &painter)
                          {
-                             draw_background(graphics, painter, content);
+                             const auto layout = layout_of(content);
+                             draw_background(graphics, painter, content, layout);
                              draw_header(painter, content);
-                             draw_spec(painter, content);
-                             auto y = draw_rows(painter, content, 426.0f);
-                             y = draw_groups(graphics, painter, content, y);
-                             draw_category_ranks(painter, content, y);
-                             constexpr auto FOOTER = ::HEIGHT - 42.0f;
+                             draw_spec(painter, content, layout.spec);
+                             draw_rows(painter, content, layout.rows);
+                             draw_groups(graphics, painter, content, layout.groups);
+                             draw_category_ranks(painter, content, layout.ranks);
                              painter.Text("GW2 HelperBox++", MARGIN, FOOTER, 15.0f, MUTED);
                              painter.Text("Data: gw2wingman.nevermindcreations.de", ::WIDTH - MARGIN, FOOTER, 15.0f, MUTED, Align::Right, 0.0f, false); });
 }

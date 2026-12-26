@@ -583,7 +583,7 @@ namespace
         ImGui::SameLine();
         render_base_class_filter();
         ImGui::SameLine(0.0f, group_spacing);
-        if (labeled_checkbox("Roles", Settings::WheelRoles))
+        if (labeled_checkbox("Boons", Settings::WheelRoles))
             Settings::Save(Globals::SettingsPath);
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Also rolls heal, boon DPS, or DPS, depending on what the spec can play.\nIn a squad, each subgroup of 5 gets one healer, one boon DPS, and three DPS.\nOne of the first two gives quickness and the other one alacrity.");
