@@ -4819,7 +4819,9 @@ void Render::roulette_child()
 
     /* The size of the wheels depends on the width, so there is always space for the scrollbar. They would flicker otherwise. */
     const auto width = ImGui::GetWindowWidth() - ImGui::GetStyle().ScrollbarSize;
-    BossWheel::Render(width, bosses, wheel_clears_hint, players, squad_hint, own_account_name());
+    /* without RTAPI it is not known whether there is a squad */
+    const auto is_squad_shown = rtapi == nullptr || rtapi->GameBuild == 0 || (rtapi->GroupType != RTAPI::EGroupType::None && rtapi->GroupMemberCount > 1);
+    BossWheel::Render(width, bosses, wheel_clears_hint, players, is_squad_shown, squad_hint, own_account_name());
 }
 
 void Render::calculators_child()

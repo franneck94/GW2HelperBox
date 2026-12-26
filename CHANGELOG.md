@@ -16,6 +16,8 @@ All notable changes to this project will be documented in this file.
 - Orders: popup when a buy or sell order is filled, and how much gold is in your orders.
 - Completions: overview of the weekly clears of all accounts per raid wing, the time until the resets, and a button to copy the open bosses.
 - Roulette: the spec icons show which specs can give quickness and alacrity, and the roles of a player are limited to what their specs can play.
+- Roulette: a spin for one player also rolls the role (heal, boon DPS, or DPS), if the roles are turned on.
+- Roulette: the squad is only shown while you are in a party or squad.
 - Roulette: added Alacrity Heal for Amalgam, Bladesworn, Mirage, and Vindicator, and Quickness Heal for Conduit.
 - Fixed that only 50 buy and 50 sell orders were loaded, now it is up to 200 of each.
 

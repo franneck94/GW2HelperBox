@@ -167,6 +167,19 @@ std::string SquadRoles::DescribeBoons(const Specialization &spec)
     return text.empty() ? "No quickness or alacrity for the subgroup" : text;
 }
 
+SquadRoles::Slot SquadRoles::DrawSlot(const Specialization &spec, std::mt19937 &random_engine)
+{
+    const auto pick = [&](const std::vector<Slot> &slots)
+    {
+        const auto playable = slots | std::views::filter([&spec](const Slot &slot)
+                                                         { return CanPlay(spec, slot); }) |
+                              std::ranges::to<std::vector>();
+        return playable[std::uniform_int_distribution<size_t>{0, playable.size() - 1}(random_engine)];
+    };
+    const auto role = pick({Slot{Role::Heal}, Slot{Role::BoonDps}, Slot{Role::Dps}}).role;
+    return role == Role::Dps ? Slot{} : pick({Slot{role, Boon::Quickness}, Slot{role, Boon::Alacrity}});
+}
+
 SquadRoles::Plan SquadRoles::Draw(const std::vector<Member> &members, std::mt19937 &random_engine)
 {
     constexpr auto TRIES = 60;

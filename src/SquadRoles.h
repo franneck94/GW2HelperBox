@@ -78,6 +78,8 @@ namespace SquadRoles
     bool CanGive(const Specialization &spec, Boon boon);
     /* One line per boon with the roles it can be given in */
     std::string DescribeBoons(const Specialization &spec);
+    /* For a single player: heal, boon DPS, or DPS with the same chance, as far as the spec can play them. */
+    Slot DrawSlot(const Specialization &spec, std::mt19937 &random_engine);
     Plan Draw(const std::vector<Member> &members, std::mt19937 &random_engine);
 
     const char *NameOf(const Slot &slot);

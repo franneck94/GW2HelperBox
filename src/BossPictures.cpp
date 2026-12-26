@@ -337,7 +337,9 @@ namespace
         const auto max_width = rect.GetRight() - 16.0f - text_x;
         const auto is_base_class = player.spec == player.profession;
         const auto y = rect.Y + rect.Height * 0.5f - (is_base_class ? 44.0f : 57.0f);
-        painter.Text("PLAY AS", text_x, y, 16.0f, MUTED);
+        const auto title_width = painter.Text("PLAY AS", text_x, y, 16.0f, MUTED);
+        if (!player.role.empty())
+            draw_label(painter, player.role, text_x + title_width + 10.0f, y - 2.0f, player.role_color);
         painter.Text(player.spec, text_x, y + 21.0f, 40.0f, Shade(player.color, 1.0f), Align::Left, max_width);
         if (!is_base_class)
             painter.Text(player.profession, text_x, y + 76.0f, 20.0f, WHITE, Align::Left, max_width, false);
