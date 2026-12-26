@@ -843,7 +843,7 @@ namespace
             ImGui::TableSetupColumn("Sub", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(28.0f));
             ImGui::TableSetupColumn("Can play", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(80.0f));
             if (with_roles)
-                ImGui::TableSetupColumn("Role", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(104.0f));
+                ImGui::TableSetupColumn("Role", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(124.0f));
             ImGui::TableSetupColumn("Spec", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(with_roles ? 208.0f : 128.0f));
             ImGui::TableSetupColumn("##Action", ImGuiTableColumnFlags_WidthFixed, button_width);
             ImGui::TableHeadersRow();
@@ -936,7 +936,7 @@ void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const
     /* the squad is next to the wheels if there is enough space */
     const auto available_width = ImGui::GetContentRegionAvail().x;
     const auto squad_beside = is_squad_shown && available_width >= Theme::Scaled(Settings::WheelRoles ? 1170.0f : 1010.0f);
-    const auto squad_width = squad_beside ? (std::max)(available_width * 0.3f, Theme::Scaled(Settings::WheelRoles ? 662.0f : 478.0f)) : (std::min)(available_width, Theme::Scaled(Settings::WheelRoles ? 680.0f : 500.0f));
+    const auto squad_width = squad_beside ? (std::max)(available_width * 0.3f, Theme::Scaled(Settings::WheelRoles ? 682.0f : 478.0f)) : (std::min)(available_width, Theme::Scaled(Settings::WheelRoles ? 700.0f : 500.0f));
     const auto wheels_width = squad_beside ? available_width - squad_width - ImGui::GetStyle().ItemSpacing.x : available_width;
     const auto side_by_side = wheels_width >= Theme::Scaled(500.0f);
     const auto wheel_space = side_by_side ? wheels_width * 0.5f : wheels_width;

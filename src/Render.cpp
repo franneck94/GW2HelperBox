@@ -1091,6 +1091,23 @@ namespace
         ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, ImGui::GetColorU32(account_index % 2 == 0 ? ImGuiCol_TableRowBg : ImGuiCol_TableRowBgAlt));
     }
 
+    std::string to_lower(std::string value)
+    {
+        std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c)
+                       { return static_cast<char>(std::tolower(c)); });
+        return value;
+    }
+
+    /* The name, the own note, or the one of a friend contains the lower case filter. */
+    bool matches_note_filter(const std::string &account_name, const AccountNote &own, const std::vector<FriendNote> &friends, const std::string &filter)
+    {
+        const auto contains = [&filter](const std::string &text)
+        { return to_lower(text).find(filter) != std::string::npos; };
+        return filter.empty() || contains(account_name) || contains(own.note) ||
+               std::ranges::any_of(friends, [&](const FriendNote &friend_note)
+                                   { return contains(friend_note.entry.note); });
+    }
+
     std::chrono::sys_seconds last_daily_reset(const std::chrono::sys_seconds time)
     {
         return std::chrono::floor<std::chrono::days>(time);
@@ -3208,7 +3225,7 @@ void Render::squad_notes_child()
     constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY;
     const auto min_table_height = Theme::Scaled(120.0f);
     const auto tables_height = ImGui::GetContentRegionAvail().y - squad_notes_controls_height;
-    const auto squad_table_height = show_all_account_notes ? (std::min)(tables_height / 2.0f, Theme::Scaled(260.0f)) : tables_height;
+    const auto squad_table_height = (std::min)(tables_height / 2.0f, Theme::Scaled(260.0f));
     if (squad.empty())
     {
         ImGui::TextDisabled("Nobody in the squad right now.");
@@ -3278,22 +3295,43 @@ void Render::squad_notes_child()
     ImGui::Separator();
     ImGui::Spacing();
 
-    Theme::Checkbox("Show all saved accounts", &show_all_account_notes);
-    ImGui::SameLine();
     render_squad_notes_sharing();
-    squad_notes_controls_height = ImGui::GetCursorPosY() - controls_start;
 
-    if (!show_all_account_notes)
+    static char note_filter[64] = {};
+
+    ImGui::Spacing();
+    ImGui::SetNextItemWidth(Theme::Scaled(260.0f));
+    ImGui::InputTextWithHint("##AccountNoteFilter", "Search notes and names", note_filter, sizeof(note_filter));
+    const auto filter = to_lower(note_filter);
+
+    if (!ImGui::BeginTabBar("##SquadNotesLists"))
         return;
+    /* the first tab is the one that is open at the start */
+    if (Theme::BeginTabItem("All Accounts"))
+    {
+        render_all_accounts(own_notes, friend_notes, filter, controls_start);
+        ImGui::EndTabItem();
+    }
+    if (Theme::BeginTabItem("Latest Matches"))
+    {
+        squad_notes_controls_height = ImGui::GetCursorPosY() - controls_start;
+        render_latest_matches(own_notes, friend_notes, squad, filter, (std::max)(ImGui::GetContentRegionAvail().y, min_table_height));
+        ImGui::EndTabItem();
+    }
+    ImGui::EndTabBar();
+}
 
-    static char account_filter[64] = {};
+void Render::render_all_accounts(const std::map<std::string, AccountNote> &own_notes, const FriendNotes &friend_notes, const std::string &filter, const float controls_start)
+{
     static char new_account[64] = {};
+    const auto flags = static_cast<ImGuiTableFlags>(ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY);
+    const auto min_table_height = Theme::Scaled(120.0f);
+    const auto shared_notes = [&](const std::string &account_name)
+    {
+        const auto shared = friend_notes.find(account_name);
+        return shared != friend_notes.end() ? shared->second : std::vector<FriendNote>{};
+    };
 
-    ImGui::TextUnformatted("Search");
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(Theme::Scaled(200.0f));
-    ImGui::InputText("##AccountNoteFilter", account_filter, sizeof(account_filter));
-    ImGui::SameLine();
     ImGui::SetNextItemWidth(Theme::Scaled(160.0f));
     ImGui::InputTextWithHint("##NewAccountNote", "Account.1234", new_account, sizeof(new_account));
     ImGui::SameLine();
@@ -3302,14 +3340,6 @@ void Render::squad_notes_child()
         SquadNotes::AddAccount(new_account);
         new_account[0] = '\0';
     }
-
-    const auto to_lower = [](std::string value)
-    {
-        std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c)
-                       { return static_cast<char>(std::tolower(c)); });
-        return value;
-    };
-    const auto filter = to_lower(account_filter);
 
     auto all_notes = own_notes;
     for (const auto &[account_name, shared] : friend_notes)
@@ -3335,7 +3365,7 @@ void Render::squad_notes_child()
         auto account_index = 0;
         for (const auto &[account_name, note] : all_notes)
         {
-            if (!filter.empty() && to_lower(account_name).find(filter) == std::string::npos)
+            if (!matches_note_filter(account_name, note, shared_notes(account_name), filter))
                 continue;
 
             next_note_row(account_index);
@@ -3389,6 +3419,91 @@ void Render::squad_notes_child()
         /* new IDs for the note fields, because ImGui would apply the undo history of the removed text to the empty one */
         ++input_generation;
     }
+}
+
+void Render::render_latest_matches(const std::map<std::string, AccountNote> &own_notes, const FriendNotes &friend_notes, const std::vector<SquadMember> &squad,
+                                   const std::string &filter, const float table_height)
+{
+    struct Match
+    {
+        std::string account_name;
+        const AccountNote *own;
+        std::vector<FriendNote> friends;
+        bool is_in_squad;
+    };
+
+    const auto has_text = [](const std::string &note)
+    { return note.find_first_not_of(" \t\r\n") != std::string::npos; };
+
+    std::vector<Match> matches;
+    for (const auto &[account_name, own] : own_notes)
+    {
+        const auto member = std::ranges::find(squad, account_name, &SquadMember::account_name);
+        if (own.last_seen.empty() || (member != squad.end() && member->is_self))
+            continue;
+        const auto shared = friend_notes.find(account_name);
+        auto friends = shared != friend_notes.end() ? shared->second : std::vector<FriendNote>{};
+        std::erase_if(friends, [&has_text](const FriendNote &friend_note)
+                      { return !has_text(friend_note.entry.note); });
+        if ((has_text(own.note) || !friends.empty()) && matches_note_filter(account_name, own, friends, filter))
+            matches.push_back(Match{account_name, &own, std::move(friends), member != squad.end()});
+    }
+    if (matches.empty())
+    {
+        ImGui::TextDisabled(filter.empty() ? "You have not been in a group with anyone who has a note yet." : "Nothing found.");
+        return;
+    }
+    std::ranges::stable_sort(matches, [](const Match &lhs, const Match &rhs)
+                             { return lhs.is_in_squad != rhs.is_in_squad ? lhs.is_in_squad : lhs.own->last_seen > rhs.own->last_seen; });
+
+    constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY;
+    if (!ImGui::BeginTable("LatestMatchesTable", 6, flags, ImVec2(0.0f, table_height)))
+        return;
+
+    ImGui::TableSetupScrollFreeze(0, 1);
+    ImGui::TableSetupColumn("Last Seen", ImGuiTableColumnFlags_WidthFixed);
+    ImGui::TableSetupColumn("Account", ImGuiTableColumnFlags_WidthFixed);
+    ImGui::TableSetupColumn("Character", ImGuiTableColumnFlags_WidthFixed);
+    ImGui::TableSetupColumn("From", ImGuiTableColumnFlags_WidthFixed);
+    ImGui::TableSetupColumn("Seen", ImGuiTableColumnFlags_WidthFixed);
+    ImGui::TableSetupColumn("Note", ImGuiTableColumnFlags_WidthStretch);
+    ImGui::TableHeadersRow();
+
+    auto account_index = 0;
+    for (const auto &[account_name, own, friends, is_in_squad] : matches)
+    {
+        next_note_row(account_index);
+        ImGui::TableNextColumn();
+        if (is_in_squad)
+            ImGui::TextColored(Theme::AccentColor(), "Now");
+        else
+            ImGui::TextUnformatted(own->last_seen.c_str());
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(account_name.c_str());
+        if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+            ImGui::SetClipboardText(account_name.c_str());
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(own->last_character.c_str());
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted("You");
+        ImGui::TableNextColumn();
+        ImGui::Text("%dx", own->times_seen);
+        ImGui::TableNextColumn();
+        render_note_input(account_name);
+
+        for (const auto &friend_note : friends)
+        {
+            next_note_row(account_index);
+            ImGui::TableSetColumnIndex(3);
+            render_friend_name(friend_note);
+            ImGui::TableNextColumn();
+            ImGui::Text("%dx", friend_note.entry.times_seen);
+            ImGui::TableNextColumn();
+            ImGui::TextWrapped("%s", friend_note.entry.note.c_str());
+        }
+        ++account_index;
+    }
+    ImGui::EndTable();
 }
 
 void Render::request_minis()
@@ -4660,7 +4775,7 @@ void Render::render_filled_order_notifications(float &offset_y)
 
 void Render::render_squad_note_notifications(float &offset_y)
 {
-    static constexpr auto NOTIFICATION_SECONDS = 3.0f;
+    static constexpr auto NOTIFICATION_SECONDS = 10.0f;
 
     std::ranges::move(SquadNotes::TakeNotedJoins(), std::back_inserter(squad_note_notifications));
     if (squad_note_notifications.empty())

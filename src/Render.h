@@ -84,6 +84,10 @@ private:
     void update_infinite_gathering_tools();
     void render_infinite_gathering_tools();
     void squad_notes_child();
+    void render_all_accounts(const std::map<std::string, AccountNote> &own_notes, const FriendNotes &friend_notes, const std::string &filter, float controls_start);
+    /* The people with a note who were in a group with us, the latest first */
+    void render_latest_matches(const std::map<std::string, AccountNote> &own_notes, const FriendNotes &friend_notes, const std::vector<SquadMember> &squad,
+                               const std::string &filter, float table_height);
     void render_squad_notes_sharing();
     void render_squad_notes_sync();
     void update_squad_notes_sync();
@@ -215,7 +219,6 @@ private:
 
     static constexpr std::size_t NOTE_BUFFER_SIZE = 512;
     std::map<std::string, std::vector<char>> note_buffers; // account name -> editable note text
-    bool show_all_account_notes = true;
     int input_generation = 0; // part of the note field IDs, changes whenever their text is replaced
     int unnamed_notes_generation = 0;
     float squad_notes_controls_height = 0.0f; // between and below the tables, measured in the previous frame
