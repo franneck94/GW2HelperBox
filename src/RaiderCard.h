@@ -6,6 +6,8 @@
 
 #include "imgui.h"
 
+#include "BossCutouts.h"
+
 /* A trading card of a player as a picture. Raids, strikes, and fractals each have their own design. */
 namespace RaiderCard
 {
@@ -26,15 +28,6 @@ namespace RaiderCard
         ImVec4 color;
     };
 
-    struct Row
-    {
-        std::string label;
-        std::string title;
-        std::string subtitle;
-        std::string value;
-        std::filesystem::path icon;
-    };
-
     /* How many bosses of a wing, an expansion, or a fractal are done */
     struct Group
     {
@@ -50,7 +43,8 @@ namespace RaiderCard
         Design design = Design::Raid;
         std::string title; // like "RAIDS"
         ImVec4 color;
-        std::filesystem::path art;
+        std::filesystem::path art; // of a boss
+        const BossCutouts::Cutout *cutout = nullptr; // without it, the whole artwork is the background
         std::string account;
         std::string place; // on the leaderboard, can be empty
         Rank rank;         // without a value if the player has none
@@ -58,7 +52,6 @@ namespace RaiderCard
         std::string spec;
         std::string spec_details;
         std::filesystem::path spec_icon;
-        std::vector<Row> rows;
         std::vector<Group> groups;
     };
 

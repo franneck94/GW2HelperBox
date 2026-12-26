@@ -44,9 +44,9 @@ namespace TradeHistory
         bool is_buy = false;
     };
 
-    /* Checks every minute whether orders were filled. Has to be called in each frame, returns each filled order once. */
+    /* Checks every minute whether orders of the main account were filled. Has to be called in each frame, returns each filled order once. */
     std::vector<FilledOrder> PollFilledOrders();
 
-    /* Loads the transactions when it is called for the first time. */
-    void Render();
+    /* Loads the transactions when it is called for the first time with this API key. */
+    void Render(const std::string &api_key);
 }

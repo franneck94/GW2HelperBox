@@ -97,6 +97,7 @@ add_library(first_party_libs STATIC
     "src/RaiderCard.cpp"
     "src/BossPictures.cpp"
     "src/BossCards.cpp"
+    "src/BossCutouts.cpp"
     "src/GearDoctor.cpp"
     "src/Trading.cpp"
     "src/TradeHistory.cpp"
@@ -109,7 +110,19 @@ target_link_libraries(first_party_libs PRIVATE
     third_party_libs
     bcrypt
     gdiplus
+    shlwapi
 )
+
+# For the version that everybody can download, code for it is inside an #ifdef PUBLIC_COMPILE.
+# - Prices: only the watchlist, with prices from the GW2 API. No external programs are downloaded or started.
+#   So there is no forge script, no auto clicker, and no price server.
+# - Calculators: without the materials for the krait weapons
+# It is written to bin/public/GW2HelperBoxPublic.dll. Only one of the two versions should be in the addons directory of the game.
+option(PUBLIC_COMPILE "Build the public version with fewer features" OFF)
+if(PUBLIC_COMPILE)
+    message(STATUS "PUBLIC_COMPILE is turned on, this is the public version with fewer features")
+    target_compile_definitions(first_party_libs PUBLIC PUBLIC_COMPILE)
+endif()
 
 # Private submodule for the "Add Blocked Players" button and the Memory Reader tab, everything else works without it.
 # GW2HB_WITH_GW2_RE is only defined if it is there, GW2HB_WITH_MEMORY_READER also only in debug builds.
@@ -147,27 +160,49 @@ target_link_libraries(GW2HB PRIVATE
     third_party_libs
     first_party_libs
 )
-set_target_properties(GW2HB PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_SOURCE_DIR}/bin/debug"
-    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_SOURCE_DIR}/bin/release"
-)
-add_custom_command(TARGET GW2HB POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_SOURCE_DIR}/scripts/merge_squad_notes.ps1"
-        "${CMAKE_SOURCE_DIR}/bin/$<LOWER_CASE:$<CONFIG>>/merge_squad_notes.ps1"
-    COMMENT "Copying merge_squad_notes.ps1 to bin/$<LOWER_CASE:$<CONFIG>>"
-)
-add_custom_command(TARGET GW2HB POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${CMAKE_SOURCE_DIR}/bin/$<CONFIG>"
-        ${GW2_INSTALL_PATH}/addons
-    COMMENT "Copying $<CONFIG> files to GW2 addons directory"
-)
-if(IS_DIRECTORY "${GW2_SECOND_INSTALL_PATH}/addons")
+if(PUBLIC_COMPILE)
+    set_target_properties(GW2HB PROPERTIES
+        OUTPUT_NAME "GW2HelperBoxPublic"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_SOURCE_DIR}/bin/public_debug"
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_SOURCE_DIR}/bin/public"
+    )
+    add_custom_command(TARGET GW2HB POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE:GW2HB>"
+            "${GW2_INSTALL_PATH}/addons"
+        COMMENT "Copying the public DLL to GW2 addons directory"
+    )
+    if(IS_DIRECTORY "${GW2_SECOND_INSTALL_PATH}/addons")
+        add_custom_command(TARGET GW2HB POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "$<TARGET_FILE:GW2HB>"
+                "${GW2_SECOND_INSTALL_PATH}/addons"
+            COMMENT "Copying the public DLL to the second GW2 addons directory"
+        )
+    endif()
+else()
+    set_target_properties(GW2HB PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_SOURCE_DIR}/bin/debug"
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_SOURCE_DIR}/bin/release"
+    )
+    add_custom_command(TARGET GW2HB POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_SOURCE_DIR}/scripts/merge_squad_notes.ps1"
+            "${CMAKE_SOURCE_DIR}/bin/$<LOWER_CASE:$<CONFIG>>/merge_squad_notes.ps1"
+        COMMENT "Copying merge_squad_notes.ps1 to bin/$<LOWER_CASE:$<CONFIG>>"
+    )
     add_custom_command(TARGET GW2HB POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory
             "${CMAKE_SOURCE_DIR}/bin/$<CONFIG>"
-            "${GW2_SECOND_INSTALL_PATH}/addons"
-        COMMENT "Copying $<CONFIG> files to the second GW2 addons directory"
+            ${GW2_INSTALL_PATH}/addons
+        COMMENT "Copying $<CONFIG> files to GW2 addons directory"
     )
+    if(IS_DIRECTORY "${GW2_SECOND_INSTALL_PATH}/addons")
+        add_custom_command(TARGET GW2HB POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${CMAKE_SOURCE_DIR}/bin/$<CONFIG>"
+                "${GW2_SECOND_INSTALL_PATH}/addons"
+            COMMENT "Copying $<CONFIG> files to the second GW2 addons directory"
+        )
+    endif()
 endif()

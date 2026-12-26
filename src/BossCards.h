@@ -5,7 +5,7 @@
 
 #include "imgui.h"
 
-/* Cards with the artwork of raid and strike bosses */
+/* Cards with the artwork of raid and strike bosses, a click opens the wiki page of the boss */
 namespace BossCards
 {
     struct Card

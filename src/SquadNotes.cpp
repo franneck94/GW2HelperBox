@@ -123,7 +123,7 @@ namespace
         {
             for (const auto &[account_name, account_note] : person.notes)
             {
-                if (has_text(account_note.note) || account_note.times_seen > 0)
+                if (has_text(account_note.note) || account_note.blocked || account_note.times_seen > 0)
                     friend_notes[account_name].push_back(FriendNote{person.name, account_note});
             }
         }
@@ -137,7 +137,7 @@ namespace
         std::map<std::string, AccountNote> saved;
         for (const auto &[account_name, account_note] : notes)
         {
-            if (has_text(account_note.note) || has_friend_text(account_name))
+            if (has_text(account_note.note) || account_note.blocked || has_friend_text(account_name))
                 kept_accounts.insert(account_name);
             if (kept_accounts.contains(account_name))
                 saved.emplace(account_name, account_note);
@@ -369,6 +369,23 @@ namespace SquadNotes
         if (!has_text(note))
             kept_accounts.erase(account_name);
         notes_dirty = true;
+    }
+
+    void SetBlocked(const std::vector<std::string> &account_names)
+    {
+        const std::set<std::string> blocked(account_names.begin(), account_names.end());
+        std::lock_guard<std::mutex> lock(mutex);
+        for (const auto &account_name : blocked)
+            notes.try_emplace(account_name);
+        for (auto &[account_name, entry] : notes)
+        {
+            const auto is_blocked = blocked.contains(account_name);
+            if (entry.blocked != is_blocked)
+            {
+                entry.blocked = is_blocked;
+                notes_dirty = true;
+            }
+        }
     }
 
     bool AddAccount(const std::string &account_name)

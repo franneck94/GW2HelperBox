@@ -4,6 +4,8 @@
 
 #include "Picture.h"
 
+#include <shlwapi.h>
+
 namespace
 {
     /* Only active while a picture is drawn, so nothing is left when the addon is unloaded. */
@@ -233,6 +235,76 @@ bool Picture::Painter::Photo(const std::filesystem::path &file, const Gdiplus::R
     attributes.SetWrapMode(Gdiplus::WrapModeTileFlipXY); // otherwise the borders are half transparent
     graphics.DrawImage(&image, rect, (image_width - visible_width) * 0.5f, 0.0f, visible_width, rect.Height / scale, Gdiplus::UnitPixel, &attributes);
     return true;
+}
+
+bool Picture::Painter::MaskedPhoto(const std::filesystem::path &file, const Gdiplus::Size &size, const Gdiplus::Rect &part, const std::span<const unsigned char> mask,
+                                   const Gdiplus::RectF &rect)
+{
+    Gdiplus::Bitmap image(file.c_str());
+    return MaskedPhoto(image, size, part, mask, rect);
+}
+
+bool Picture::Painter::MaskedPhoto(const std::span<const unsigned char> picture, const Gdiplus::Size &size, const Gdiplus::Rect &part, const std::span<const unsigned char> mask,
+                                   const Gdiplus::RectF &rect)
+{
+    auto *stream = SHCreateMemStream(picture.data(), static_cast<UINT>(picture.size()));
+    if (stream == nullptr)
+        return false;
+    auto is_drawn = false;
+    {
+        Gdiplus::Bitmap image(stream);
+        is_drawn = MaskedPhoto(image, size, part, mask, rect);
+    }
+    stream->Release();
+    return is_drawn;
+}
+
+bool Picture::Painter::MaskedPhoto(Gdiplus::Bitmap &image, const Gdiplus::Size &size, const Gdiplus::Rect &part, const std::span<const unsigned char> mask,
+                                   const Gdiplus::RectF &rect)
+{
+    if (!is_loaded(image) || static_cast<INT>(image.GetWidth()) != size.Width || static_cast<INT>(image.GetHeight()) != size.Height)
+        return false;
+
+    auto *stream = SHCreateMemStream(mask.data(), static_cast<UINT>(mask.size()));
+    if (stream == nullptr)
+        return false;
+    const auto area = Gdiplus::Rect(0, 0, part.Width, part.Height);
+    Gdiplus::Bitmap figure(part.Width, part.Height, PixelFormat32bppARGB);
+    Gdiplus::Bitmap alpha(part.Width, part.Height, PixelFormat32bppARGB);
+    auto is_mask_loaded = false;
+    {
+        Gdiplus::ImageAttributes attributes;
+        attributes.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
+        Gdiplus::Graphics(&figure).DrawImage(&image, area, part.X, part.Y, part.Width, part.Height, Gdiplus::UnitPixel);
+        Gdiplus::Bitmap mask_image(stream);
+        is_mask_loaded = is_loaded(mask_image);
+        Gdiplus::Graphics alpha_graphics(&alpha);
+        alpha_graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+        alpha_graphics.DrawImage(&mask_image, area, 0, 0, static_cast<INT>(mask_image.GetWidth()), static_cast<INT>(mask_image.GetHeight()), Gdiplus::UnitPixel, &attributes);
+    }
+    stream->Release();
+    if (!is_mask_loaded)
+        return false;
+
+    Gdiplus::BitmapData figure_data;
+    Gdiplus::BitmapData alpha_data;
+    if (figure.LockBits(&area, Gdiplus::ImageLockModeRead | Gdiplus::ImageLockModeWrite, PixelFormat32bppARGB, &figure_data) != Gdiplus::Ok)
+        return false;
+    if (alpha.LockBits(&area, Gdiplus::ImageLockModeRead, PixelFormat32bppARGB, &alpha_data) != Gdiplus::Ok)
+    {
+        figure.UnlockBits(&figure_data);
+        return false;
+    }
+    for (auto y = 0; y < part.Height; ++y)
+    {
+        auto *pixels = static_cast<BYTE *>(figure_data.Scan0) + static_cast<std::ptrdiff_t>(y) * figure_data.Stride;
+        const auto *levels = static_cast<const BYTE *>(alpha_data.Scan0) + static_cast<std::ptrdiff_t>(y) * alpha_data.Stride;
+        for (auto x = 0; x < part.Width; ++x)
+            pixels[x * 4 + 3] = levels[x * 4]; // blue, green, red, alpha
+    }
+    alpha.UnlockBits(&alpha_data);
+    figure.UnlockBits(&figure_data);
+    return graphics.DrawImage(&figure, rect) == Gdiplus::Ok;
 }
 
 float Picture::Painter::Width(const std::string &text, const float size, const bool is_bold) const

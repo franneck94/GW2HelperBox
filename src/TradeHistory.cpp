@@ -79,56 +79,54 @@ namespace
         return {Side{.endpoint = L"buys"}, Side{.endpoint = L"sells"}};
     }
 
-    auto sides = create_sides();
-    auto &[buys, sells] = sides;
-    std::string sides_key; // the API key they belong to
-    std::optional<std::chrono::steady_clock::time_point> poll_time;
-    bool is_requested = false;
-    std::string load_error;
+    /* The trades of one account */
+    struct History
+    {
+        std::string api_key;
+        std::array<Side, 2> sides = create_sides();
+        std::optional<std::chrono::steady_clock::time_point> poll_time;
+        bool is_requested = false;
+        std::string load_error;
+        std::vector<ItemSummary> summaries;
+        bool is_summary_outdated = true;
+    };
 
-    std::vector<ItemSummary> summaries;
-    bool is_summary_outdated = true;
+    std::map<std::string, History> histories; // by API key
+    std::string shown_key;
     int period_index = 1;
+
+    History &history_of(const std::string &api_key)
+    {
+        auto &history = histories[api_key];
+        history.api_key = api_key;
+        return history;
+    }
 
     bool is_ready(const std::future<std::string> &future)
     {
         return future.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
     }
 
-    std::future<std::string> request_page(const Side &side, const int page)
+    std::future<std::string> request_page(const std::string &api_key, const Side &side, const int page)
     {
-        const auto token = std::wstring(Settings::APIKey.begin(), Settings::APIKey.end());
+        const auto token = std::wstring(api_key.begin(), api_key.end());
         return HTTPClient::GetRequestAsync(std::format(L"https://api.guildwars2.com/v2/commerce/transactions/history/{}?page={}&page_size={}&access_token={}",
                                                        side.endpoint, page, Trading::PAGE_SIZE, token));
     }
 
-    void reset_if_key_changed()
+    void start_loading(History &history)
     {
-        if (sides_key == Settings::APIKey)
-            return;
-
-        sides_key = Settings::APIKey;
-        sides = create_sides();
-        poll_time.reset();
-        is_requested = false;
-        load_error.clear();
-        summaries.clear();
-        is_summary_outdated = true;
-    }
-
-    void start_loading()
-    {
-        is_requested = true;
-        load_error.clear();
-        for (auto &side : sides)
+        history.is_requested = true;
+        history.load_error.clear();
+        for (auto &side : history.sides)
         {
             side.page = 0;
             side.is_loaded = false;
-            side.page_future = request_page(side, 0);
+            side.page_future = request_page(history.api_key, side, 0);
         }
     }
 
-    void store_page(Side &side)
+    void store_page(History &history, Side &side)
     {
         if (!side.page_future.has_value() || !is_ready(*side.page_future))
             return;
@@ -140,21 +138,21 @@ namespace
             auto transactions = TradeHistory::Parse(response);
             const auto is_last = transactions.empty();
             side.transactions.merge(transactions);
-            is_summary_outdated = true;
+            history.is_summary_outdated = true;
             ++side.page;
             if (is_last || side.page == MAX_PAGES)
                 side.is_loaded = true;
             else
-                side.page_future = request_page(side, side.page);
+                side.page_future = request_page(history.api_key, side, side.page);
         }
         catch (const std::exception &e)
         {
-            load_error = e.what();
+            history.load_error = e.what();
             side.is_loaded = true;
         }
     }
 
-    void store_poll(Side &side, const bool is_buy, std::map<std::pair<int, bool>, FilledOrder> &filled_orders)
+    void store_poll(History &history, Side &side, const bool is_buy, std::map<std::pair<int, bool>, FilledOrder> &filled_orders)
     {
         if (!side.poll_future.has_value() || !is_ready(*side.poll_future))
             return;
@@ -177,10 +175,10 @@ namespace
                 filled_order.total += static_cast<long long>(transaction.price) * transaction.quantity;
             }
             side.has_baseline = true;
-            if (is_requested)
+            if (history.is_requested)
             {
                 side.transactions.merge(transactions);
-                is_summary_outdated = true;
+                history.is_summary_outdated = true;
             }
         }
         catch (const std::exception &)
@@ -189,18 +187,18 @@ namespace
         }
     }
 
-    bool is_loading()
+    bool is_loading(const History &history)
     {
-        return std::ranges::any_of(sides, [](const Side &side)
+        return std::ranges::any_of(history.sides, [](const Side &side)
                                    { return side.page_future.has_value(); });
     }
 
-    void sort_summaries(const ImGuiTableSortSpecs &specs)
+    void sort_summaries(std::vector<ItemSummary> &summaries, const ImGuiTableSortSpecs &specs)
     {
         if (specs.SpecsCount == 0)
             return;
 
-        const auto sort_by = [&specs](const auto &projection)
+        const auto sort_by = [&summaries, &specs](const auto &projection)
         {
             if (specs.Specs[0].SortDirection == ImGuiSortDirection_Ascending)
                 std::ranges::stable_sort(summaries, std::less{}, projection);
@@ -235,7 +233,7 @@ namespace
         return profit < 0 ? Theme::WARNING_TEXT_COLOR : PROFIT_COLOR;
     }
 
-    void render_totals()
+    void render_totals(const std::vector<ItemSummary> &summaries)
     {
         auto total = ItemSummary{};
         for (const auto &summary : summaries)
@@ -311,8 +309,9 @@ namespace
         }
     }
 
-    void render_table()
+    void render_table(History &history)
     {
+        auto &summaries = history.summaries;
         constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_Sortable | ImGuiTableFlags_Hideable;
         const auto is_narrow = ImGui::GetContentRegionAvail().x < Theme::Scaled(700.0f);
         if (!ImGui::BeginTable(is_narrow ? "TradeHistoryTable" : "WideTradeHistoryTable", COLUMN_COUNT, flags))
@@ -328,12 +327,12 @@ namespace
         ImGui::TableSetupColumn("Flip Profit", number_flags | ImGuiTableColumnFlags_DefaultSort, Theme::Scaled(140.0f));
         ImGui::TableHeadersRow();
 
-        if (auto *specs = ImGui::TableGetSortSpecs(); specs != nullptr && (specs->SpecsDirty || is_summary_outdated))
+        if (auto *specs = ImGui::TableGetSortSpecs(); specs != nullptr && (specs->SpecsDirty || history.is_summary_outdated))
         {
-            sort_summaries(*specs);
+            sort_summaries(summaries, *specs);
             specs->SpecsDirty = false;
         }
-        is_summary_outdated = false;
+        history.is_summary_outdated = false;
 
         std::ranges::for_each(summaries | std::views::take(MAX_ROWS), render_summary);
         ImGui::EndTable();
@@ -430,37 +429,46 @@ std::vector<TradeHistory::ItemSummary> TradeHistory::Summarize(const Transaction
 
 std::vector<TradeHistory::FilledOrder> TradeHistory::PollFilledOrders()
 {
-    reset_if_key_changed();
     if (Settings::APIKey.empty())
         return {};
+    auto &history = history_of(Settings::APIKey);
 
     const auto now = std::chrono::steady_clock::now();
-    if (!poll_time.has_value() || now - *poll_time >= POLL_INTERVAL)
+    if (!history.poll_time.has_value() || now - *history.poll_time >= POLL_INTERVAL)
     {
-        poll_time = now;
-        for (auto &side : sides)
-            side.poll_future = request_page(side, 0);
+        history.poll_time = now;
+        for (auto &side : history.sides)
+            side.poll_future = request_page(history.api_key, side, 0);
     }
 
     std::map<std::pair<int, bool>, FilledOrder> filled_orders;
-    store_poll(buys, true, filled_orders);
-    store_poll(sells, false, filled_orders);
+    auto &[buys, sells] = history.sides;
+    store_poll(history, buys, true, filled_orders);
+    store_poll(history, sells, false, filled_orders);
     const auto values = filled_orders | std::views::values;
     return {values.begin(), values.end()};
 }
 
-void TradeHistory::Render()
+void TradeHistory::Render(const std::string &api_key)
 {
-    reset_if_key_changed();
-    if (Settings::APIKey.empty())
+    if (api_key.empty())
     {
         ImGui::TextColored(ERROR_COLOR, "Set an API key in the Settings tab to load your trade history.");
         return;
     }
 
-    if (!is_requested)
-        start_loading();
-    std::ranges::for_each(sides, store_page);
+    auto &history = history_of(api_key);
+    auto &[buys, sells] = history.sides;
+    if (shown_key != api_key)
+    {
+        /* the period and the sorting may have changed while another account was shown */
+        shown_key = api_key;
+        history.is_summary_outdated = true;
+    }
+    if (!history.is_requested)
+        start_loading(history);
+    for (auto &side : history.sides)
+        store_page(history, side);
 
     ImGui::SetNextItemWidth(Theme::Scaled(160.0f));
     if (Theme::BeginCombo("##TradeHistoryPeriod", PERIODS[period_index].name))
@@ -470,34 +478,34 @@ void TradeHistory::Render()
             if (ImGui::Selectable(PERIODS[index].name, index == period_index))
             {
                 period_index = index;
-                is_summary_outdated = true;
+                history.is_summary_outdated = true;
             }
         }
         ImGui::EndCombo();
     }
     ImGui::SameLine();
-    if (is_loading())
+    if (is_loading(history))
         ImGui::Text("Loading... (%zu transactions)", buys.transactions.size() + sells.transactions.size());
     else if (Theme::Button("Refresh##TradeHistory"))
-        start_loading();
-    if (!load_error.empty())
-        ImGui::TextColored(ERROR_COLOR, "The history is incomplete: %s", load_error.c_str());
-    else if (!is_loading() && std::ranges::any_of(sides, [](const Side &side)
+        start_loading(history);
+    if (!history.load_error.empty())
+        ImGui::TextColored(ERROR_COLOR, "The history is incomplete: %s", history.load_error.c_str());
+    else if (!is_loading(history) && std::ranges::any_of(history.sides, [](const Side &side)
                                                   { return side.page == MAX_PAGES; }))
         ImGui::TextColored(ERROR_COLOR, "Only the newest %d transactions of each kind were loaded.", MAX_PAGES * Trading::PAGE_SIZE);
 
-    if (is_summary_outdated)
+    if (history.is_summary_outdated)
     {
         const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
-        summaries = Summarize(buys.transactions, sells.transactions, now - std::chrono::days{PERIODS[period_index].days});
+        history.summaries = Summarize(buys.transactions, sells.transactions, now - std::chrono::days{PERIODS[period_index].days});
     }
 
-    if (summaries.empty())
+    if (history.summaries.empty())
     {
-        if (!is_loading())
+        if (!is_loading(history))
             ImGui::TextDisabled("Nothing was bought or sold in this time.");
         return;
     }
-    render_totals();
-    render_table();
+    render_totals(history.summaries);
+    render_table(history);
 }

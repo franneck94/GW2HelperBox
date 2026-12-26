@@ -58,11 +58,14 @@ private:
     using SkinCollections = std::map<std::string, std::vector<std::pair<int, std::string>>>; // name -> skin IDs and names
 
     void render_table(const std::string &request_id, float width);
+#ifndef PUBLIC_COMPILE
     void top_section_child();
+#endif
 
     void table_child();
     void render_tables_for_commands(const std::set<std::string> &commands, Theme::ColumnLayout &layout);
-    void my_orders_child();
+    void orders_child();
+    void my_orders_child(const std::string &api_key);
     void collections_child();
     void refresh_collections();
     NeededRow find_needed_row(int skin_id, const std::string &skin_name) const;
@@ -74,7 +77,7 @@ private:
     void render_missing_unlocks(const std::string &title, const char *column_name, const ImVec4 &color, MissingUnlocks &unlocks);
     void sort_collections(std::vector<LockedCollection> &collections) const;
     void render_locked_collection(const LockedCollection &entry, bool can_skip);
-    void delivery_child();
+    void delivery_child(const std::string &api_key);
     void calculators_child();
     void roulette_child();
     void update_wheel_clears();
@@ -149,17 +152,9 @@ private:
 
     std::optional<PriceFilter> price_filter; // active filter for the Prices tab tables, chosen when the tab is first shown
 
-    std::optional<std::future<std::string>> delivery_future;
-    long long delivery_coins = 0;
-    std::vector<std::pair<int, int>> delivery_items; // {item_id, count} ready to pick up
-    bool delivery_requested = false;
-    bool delivery_loaded = false;
-    std::string delivery_error;
-
-    std::vector<std::future<std::string>> delivery_name_futures;
-    std::map<int, std::string> delivery_item_names; // item_id -> name
-    bool delivery_names_requested = false;
-    bool delivery_names_loaded = false;
+    int orders_account_index = 0; // 0 = main account, 1..N = secondary keys
+    std::map<std::string, DeliveryBox> delivery_boxes; // by API key
+    std::map<int, std::string> delivery_item_names;    // item_id -> name
 
     std::optional<std::future<std::string>> raids_def_future;
     std::optional<std::future<std::string>> dungeons_def_future;

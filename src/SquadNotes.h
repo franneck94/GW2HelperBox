@@ -36,6 +36,8 @@ namespace SquadNotes
     std::map<std::string, AccountNote> AllNotes();
     std::string GetNote(const std::string &account_name);
     void SetNote(const std::string &account_name, const std::string &note);
+    /* Marks exactly these accounts as blocked. */
+    void SetBlocked(const std::vector<std::string> &account_names);
     bool AddAccount(const std::string &account_name);
     void RemoveAccount(const std::string &account_name);
 

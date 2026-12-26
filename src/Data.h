@@ -11,6 +11,44 @@
 
 #include "Types.h"
 
+/* The open orders of one account */
+class MyOrders
+{
+public:
+    bool requested = false;
+    bool loaded = false;
+    std::string error;
+    std::vector<MyOrderEntry> buys;
+    std::vector<MyOrderEntry> sells;
+    /* orders that are still the best on the market (highest bid / lowest sell) */
+    std::vector<MyOrderEntry> buys_current;
+    std::vector<MyOrderEntry> sells_current;
+
+    void request(const std::string &api_key);
+    void store();
+    void shutdown();
+
+private:
+    /* fetching orders from the official GW2 API is a two-stage pipeline: first the current
+       transactions, then the item names and market prices needed to display and filter them */
+    enum class Stage
+    {
+        Idle,
+        Transactions,
+        Details,
+    };
+
+    Stage stage = Stage::Idle;
+
+    std::vector<MyOrderEntry> raw_buys;
+    std::vector<MyOrderEntry> raw_sells;
+
+    std::optional<std::future<std::string>> buys_future;
+    std::optional<std::future<std::string>> sells_future;
+    std::vector<std::future<std::string>> items_futures;
+    std::vector<std::future<std::string>> prices_futures;
+};
+
 class Data
 {
 public:
@@ -26,17 +64,8 @@ public:
     void requesting();
     void storing();
 
-    bool my_orders_requested = false;
-    bool my_orders_loaded = false;
-    std::string my_orders_error;
-    std::vector<MyOrderEntry> my_orders_buys;
-    std::vector<MyOrderEntry> my_orders_sells;
-    /* orders that are still the best on the market (highest bid / lowest sell) */
-    std::vector<MyOrderEntry> my_orders_buys_current;
-    std::vector<MyOrderEntry> my_orders_sells_current;
+    std::map<std::string, MyOrders> my_orders; // by API key
 
-    void request_my_orders();
-    void store_my_orders();
     void shutdown();
 
 private:
@@ -44,23 +73,4 @@ private:
 
     std::vector<std::string> unanswered_requests; // are sent again at the retry time
     std::chrono::steady_clock::time_point retry_time{};
-
-    /* fetching orders from the official GW2 API is a two-stage pipeline: first the current
-       transactions, then the item names and market prices needed to display and filter them */
-    enum class MyOrdersStage
-    {
-        Idle,
-        Transactions,
-        Details,
-    };
-
-    MyOrdersStage my_orders_stage = MyOrdersStage::Idle;
-
-    std::vector<MyOrderEntry> my_orders_raw_buys;
-    std::vector<MyOrderEntry> my_orders_raw_sells;
-
-    std::optional<std::future<std::string>> my_orders_buys_future;
-    std::optional<std::future<std::string>> my_orders_sells_future;
-    std::vector<std::future<std::string>> my_orders_items_futures;
-    std::vector<std::future<std::string>> my_orders_prices_futures;
 };

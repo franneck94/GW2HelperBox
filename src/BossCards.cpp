@@ -1,3 +1,6 @@
+#include <windows.h>
+#include <shellapi.h>
+
 #include <algorithm>
 #include <format>
 #include <ranges>
@@ -8,6 +11,7 @@
 
 #include "BossCards.h"
 #include "BossPictures.h"
+#include "httpclient/httpclient.h"
 #include "Theme.h"
 
 namespace
@@ -77,6 +81,13 @@ namespace
         draw_list->AddPolyline(points, 3, IM_COL32_WHITE, false, radius * 0.25f);
     }
 
+    /* "Go" opens the page with that name, or the search results if there is none. */
+    void open_wiki(const std::string &name)
+    {
+        const auto url = "https://wiki.guildwars2.com/index.php?title=Special:Search&go=Go&search=" + HTTPClient::EncodeUrl(name);
+        ShellExecuteA(nullptr, "open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    }
+
     void draw_card(const BossCards::Card &card, const ImVec2 &start)
     {
         const auto size = card_size();
@@ -87,7 +98,15 @@ namespace
         auto *draw_list = ImGui::GetWindowDrawList();
         const auto rounding = Theme::Scaled(8.0f);
         const auto center = start.x + size.x * 0.5f;
-        const auto is_hovered = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(start, end);
+        ImGui::SetCursorScreenPos(start);
+        if (ImGui::InvisibleButton(card.name.c_str(), size))
+            open_wiki(card.name);
+        const auto is_hovered = ImGui::IsItemHovered();
+        if (is_hovered)
+        {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            ImGui::SetTooltip("Open the wiki page");
+        }
         const auto hover = Theme::Animate(ImGui::GetID(card.name.c_str()), is_hovered ? 1.0f : 0.0f);
         const auto zoom = hover * 0.04f;
         if (const auto *texture = BossPictures::CardTexture(card.name); texture != nullptr && texture->Resource != nullptr)
@@ -155,9 +174,14 @@ namespace
         if (!is_first && ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + size.x <= line_end)
             ImGui::SameLine();
         const auto start = ImGui::GetCursorScreenPos();
+        /* the cards are placed freely, but the layout only sees one item with the size of the frame */
+        ImGui::BeginGroup();
         ImGui::Dummy(size);
         if (!ImGui::IsItemVisible())
+        {
+            ImGui::EndGroup();
             return;
+        }
 
         auto *draw_list = ImGui::GetWindowDrawList();
         const auto with_alpha = [&color](const float alpha)
@@ -177,6 +201,7 @@ namespace
         ImGui::PushID(name.c_str());
         draw_cards(cards, grid.columns, ImVec2(start.x + padding, title_end.y + padding));
         ImGui::PopID();
+        ImGui::EndGroup();
     }
 }
 
@@ -184,8 +209,10 @@ void BossCards::Render(const std::vector<Card> &cards)
 {
     const auto start = ImGui::GetCursorScreenPos();
     const auto grid = make_grid(cards.size(), ImGui::GetContentRegionAvail().x);
+    ImGui::BeginGroup();
     ImGui::Dummy(grid.size);
     draw_cards(cards, grid.columns, start);
+    ImGui::EndGroup();
 }
 
 void BossCards::Render(const std::vector<Group> &groups)

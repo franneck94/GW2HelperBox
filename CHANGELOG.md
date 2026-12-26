@@ -10,6 +10,14 @@ All notable changes to this project will be documented in this file.
 3. Start the game and load the Addon. This will trigger the download of the updated. exe files
 4. Restart the game
 
+## Unreleased
+
+- Orders: choose any linked account at the top to see its delivery box, orders, and trade history. Its API key needs the "tradingpost" permission. The popups are still only for the main account.
+- Completions: today's raid bounties, the rotation, and the overview of all accounts are now at the top, above everything about the selected account.
+- Completions: a click on the picture of a boss opens its wiki page in the browser.
+- Wingman: the player card shows the boss with the most kills in front of a background in the color of the boss, without the boxes for the signature boss, the best DPS, and the fastest kill. The other data is larger.
+- Squad Notes: the list of all accounts can be sorted by its columns and filtered by who blocked a player and whether there is a comment, and shows the number of blocked players. Press "Add Blocked Players" again to also count blocked players who already had a note.
+
 ## 1.9.0
 
 - Orders: trade history of up to 90 days with what you spent, earned, and made with flips per item.

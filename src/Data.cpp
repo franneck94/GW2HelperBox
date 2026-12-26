@@ -4,6 +4,7 @@
 #include <map>
 #include <ranges>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -15,6 +16,7 @@
 #include "Constants.h"
 #include "Data.h"
 #include "Settings.h"
+#include "Trading.h"
 
 using json = nlohmann::json;
 
@@ -79,11 +81,38 @@ static OrderedStringValues _collect_json_strings(const json &jval, const std::st
     return kv;
 }
 
+#ifdef PUBLIC_COMPILE
+/* From the answer of the GW2 API to the one of the price server */
+static json _to_server_price(const json &price)
+{
+    const auto buy = price.at("buys").at("unit_price").get<long long>();
+    const auto sell = price.at("sells").at("unit_price").get<long long>();
+
+    auto result = json::object();
+    const auto add_coins = [&result](const std::string &name, const long long copper)
+    {
+        result[name + "_g"] = copper / 10000;
+        result[name + "_s"] = copper % 10000 / 100;
+        result[name + "_c"] = copper % 100;
+    };
+    add_coins("buy", buy);
+    add_coins("sell", sell);
+    add_coins("flip", Trading::AfterFees(sell) - buy);
+    add_coins("sell_after_tax", Trading::AfterFees(sell));
+    return result;
+}
+#endif
+
 void Data::request_prices(std::string request_id)
 {
     const auto custom_prefix = std::string{"custom_"};
+#ifdef PUBLIC_COMPILE
+    const auto item_id = request_id.substr(custom_prefix.size()); // there are only custom items
+    auto future = HTTPClient::GetRequestAsync(L"https://api.guildwars2.com/v2/commerce/prices/" + std::wstring(item_id.begin(), item_id.end()));
+#else
     const auto path = request_id.starts_with(custom_prefix) ? "price?item_id=" + request_id.substr(custom_prefix.size()) : request_id;
     auto future = HTTPClient::GetRequestAsync(API::LOCAL_API_URL + L"/" + std::wstring(path.begin(), path.end()));
+#endif
     futures.push_back(Request(std::move(request_id), std::move(future)));
 }
 
@@ -101,6 +130,7 @@ void Data::requesting()
         futures.clear();
         unanswered_requests.clear();
 
+#ifndef PUBLIC_COMPILE
         for (auto command : API::COMMANDS)
         {
             if (command == "ecto")
@@ -116,6 +146,7 @@ void Data::requesting()
 
             request_prices(std::move(command));
         }
+#endif
 
         for (const auto &custom_item : Settings::CustomItems)
             request_prices("custom_" + std::to_string(custom_item.item_id));
@@ -151,6 +182,9 @@ void Data::storing()
                     return;
                 }
                 j = json::parse(request);
+#ifdef PUBLIC_COMPILE
+                j = _to_server_price(j);
+#endif
             }
             catch (const std::exception &e)
             {
@@ -185,6 +219,9 @@ void Data::storing()
 
 static std::vector<MyOrderEntry> _parse_transactions(const json &jarr)
 {
+    if (!jarr.is_array())
+        throw std::runtime_error(jarr.value("text", std::string{"Unexpected response from GW2 API."}) + " (the API key needs the \"tradingpost\" permission)");
+
     auto entries = std::vector<MyOrderEntry>{};
 
     for (const auto &item : jarr)
@@ -202,85 +239,85 @@ static std::vector<MyOrderEntry> _parse_transactions(const json &jarr)
     return entries;
 }
 
-void Data::request_my_orders()
+void MyOrders::request(const std::string &api_key)
 {
-    if (my_orders_requested)
+    if (requested)
         return;
 
-    my_orders_requested = true;
-    my_orders_loaded = false;
-    my_orders_error.clear();
+    requested = true;
+    loaded = false;
+    error.clear();
 
-    if (Settings::APIKey.empty())
+    if (api_key.empty())
     {
-        my_orders_error = "Set an API key in the Settings tab to load your orders.";
-        my_orders_buys.clear();
-        my_orders_sells.clear();
-        my_orders_buys_current.clear();
-        my_orders_sells_current.clear();
-        my_orders_stage = MyOrdersStage::Idle;
-        my_orders_loaded = true;
+        error = "Set an API key in the Settings tab to load your orders.";
+        buys.clear();
+        sells.clear();
+        buys_current.clear();
+        sells_current.clear();
+        stage = Stage::Idle;
+        loaded = true;
         return;
     }
 
-    const auto token = std::wstring(Settings::APIKey.begin(), Settings::APIKey.end());
+    const auto token = std::wstring(api_key.begin(), api_key.end());
     const std::wstring base = L"https://api.guildwars2.com/v2/commerce/transactions/current/";
 
-    my_orders_buys_future = HTTPClient::GetRequestAsync(base + L"buys?page=0&page_size=200&access_token=" + token);
-    my_orders_sells_future = HTTPClient::GetRequestAsync(base + L"sells?page=0&page_size=200&access_token=" + token);
-    my_orders_items_futures.clear();
-    my_orders_prices_futures.clear();
-    my_orders_stage = MyOrdersStage::Transactions;
+    buys_future = HTTPClient::GetRequestAsync(base + L"buys?page=0&page_size=200&access_token=" + token);
+    sells_future = HTTPClient::GetRequestAsync(base + L"sells?page=0&page_size=200&access_token=" + token);
+    items_futures.clear();
+    prices_futures.clear();
+    stage = Stage::Transactions;
 }
 
-void Data::store_my_orders()
+void MyOrders::store()
 {
-    if (my_orders_stage == MyOrdersStage::Transactions)
+    if (stage == Stage::Transactions)
     {
-        if (!my_orders_buys_future.has_value() || !my_orders_sells_future.has_value())
+        if (!buys_future.has_value() || !sells_future.has_value())
             return;
-        if (my_orders_buys_future->wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        if (buys_future->wait_for(std::chrono::seconds(0)) != std::future_status::ready)
             return;
-        if (my_orders_sells_future->wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        if (sells_future->wait_for(std::chrono::seconds(0)) != std::future_status::ready)
             return;
 
         try
         {
-            my_orders_raw_buys = _parse_transactions(json::parse(my_orders_buys_future->get()));
-            my_orders_raw_sells = _parse_transactions(json::parse(my_orders_sells_future->get()));
+            raw_buys = _parse_transactions(json::parse(buys_future->get()));
+            raw_sells = _parse_transactions(json::parse(sells_future->get()));
         }
         catch (const std::exception &e)
         {
-            my_orders_error = std::string("Failed to parse transactions: ") + e.what();
-            my_orders_buys.clear();
-            my_orders_sells.clear();
-            my_orders_buys_current.clear();
-            my_orders_sells_current.clear();
-            my_orders_buys_future.reset();
-            my_orders_sells_future.reset();
-            my_orders_stage = MyOrdersStage::Idle;
-            my_orders_loaded = true;
+            error = std::string("Failed to load your orders: ") + e.what();
+            buys.clear();
+            sells.clear();
+            buys_current.clear();
+            sells_current.clear();
+            buys_future.reset();
+            sells_future.reset();
+            stage = Stage::Idle;
+            loaded = true;
             return;
         }
 
-        my_orders_buys_future.reset();
-        my_orders_sells_future.reset();
+        buys_future.reset();
+        sells_future.reset();
 
         auto ids = std::set<int>{};
-        for (const auto &entry : my_orders_raw_buys)
+        for (const auto &entry : raw_buys)
             ids.insert(entry.item_id);
-        for (const auto &entry : my_orders_raw_sells)
+        for (const auto &entry : raw_sells)
             ids.insert(entry.item_id);
 
         if (ids.empty())
         {
-            my_orders_error.clear();
-            my_orders_buys.clear();
-            my_orders_sells.clear();
-            my_orders_buys_current.clear();
-            my_orders_sells_current.clear();
-            my_orders_stage = MyOrdersStage::Idle;
-            my_orders_loaded = true;
+            error.clear();
+            buys.clear();
+            sells.clear();
+            buys_current.clear();
+            sells_current.clear();
+            stage = Stage::Idle;
+            loaded = true;
             return;
         }
 
@@ -295,24 +332,24 @@ void Data::store_my_orders()
                 ids_param += std::to_wstring(id);
             }
 
-            my_orders_items_futures.push_back(HTTPClient::GetRequestAsync(L"https://api.guildwars2.com/v2/items?lang=en&ids=" + ids_param));
-            my_orders_prices_futures.push_back(HTTPClient::GetRequestAsync(L"https://api.guildwars2.com/v2/commerce/prices?ids=" + ids_param));
+            items_futures.push_back(HTTPClient::GetRequestAsync(L"https://api.guildwars2.com/v2/items?lang=en&ids=" + ids_param));
+            prices_futures.push_back(HTTPClient::GetRequestAsync(L"https://api.guildwars2.com/v2/commerce/prices?ids=" + ids_param));
         }
-        my_orders_stage = MyOrdersStage::Details;
+        stage = Stage::Details;
         return;
     }
 
-    if (my_orders_stage == MyOrdersStage::Details)
+    if (stage == Stage::Details)
     {
         const auto is_ready = [](const std::future<std::string> &future)
         { return future.wait_for(std::chrono::seconds(0)) == std::future_status::ready; };
-        if (!std::ranges::all_of(my_orders_items_futures, is_ready) || !std::ranges::all_of(my_orders_prices_futures, is_ready))
+        if (!std::ranges::all_of(items_futures, is_ready) || !std::ranges::all_of(prices_futures, is_ready))
             return;
 
         try
         {
             auto names = std::map<int, std::string>{};
-            for (auto &future : my_orders_items_futures)
+            for (auto &future : items_futures)
             {
                 for (const auto &item : json::parse(future.get()))
                     names[item.value("id", 0)] = item.value("name", std::string{});
@@ -320,7 +357,7 @@ void Data::store_my_orders()
 
             auto highest_buy = std::map<int, int>{};
             auto lowest_sell = std::map<int, int>{};
-            for (auto &future : my_orders_prices_futures)
+            for (auto &future : prices_futures)
             {
                 for (const auto &price : json::parse(future.get()))
                 {
@@ -339,9 +376,9 @@ void Data::store_my_orders()
             };
 
             /* split orders into outbid/undercut ones and those still leading the market */
-            my_orders_buys.clear();
-            my_orders_buys_current.clear();
-            for (auto entry : my_orders_raw_buys)
+            buys.clear();
+            buys_current.clear();
+            for (auto entry : raw_buys)
             {
                 const auto it = highest_buy.find(entry.item_id);
                 if (it == highest_buy.end())
@@ -350,14 +387,14 @@ void Data::store_my_orders()
                 entry.item_name = lookup_name(entry.item_id);
                 entry.curr_price = it->second;
                 if (entry.curr_price > entry.my_price)
-                    my_orders_buys.push_back(std::move(entry));
+                    buys.push_back(std::move(entry));
                 else
-                    my_orders_buys_current.push_back(std::move(entry));
+                    buys_current.push_back(std::move(entry));
             }
 
-            my_orders_sells.clear();
-            my_orders_sells_current.clear();
-            for (auto entry : my_orders_raw_sells)
+            sells.clear();
+            sells_current.clear();
+            for (auto entry : raw_sells)
             {
                 const auto it = lowest_sell.find(entry.item_id);
                 if (it == lowest_sell.end())
@@ -366,28 +403,28 @@ void Data::store_my_orders()
                 entry.item_name = lookup_name(entry.item_id);
                 entry.curr_price = it->second;
                 if (entry.curr_price != 0 && entry.curr_price < entry.my_price)
-                    my_orders_sells.push_back(std::move(entry));
+                    sells.push_back(std::move(entry));
                 else
-                    my_orders_sells_current.push_back(std::move(entry));
+                    sells_current.push_back(std::move(entry));
             }
 
-            my_orders_error.clear();
+            error.clear();
         }
         catch (const std::exception &e)
         {
-            my_orders_error = std::string("Failed to parse order details: ") + e.what();
-            my_orders_buys.clear();
-            my_orders_sells.clear();
-            my_orders_buys_current.clear();
-            my_orders_sells_current.clear();
+            error = std::string("Failed to parse order details: ") + e.what();
+            buys.clear();
+            sells.clear();
+            buys_current.clear();
+            sells_current.clear();
         }
 
-        my_orders_items_futures.clear();
-        my_orders_prices_futures.clear();
-        my_orders_raw_buys.clear();
-        my_orders_raw_sells.clear();
-        my_orders_stage = MyOrdersStage::Idle;
-        my_orders_loaded = true;
+        items_futures.clear();
+        prices_futures.clear();
+        raw_buys.clear();
+        raw_sells.clear();
+        stage = Stage::Idle;
+        loaded = true;
     }
 }
 
@@ -398,14 +435,20 @@ void Data::shutdown()
 
     futures.clear();
 
-    for (auto *requests : {&my_orders_items_futures, &my_orders_prices_futures})
+    for (auto &[api_key, orders] : my_orders)
+        orders.shutdown();
+}
+
+void MyOrders::shutdown()
+{
+    for (auto *requests : {&items_futures, &prices_futures})
     {
         for (const auto &future : *requests)
             future.wait();
         requests->clear();
     }
 
-    for (auto *future : {&my_orders_buys_future, &my_orders_sells_future})
+    for (auto *future : {&buys_future, &sells_future})
     {
         if (future->has_value())
         {
@@ -414,5 +457,5 @@ void Data::shutdown()
         }
     }
 
-    my_orders_stage = MyOrdersStage::Idle;
+    stage = Stage::Idle;
 }

@@ -14,13 +14,17 @@ namespace RenderUI
     bool download_file(const std::string &url, const std::filesystem::path &outputPath);
     bool extract_zip_file(const std::filesystem::path &zipPath, const std::filesystem::path &extractPath);
     void download_and_extract_data_async(const std::filesystem::path &addonPath, const std::string &data_url, const std::string filename);
+#ifndef PUBLIC_COMPILE
     void update_scripts(const std::filesystem::path &addonPath);
+#endif
     void shutdown_download_threads();
 
     std::string get_clean_category_name(const std::string &input, bool skip_last_two);
     void open_url_in_browser(const std::string &url);
 
+#ifndef PUBLIC_COMPILE
     void render_top_controls(Data &data, std::chrono::steady_clock::time_point &last_refresh_time);
+#endif
     void render_profit_calculator(float width);
     void render_krait_materials_calculator(const Data &data, float width, bool side_by_side);
     void render_gem_gold_calculator(float width);

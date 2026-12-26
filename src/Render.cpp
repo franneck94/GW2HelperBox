@@ -621,11 +621,6 @@ namespace
     {
         const auto current_bounties = daily_raid_bounties(utc_today());
         const auto &accent = Theme::AccentColor();
-        ImGui::Dummy(ImVec2(0.0f, Theme::Scaled(4.0f)));
-        ImGui::PushStyleColor(ImGuiCol_Separator, ImVec4(accent.x, accent.y, accent.z, 0.5f));
-        ImGui::Separator();
-        ImGui::PopStyleColor();
-        ImGui::Dummy(ImVec2(0.0f, Theme::Scaled(4.0f)));
         ImGui::AlignTextToFramePadding();
         ImGui::TextColored(accent, "Today's Raid Bounties (UTC reset)");
         ImGui::SameLine();
@@ -860,7 +855,7 @@ namespace
         }
 
         const auto key_flags = Settings::ShowAPIKeys ? ImGuiInputTextFlags_None : ImGuiInputTextFlags_Password;
-        ImGui::TextDisabled("API keys: \"Main\" is used in all tabs, the others in Completions and Characters.");
+        ImGui::TextDisabled("API keys: \"Main\" is used in all tabs, the others in Orders, Completions and Characters.");
 
         const ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
         if (ImGui::BeginTable("APIKeysTable", 3, flags))
@@ -1108,6 +1103,19 @@ namespace
                                    { return contains(friend_note.entry.note); });
     }
 
+    /* The flag comes from the block list of the game, the text also marks notes added before there was one. */
+    bool is_blocked(const AccountNote &entry)
+    {
+        return entry.blocked || entry.note.starts_with("Blocked");
+    }
+
+    /* Nothing but the "Blocked" that is added automatically. A nickname from the block list counts as a comment. */
+    bool is_without_comment(const std::string &note)
+    {
+        const auto first = note.find_first_not_of(" \t\r\n");
+        return first == std::string::npos || note.substr(first, note.find_last_not_of(" \t\r\n") - first + 1) == "Blocked";
+    }
+
     std::chrono::sys_seconds last_daily_reset(const std::chrono::sys_seconds time)
     {
         return std::chrono::floor<std::chrono::days>(time);
@@ -1193,6 +1201,37 @@ namespace
     }
 
     using AccountKeys = std::vector<std::pair<std::string, std::string>>; // name and API key
+
+    /* main account first, then any secondary keys the user added in Settings */
+    AccountKeys linked_accounts()
+    {
+        AccountKeys accounts;
+        accounts.emplace_back("Main", Settings::APIKey);
+        for (const auto &account : Settings::SecondaryAPIKeys)
+            accounts.emplace_back(account.name, account.api_key);
+        return accounts;
+    }
+
+    void render_account_picker(const char *id, const AccountKeys &accounts, int &selected_index)
+    {
+        ImGui::TextUnformatted("Account");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(Theme::Scaled(200.0f));
+        if (!Theme::BeginCombo(id, accounts[selected_index].first.c_str()))
+            return;
+
+        for (auto index = 0; index < static_cast<int>(accounts.size()); ++index)
+        {
+            ImGui::PushID(index);
+            const auto is_selected = selected_index == index;
+            if (ImGui::Selectable(accounts[index].first.c_str(), is_selected))
+                selected_index = index;
+            if (is_selected)
+                ImGui::SetItemDefaultFocus();
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
 
     /* The clears of this week of all accounts. Returns the index of an account that was clicked. */
     std::optional<int> render_accounts_overview(const AccountKeys &accounts, const int selected_index, const std::chrono::sys_seconds now, const auto &counts_as_raid)
@@ -1457,17 +1496,17 @@ namespace
     }
 
     /* How much gold is on the trading post */
-    void render_my_orders_summary(const Data &data)
+    void render_my_orders_summary(const MyOrders &orders)
     {
-        const auto total_of = [](const std::vector<MyOrderEntry> &orders)
+        const auto total_of = [](const std::vector<MyOrderEntry> &entries)
         {
             auto total = 0LL;
-            for (const auto &order : orders)
+            for (const auto &order : entries)
                 total += static_cast<long long>(order.my_price) * order.quantity;
             return total;
         };
-        const auto buy_total = total_of(data.my_orders_buys) + total_of(data.my_orders_buys_current);
-        const auto sell_total = total_of(data.my_orders_sells) + total_of(data.my_orders_sells_current);
+        const auto buy_total = total_of(orders.buys) + total_of(orders.buys_current);
+        const auto sell_total = total_of(orders.sells) + total_of(orders.sells_current);
 
         ImGui::TextDisabled("In Buy Orders");
         ImGui::SameLine(0.0f, Theme::Scaled(5.0f));
@@ -1786,6 +1825,7 @@ void Render::render_custom_item_table(const std::string &request_id, const std::
     }
 }
 
+#ifndef PUBLIC_COMPILE
 void Render::top_section_child()
 {
     if (!show_window)
@@ -1817,6 +1857,7 @@ void Render::top_section_child()
 
     ImGui::EndChild();
 }
+#endif
 
 void Render::render_tables_for_commands(const std::set<std::string> &commands, Theme::ColumnLayout &layout)
 {
@@ -1845,6 +1886,7 @@ void Render::table_child()
 {
     const auto window_width = ImGui::GetWindowContentRegionWidth();
 
+#ifndef PUBLIC_COMPILE
     const auto filter_width = Theme::Scaled(160.0f);
     if (!price_filter.has_value())
         price_filter = Settings::FavouritePrices.empty() ? PriceFilter::All : PriceFilter::Favourites;
@@ -1857,9 +1899,11 @@ void Render::table_child()
         price_filter = static_cast<PriceFilter>(filter_index);
 
     ImGui::Spacing();
+#endif
 
     ImGui::BeginChild("ScrollableContent", ImVec2(window_width, -1.0), false, ImGuiWindowFlags_AlwaysAutoResize);
 
+#ifndef PUBLIC_COMPILE
     if (price_filter == PriceFilter::Favourites && Settings::FavouritePrices.empty())
         ImGui::TextDisabled("No favourites yet. Click the star of a table to add it here.");
 
@@ -1881,67 +1925,88 @@ void Render::table_child()
     ImGui::Spacing();
     ImGui::Separator();
     ImGui::Spacing();
+#endif
     ImGui::TextColored(Theme::AccentColor(), "Watchlist");
     watchlist_child();
 
     ImGui::EndChild();
 }
 
-void Render::my_orders_child()
+void Render::orders_child()
 {
-    if (!data.my_orders_requested)
-        data.request_my_orders();
-    data.store_my_orders();
+    const auto accounts = linked_accounts();
+    if (orders_account_index >= static_cast<int>(accounts.size()))
+        orders_account_index = 0;
+    if (accounts.size() > 1)
+    {
+        render_account_picker("##OrdersAccount", accounts, orders_account_index);
+        ImGui::Spacing();
+    }
+
+    const auto &api_key = accounts[orders_account_index].second;
+    delivery_child(api_key);
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+    my_orders_child(api_key);
+}
+
+void Render::my_orders_child(const std::string &api_key)
+{
+    auto &orders = data.my_orders[api_key];
+    if (!orders.requested)
+        orders.request(api_key);
+    orders.store();
 
     if (Theme::Button("Refresh My Orders"))
     {
-        data.my_orders_requested = false;
-        data.request_my_orders();
+        orders.requested = false;
+        orders.request(api_key);
     }
 
     ImGui::SameLine();
-    if (!data.my_orders_loaded)
+    if (!orders.loaded)
         ImGui::TextUnformatted("Loading...");
-    else if (!data.my_orders_error.empty())
-        ImGui::TextColored(ImVec4(1.0f, 0.0f, 0.0f, 1.0f), "%s", data.my_orders_error.c_str());
+    else if (!orders.error.empty())
+        ImGui::TextColored(ImVec4(1.0f, 0.0f, 0.0f, 1.0f), "%s", orders.error.c_str());
     else
-        render_my_orders_summary(data);
+        render_my_orders_summary(orders);
 
     ImGui::Spacing();
 
     ImGui::SetNextItemOpen(true, ImGuiCond_Once);
-    if (render_section_header("Buy Orders (Not Highest Bid) (" + std::to_string(data.my_orders_buys.size()) + ")###MyOrdersBuysHeader", Theme::OUTDATED_SECTION_COLOR))
-        render_my_orders_table("MyOrdersBuysTable", data.my_orders_buys, true);
+    if (render_section_header("Buy Orders (Not Highest Bid) (" + std::to_string(orders.buys.size()) + ")###MyOrdersBuysHeader", Theme::OUTDATED_SECTION_COLOR))
+        render_my_orders_table("MyOrdersBuysTable", orders.buys, true);
 
     ImGui::Spacing();
 
     ImGui::SetNextItemOpen(true, ImGuiCond_Once);
-    if (render_section_header("Sell Orders (Not Lowest Sell) (" + std::to_string(data.my_orders_sells.size()) + ")###MyOrdersSellsHeader", Theme::OUTDATED_SECTION_COLOR))
-        render_my_orders_table("MyOrdersSellsTable", data.my_orders_sells, true);
+    if (render_section_header("Sell Orders (Not Lowest Sell) (" + std::to_string(orders.sells.size()) + ")###MyOrdersSellsHeader", Theme::OUTDATED_SECTION_COLOR))
+        render_my_orders_table("MyOrdersSellsTable", orders.sells, true);
 
     ImGui::Spacing();
 
     ImGui::SetNextItemOpen(false, ImGuiCond_Once);
-    if (render_section_header("Buy Orders (Highest Bid) (" + std::to_string(data.my_orders_buys_current.size()) + ")###MyOrdersBuysCurrentHeader", Theme::CURRENT_SECTION_COLOR))
-        render_my_orders_table("MyOrdersBuysCurrentTable", data.my_orders_buys_current, false);
+    if (render_section_header("Buy Orders (Highest Bid) (" + std::to_string(orders.buys_current.size()) + ")###MyOrdersBuysCurrentHeader", Theme::CURRENT_SECTION_COLOR))
+        render_my_orders_table("MyOrdersBuysCurrentTable", orders.buys_current, false);
 
     ImGui::Spacing();
 
     ImGui::SetNextItemOpen(false, ImGuiCond_Once);
-    if (render_section_header("Sell Orders (Lowest Sell) (" + std::to_string(data.my_orders_sells_current.size()) + ")###MyOrdersSellsCurrentHeader", Theme::CURRENT_SECTION_COLOR))
-        render_my_orders_table("MyOrdersSellsCurrentTable", data.my_orders_sells_current, false);
+    if (render_section_header("Sell Orders (Lowest Sell) (" + std::to_string(orders.sells_current.size()) + ")###MyOrdersSellsCurrentHeader", Theme::CURRENT_SECTION_COLOR))
+        render_my_orders_table("MyOrdersSellsCurrentTable", orders.sells_current, false);
 
     ImGui::Spacing();
 
     ImGui::SetNextItemOpen(false, ImGuiCond_Once);
     if (render_section_header("Tracked Material Totals (Elder Wood, Mithril, T5 & T6 Mats)###MyOrdersMaterialTotalsHeader", ImGui::GetStyleColorVec4(ImGuiCol_Header)))
-        render_my_orders_material_totals_table(data.my_orders_buys, data.my_orders_sells);
+        render_my_orders_material_totals_table(orders.buys, orders.sells);
 
     ImGui::Spacing();
 
     ImGui::SetNextItemOpen(false, ImGuiCond_Once);
     if (render_section_header("Trade History and Profit###TradeHistoryHeader", ImGui::GetStyleColorVec4(ImGuiCol_Header)))
-        TradeHistory::Render();
+        TradeHistory::Render(api_key);
 
     if (copied_name_popup_requested)
     {
@@ -1960,11 +2025,7 @@ void Render::my_orders_child()
 
 void Render::weekly_child()
 {
-    /* main account first, then any secondary keys the user added in Settings */
-    std::vector<std::pair<std::string, std::string>> accounts;
-    accounts.emplace_back("Main", Settings::APIKey);
-    for (const auto &account : Settings::SecondaryAPIKeys)
-        accounts.emplace_back(account.name, account.api_key);
+    const auto accounts = linked_accounts();
 
     const auto raid_event_counts = [](const RaidEvent &event)
     { return (!Settings::RaidBossesOnly || event.is_boss) && !is_weekly_strike_encounter(event.id); };
@@ -1980,6 +2041,19 @@ void Render::weekly_child()
 
     if (completions_account_index >= static_cast<int>(accounts.size()))
         completions_account_index = 0;
+
+    const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
+
+    /* what is not specific to the selected account comes first, only the checkmarks of the bounties follow it */
+    render_daily_raid_rotations(bounty_cards(cleared_raid_events, cleared_strike_events));
+    if (const auto clicked_index = render_accounts_overview(accounts, completions_account_index, now, raid_event_counts); clicked_index.has_value())
+        completions_account_index = *clicked_index;
+
+    ImGui::Dummy(ImVec2(0.0f, Theme::Scaled(4.0f)));
+    ImGui::PushStyleColor(ImGuiCol_Separator, ImVec4(Theme::AccentColor().x, Theme::AccentColor().y, Theme::AccentColor().z, 0.5f));
+    ImGui::Separator();
+    ImGui::PopStyleColor();
+    ImGui::Dummy(ImVec2(0.0f, Theme::Scaled(4.0f)));
 
     ImGui::TextUnformatted("Account");
     ImGui::SameLine();
@@ -2009,7 +2083,6 @@ void Render::weekly_child()
     }
 
     const auto &selected_key = accounts[completions_account_index].second;
-    const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
     const auto last_reset = (std::max)(last_daily_reset(now), last_weekly_reset(now));
 
     if (loaded_completions_account_key != selected_key || shown_completions_reset != last_reset)
@@ -2369,8 +2442,6 @@ void Render::weekly_child()
     render_reset_times(now);
     ImGui::SameLine(0.0f, Theme::Scaled(16.0f));
     render_copy_open_bosses_button(raids, strikes);
-    if (const auto clicked_index = render_accounts_overview(accounts, completions_account_index, now, raid_event_counts); clicked_index.has_value())
-        completions_account_index = *clicked_index;
 
     const auto vault_header = "Wizard's Vault Weekly (" + std::to_string(vault_completed) + "/" +
                               std::to_string(wizard_vault_weekly.size()) + " complete, " +
@@ -2430,8 +2501,6 @@ void Render::weekly_child()
     if (begin_weekly_section(raid_progress))
         BossCards::Render(raids);
 
-    render_daily_raid_rotations(bounties);
-
     if (Settings::ShowDungeons)
         render_group("Dungeons (daily reset)", dungeon_defs, cleared_dungeon_paths, "dungeon_");
 
@@ -2459,30 +2528,12 @@ void Render::weekly_child()
 
 void Render::characters_child()
 {
-    /* main account first, then any secondary keys the user added in Settings */
-    std::vector<std::pair<std::string, std::string>> accounts;
-    accounts.emplace_back("Main", Settings::APIKey);
-    for (const auto &account : Settings::SecondaryAPIKeys)
-        accounts.emplace_back(account.name, account.api_key);
+    const auto accounts = linked_accounts();
 
     if (characters_account_index >= static_cast<int>(accounts.size()))
         characters_account_index = 0;
 
-    ImGui::TextUnformatted("Account");
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(Theme::Scaled(200.0f));
-    if (Theme::BeginCombo("##CharactersAccount", accounts[characters_account_index].first.c_str()))
-    {
-        for (auto account_index = 0; account_index < static_cast<int>(accounts.size()); ++account_index)
-        {
-            const auto selected = characters_account_index == account_index;
-            if (ImGui::Selectable(accounts[account_index].first.c_str(), selected) && !selected)
-                characters_account_index = account_index;
-            if (selected)
-                ImGui::SetItemDefaultFocus();
-        }
-        ImGui::EndCombo();
-    }
+    render_account_picker("##CharactersAccount", accounts, characters_account_index);
 
     const auto &selected_key = accounts[characters_account_index].second;
 
@@ -3022,6 +3073,7 @@ void Render::render_squad_notes_sharing()
             SquadNotes::SetNote(account_name, note);
             note_buffers.erase(account_name);
         },
+        .set_blocked = SquadNotes::SetBlocked,
     });
     if (exported.has_value())
     {
@@ -3323,8 +3375,22 @@ void Render::squad_notes_child()
 
 void Render::render_all_accounts(const std::map<std::string, AccountNote> &own_notes, const FriendNotes &friend_notes, const std::string &filter, const float controls_start)
 {
+    enum Column
+    {
+        ACCOUNT,
+        FROM,
+        LAST_SEEN,
+        SEEN,
+        NOTE,
+        ACTIONS,
+        COLUMN_COUNT
+    };
+    static const std::string you = "You";
     static char new_account[64] = {};
-    const auto flags = static_cast<ImGuiTableFlags>(ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY);
+    static bool only_blocked = false;
+    static std::string blocked_by; // empty for anyone
+    static bool hide_without_comment = false;
+    const auto flags = static_cast<ImGuiTableFlags>(ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_Sortable);
     const auto min_table_height = Theme::Scaled(120.0f);
     const auto shared_notes = [&](const std::string &account_name)
     {
@@ -3345,29 +3411,148 @@ void Render::render_all_accounts(const std::map<std::string, AccountNote> &own_n
     for (const auto &[account_name, shared] : friend_notes)
     {
         if (std::ranges::any_of(shared, [](const FriendNote &friend_note)
-                                { return !friend_note.entry.note.empty(); }))
+                                { return !friend_note.entry.note.empty() || friend_note.entry.blocked; }))
             all_notes.try_emplace(account_name);
     }
     std::string account_to_remove;
 
+    /* An account with what everybody knows about it, our own entry first */
+    struct Row
+    {
+        const std::string *account_name;
+        const AccountNote *own;
+        std::vector<FriendNote> friends;
+        std::vector<std::pair<std::string, const AccountNote *>> entries;
+    };
+    std::vector<Row> rows;
+    std::set<std::string> blockers; // friends
+    std::size_t blocked_count = 0;
+    std::size_t own_blocked_count = 0;
+    for (const auto &[account_name, own] : all_notes)
+    {
+        auto &row = rows.emplace_back(Row{&account_name, &own, shared_notes(account_name), {}});
+        row.entries.emplace_back(you, &own);
+        for (const auto &friend_note : row.friends)
+        {
+            row.entries.emplace_back(friend_note.friend_name, &friend_note.entry);
+            if (is_blocked(friend_note.entry))
+                blockers.insert(friend_note.friend_name);
+        }
+        if (is_blocked(own))
+            ++own_blocked_count;
+        if (std::ranges::any_of(row.entries, [](const auto &entry)
+                                { return is_blocked(*entry.second); }))
+            ++blocked_count;
+    }
+    /* the selected friend may have been removed */
+    if (!blocked_by.empty() && blocked_by != you && !blockers.contains(blocked_by))
+        blocked_by.clear();
+
+    const auto filter_name = [](const std::string &name)
+    { return "Blocked by " + (name.empty() ? std::string("anyone") : name); };
+    ImGui::SameLine(0.0f, Theme::Scaled(16.0f));
+    ImGui::SetNextItemWidth(Theme::Scaled(220.0f));
+    if (Theme::BeginCombo("##BlockedBy", only_blocked ? filter_name(blocked_by).c_str() : "Everyone"))
+    {
+        if (ImGui::Selectable("Everyone", !only_blocked))
+            only_blocked = false;
+        std::vector<std::string> names = {"", you};
+        names.insert(names.end(), blockers.begin(), blockers.end());
+        for (const auto &name : names)
+        {
+            if (ImGui::Selectable(filter_name(name).c_str(), only_blocked && blocked_by == name))
+            {
+                only_blocked = true;
+                blocked_by = name;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    Theme::Checkbox("Hide Blocks Without Comment", &hide_without_comment);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Hide players whose note is only \"Blocked\".");
+
+    std::erase_if(rows, [&](const Row &row)
+                  {
+                      auto has_block = false;
+                      auto has_comment = false;
+                      for (const auto &[name, entry] : row.entries)
+                      {
+                          if (only_blocked && !blocked_by.empty() && name != blocked_by)
+                              continue;
+                          has_block = has_block || is_blocked(*entry);
+                          has_comment = has_comment || !is_without_comment(entry->note);
+                      }
+                      return (only_blocked && !has_block) || (hide_without_comment && has_block && !has_comment) ||
+                             !matches_note_filter(*row.account_name, *row.own, row.friends, filter); });
+
+    ImGui::TextColored(Theme::AccentColor(), "%zu blocked players, %zu by you", blocked_count, own_blocked_count);
+    if (rows.size() != all_notes.size())
+    {
+        ImGui::SameLine();
+        ImGui::TextDisabled("| %zu of %zu accounts shown", rows.size(), all_notes.size());
+    }
+
     squad_notes_controls_height = ImGui::GetCursorPosY() - controls_start;
-    if (ImGui::BeginTable("AllAccountNotesTable", 6, flags, ImVec2(0.0f, (std::max)(ImGui::GetContentRegionAvail().y, min_table_height))))
+    if (ImGui::BeginTable("AllAccountNotesTable", COLUMN_COUNT, flags, ImVec2(0.0f, (std::max)(ImGui::GetContentRegionAvail().y, min_table_height))))
     {
         ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableSetupColumn("Account", ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn("Account", ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_DefaultSort);
         ImGui::TableSetupColumn("From", ImGuiTableColumnFlags_WidthFixed);
-        ImGui::TableSetupColumn("Last Seen", ImGuiTableColumnFlags_WidthFixed);
-        ImGui::TableSetupColumn("Seen", ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn("Last Seen", ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_PreferSortDescending);
+        ImGui::TableSetupColumn("Seen", ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_PreferSortDescending);
         ImGui::TableSetupColumn("Note", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn("##Actions", ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn("##Actions", ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_NoSort);
         ImGui::TableHeadersRow();
 
-        auto account_index = 0;
-        for (const auto &[account_name, note] : all_notes)
+        if (const auto *specs = ImGui::TableGetSortSpecs(); specs != nullptr && specs->SpecsCount > 0)
         {
-            if (!matches_note_filter(account_name, note, shared_notes(account_name), filter))
-                continue;
+            const auto sort_by = [&](const auto &key)
+            {
+                if (specs->Specs[0].SortDirection == ImGuiSortDirection_Descending)
+                    std::ranges::stable_sort(rows, std::greater{}, key);
+                else
+                    std::ranges::stable_sort(rows, std::less{}, key);
+            };
+            /* the rows of an account stay together, so the first one with a note decides */
+            const auto first_noted = [](const Row &row)
+            {
+                const auto noted = std::ranges::find_if(row.entries, [](const auto &entry)
+                                                        { return !entry.second->note.empty(); });
+                return noted != row.entries.end() ? *noted : row.entries.front();
+            };
+            switch (specs->Specs[0].ColumnIndex)
+            {
+            case FROM:
+                sort_by([&](const Row &row)
+                        { return to_lower(first_noted(row).first); });
+                break;
+            case LAST_SEEN:
+                sort_by([](const Row &row)
+                        { return (std::ranges::max)(row.entries | std::views::transform([](const auto &entry)
+                                                                                      { return entry.second->last_seen; })); });
+                break;
+            case SEEN:
+                sort_by([](const Row &row)
+                        { return (std::ranges::max)(row.entries | std::views::transform([](const auto &entry)
+                                                                                      { return entry.second->times_seen; })); });
+                break;
+            case NOTE:
+                sort_by([&](const Row &row)
+                        { return to_lower(first_noted(row).second->note); });
+                break;
+            default:
+                sort_by([](const Row &row)
+                        { return to_lower(*row.account_name); });
+            }
+        }
 
+        auto account_index = 0;
+        for (const auto &row : rows)
+        {
+            const auto &account_name = *row.account_name;
+            const auto &note = *row.own;
             next_note_row(account_index);
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(account_name.c_str());
@@ -3394,7 +3579,7 @@ void Render::render_all_accounts(const std::map<std::string, AccountNote> &own_n
             if (own_notes.contains(account_name) && Theme::SmallButton(("Remove##" + account_name).c_str()))
                 account_to_remove = account_name;
 
-            for (const auto &friend_note : shared_notes(account_name))
+            for (const auto &friend_note : row.friends)
             {
                 next_note_row(account_index);
                 ImGui::TableSetColumnIndex(1);
@@ -4311,58 +4496,59 @@ void Render::collections_child()
     ImGui::EndChild();
 }
 
-void Render::delivery_child()
+void Render::delivery_child(const std::string &api_key)
 {
-    if (!delivery_requested)
+    auto &delivery = delivery_boxes[api_key];
+    if (!delivery.requested)
     {
-        if (Settings::APIKey.empty())
+        if (api_key.empty())
         {
             ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "Set an API key in the Settings tab to check the delivery box.");
             return;
         }
         const auto url = L"https://api.guildwars2.com/v2/commerce/delivery?access_token=" +
-                         std::wstring(Settings::APIKey.begin(), Settings::APIKey.end());
-        delivery_future = HTTPClient::GetRequestAsync(url);
-        delivery_requested = true;
-        delivery_loaded = false;
-        delivery_error.clear();
-        delivery_names_requested = false;
-        delivery_names_loaded = false;
+                         std::wstring(api_key.begin(), api_key.end());
+        delivery.future = HTTPClient::GetRequestAsync(url);
+        delivery.requested = true;
+        delivery.loaded = false;
+        delivery.error.clear();
+        delivery.names_requested = false;
+        delivery.names_loaded = false;
     }
 
-    if (delivery_future.has_value() &&
-        delivery_future->wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+    if (delivery.future.has_value() &&
+        delivery.future->wait_for(std::chrono::seconds(0)) == std::future_status::ready)
     {
         try
         {
-            const auto j = json::parse(delivery_future->get());
+            const auto j = json::parse(delivery.future->get());
             if (j.is_object() && j.contains("items"))
             {
-                delivery_coins = j.value("coins", 0LL);
-                delivery_items.clear();
+                delivery.coins = j.value("coins", 0LL);
+                delivery.items.clear();
                 for (const auto &item : j["items"])
-                    delivery_items.emplace_back(item.value("id", 0), item.value("count", 0));
+                    delivery.items.emplace_back(item.value("id", 0), item.value("count", 0));
             }
             else if (j.contains("text"))
-                delivery_error = j["text"].get<std::string>();
+                delivery.error = j["text"].get<std::string>();
             else
-                delivery_error = "Unexpected response from GW2 API.";
+                delivery.error = "Unexpected response from GW2 API.";
         }
         catch (const std::exception &e)
         {
-            delivery_error = std::string("Failed to parse response: ") + e.what();
+            delivery.error = std::string("Failed to parse response: ") + e.what();
         }
-        delivery_future.reset();
-        delivery_loaded = true;
+        delivery.future.reset();
+        delivery.loaded = true;
     }
 
     /* resolve item names for everything currently sitting in the delivery box */
-    if (delivery_loaded && delivery_error.empty() && !delivery_names_requested)
+    if (delivery.loaded && delivery.error.empty() && !delivery.names_requested)
     {
-        delivery_name_futures.clear();
+        delivery.name_futures.clear();
 
         std::vector<int> ids;
-        for (const auto &[id, count] : delivery_items)
+        for (const auto &[id, count] : delivery.items)
             if (delivery_item_names.find(id) == delivery_item_names.end())
                 ids.push_back(id);
 
@@ -4378,21 +4564,21 @@ void Render::delivery_child()
             }
             const auto url = L"https://api.guildwars2.com/v2/items?ids=" +
                              std::wstring(id_param.begin(), id_param.end());
-            delivery_name_futures.push_back(HTTPClient::GetRequestAsync(url));
+            delivery.name_futures.push_back(HTTPClient::GetRequestAsync(url));
         }
 
-        delivery_names_requested = true;
-        delivery_names_loaded = delivery_name_futures.empty();
+        delivery.names_requested = true;
+        delivery.names_loaded = delivery.name_futures.empty();
     }
 
-    if (delivery_names_requested && !delivery_names_loaded)
+    if (delivery.names_requested && !delivery.names_loaded)
     {
-        const auto all_ready = std::all_of(delivery_name_futures.begin(), delivery_name_futures.end(),
+        const auto all_ready = std::all_of(delivery.name_futures.begin(), delivery.name_futures.end(),
                                            [](std::future<std::string> &f)
                                            { return f.wait_for(std::chrono::seconds(0)) == std::future_status::ready; });
         if (all_ready)
         {
-            for (auto &f : delivery_name_futures)
+            for (auto &f : delivery.name_futures)
             {
                 try
                 {
@@ -4407,32 +4593,32 @@ void Render::delivery_child()
                     /* skip a malformed batch; those items just fall back to their id */
                 }
             }
-            delivery_name_futures.clear();
-            delivery_names_loaded = true;
+            delivery.name_futures.clear();
+            delivery.names_loaded = true;
         }
     }
 
     if (Theme::Button("Refresh Delivery Box"))
     {
-        delivery_requested = false;
-        delivery_names_requested = false;
-        delivery_names_loaded = false;
+        delivery.requested = false;
+        delivery.names_requested = false;
+        delivery.names_loaded = false;
     }
 
     ImGui::SameLine();
-    if (!delivery_loaded)
+    if (!delivery.loaded)
         ImGui::TextUnformatted("Loading...");
-    else if (!delivery_error.empty())
-        ImGui::TextColored(ImVec4(1.0f, 0.0f, 0.0f, 1.0f), "%s", delivery_error.c_str());
+    else if (!delivery.error.empty())
+        ImGui::TextColored(ImVec4(1.0f, 0.0f, 0.0f, 1.0f), "%s", delivery.error.c_str());
 
     ImGui::Spacing();
 
-    if (!delivery_loaded || !delivery_error.empty())
+    if (!delivery.loaded || !delivery.error.empty())
         return;
 
     ImGui::TextUnformatted("Coins to collect:");
     ImGui::SameLine();
-    Theme::CoinText(delivery_coins);
+    Theme::CoinText(delivery.coins);
 
     ImGui::Spacing();
 
@@ -4444,14 +4630,14 @@ void Render::delivery_child()
     ImGui::TableSetupColumn("Count", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(80.0f));
     ImGui::TableHeadersRow();
 
-    if (delivery_items.empty())
+    if (delivery.items.empty())
     {
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         ImGui::TextDisabled("No items to pick up.");
     }
 
-    for (const auto &[id, count] : delivery_items)
+    for (const auto &[id, count] : delivery.items)
     {
         const auto name_it = delivery_item_names.find(id);
         const auto name = name_it != delivery_item_names.end() && !name_it->second.empty()
@@ -4499,6 +4685,12 @@ void Render::watchlist_child()
         item_id_input[0] = '\0';
         item_name_input[0] = '\0';
     }
+#ifdef PUBLIC_COMPILE
+    /* the other version has a button for all prices at the top */
+    ImGui::SameLine();
+    if (Theme::Button("Refresh##Watchlist"))
+        data.requested = false;
+#endif
 
     ImGui::Spacing();
 
@@ -4658,20 +4850,21 @@ void Render::update_outdated_order_notifications()
     static constexpr std::size_t MAX_REMEMBERED_ORDERS = 1000;
 
     const auto now = std::chrono::steady_clock::now();
+    auto &my_orders = data.my_orders[Settings::APIKey]; // no popups for the other accounts
 
     if (!my_orders_polling_started || (now - last_my_orders_poll_time) >= POLL_INTERVAL)
     {
         /* force a fresh poll, but only every POLL_INTERVAL so we don't clobber the tab's request each frame */
-        data.my_orders_requested = false;
-        data.request_my_orders();
+        my_orders.requested = false;
+        my_orders.request(Settings::APIKey);
         last_my_orders_poll_time = now;
         my_orders_polling_started = true;
     }
 
-    data.store_my_orders();
+    my_orders.store();
 
     /* a failed poll says nothing about the orders */
-    if (!data.my_orders_loaded || !data.my_orders_error.empty())
+    if (!my_orders.loaded || !my_orders.error.empty())
         return;
 
     auto settings_changed = false;
@@ -4706,8 +4899,8 @@ void Render::update_outdated_order_notifications()
         }
     };
 
-    add_new_notifications(data.my_orders_buys, data.my_orders_buys_current, true);
-    add_new_notifications(data.my_orders_sells, data.my_orders_sells_current, false);
+    add_new_notifications(my_orders.buys, my_orders.buys_current, true);
+    add_new_notifications(my_orders.sells, my_orders.sells_current, false);
     outdated_order_baseline_initialized = true;
 
     if (!settings_changed)
@@ -4717,7 +4910,7 @@ void Render::update_outdated_order_notifications()
     if (Settings::NotifiedOutdatedOrderIds.size() > MAX_REMEMBERED_ORDERS)
     {
         std::set<long long> current_ids;
-        for (const auto *orders : {&data.my_orders_buys, &data.my_orders_sells, &data.my_orders_buys_current, &data.my_orders_sells_current})
+        for (const auto *orders : {&my_orders.buys, &my_orders.sells, &my_orders.buys_current, &my_orders.sells_current})
             for (const auto &order : *orders)
                 current_ids.insert(order.order_id);
         std::erase_if(Settings::NotifiedOutdatedOrderIds, [&](const long long order_id)
@@ -4955,7 +5148,9 @@ void Render::calculators_child()
         ImGui::SameLine();
     RenderUI::render_gem_gold_calculator(child_width);
 
+#ifndef PUBLIC_COMPILE
     RenderUI::render_krait_materials_calculator(data, child_width, side_by_side);
+#endif
     Conversions::render_currency_converter(available_width);
     Conversions::render_salvage_calculator(available_width);
 
@@ -4998,7 +5193,9 @@ void Render::settings_child()
     Theme::EndCard();
 
     Theme::BeginCard("Prices", card_size);
+#ifndef PUBLIC_COMPILE
     checkbox("Launch Scripts in Background", Settings::ScriptsInBackground);
+#endif
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted("Ecto Rate for Salvaging");
     ImGui::SameLine();
@@ -5008,6 +5205,7 @@ void Render::settings_child()
         Settings::EctoRate = std::clamp(Settings::EctoRate, 0.0f, 1.0f);
         Settings::Save(Globals::SettingsPath);
     }
+#ifndef PUBLIC_COMPILE
     if (Theme::Button("Update Scripts"))
         ImGui::OpenPopup("Confirm Script Update");
     if (ImGui::BeginPopupModal("Confirm Script Update", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
@@ -5023,6 +5221,7 @@ void Render::settings_child()
             ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
+#endif
     Theme::EndCard();
 
     if (side_by_side)
@@ -5097,15 +5296,12 @@ void Render::render()
 
             render_tab("Prices", Settings::ShowTradingTabs, [this]
                        {
+#ifndef PUBLIC_COMPILE
                            top_section_child();
+#endif
                            table_child(); });
             render_tab("Orders", Settings::ShowTradingTabs, [this]
-                       {
-                           delivery_child();
-                           ImGui::Spacing();
-                           ImGui::Separator();
-                           ImGui::Spacing();
-                           my_orders_child(); });
+                       { orders_child(); });
             render_tab("Calculators", Settings::ShowTradingTabs, [this]
                        { calculators_child(); });
             render_tab("Collections", Settings::ShowAccountTabs, [this]

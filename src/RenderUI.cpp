@@ -39,6 +39,7 @@
 
 namespace
 {
+#ifndef PUBLIC_COMPILE
     static const std::string latest_backend_version = "4.4.0";
     static const std::string backend_url =
         "https://github.com/franneck94/Gw2TP/releases/download/" + latest_backend_version + "/GW2TP_Python.exe";
@@ -50,6 +51,7 @@ namespace
     static const std::string latest_clicker_version = "2.0.0";
     static const std::string clicker_url =
         "https://github.com/franneck94/GW2_AutoClicker/releases/download/" + latest_clicker_version + "/GW2_AutoClicker.exe";
+#endif
 
     std::vector<std::thread> download_threads;
 
@@ -357,12 +359,14 @@ void RenderUI::shutdown_download_threads()
     download_threads.clear();
 }
 
+#ifndef PUBLIC_COMPILE
 void RenderUI::update_scripts(const std::filesystem::path &addonPath)
 {
     download_and_extract_data_async(addonPath, forge_url, "GW2_Forge.exe");
     download_and_extract_data_async(addonPath, clicker_url, "GW2_AutoClicker.exe");
     download_and_extract_data_async(addonPath, backend_url, "GW2TP_Python.exe");
 }
+#endif
 
 std::string RenderUI::get_clean_category_name(const std::string &input, bool skip_last_two)
 {
@@ -694,6 +698,7 @@ void RenderUI::render_gem_gold_calculator(const float width)
     poll(gems_future, gems_to_gold_result, false);
 }
 
+#ifndef PUBLIC_COMPILE
 void RenderUI::render_top_controls(Data &data, std::chrono::steady_clock::time_point &last_refresh_time)
 {
     static auto started_gw2hb_download = false;
@@ -832,3 +837,4 @@ void RenderUI::render_top_controls(Data &data, std::chrono::steady_clock::time_p
         RenderUI::start_executable(clicker_exe_path, clicker_args, !Settings::ScriptsInBackground);
     }
 }
+#endif

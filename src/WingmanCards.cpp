@@ -9,8 +9,8 @@
 
 #include "imgui.h"
 
+#include "BossCutouts.h"
 #include "BossPictures.h"
-#include "Icons.h"
 #include "Professions.h"
 #include "RaiderCard.h"
 #include "Settings.h"
@@ -72,36 +72,11 @@ namespace
         return player != players->second.end() ? std::format("#{} IN THE TOP 100", player - players->second.begin() + 1) : std::string{};
     }
 
-    using Record = std::pair<const Wingman::BossKey, Wingman::BossRecord>;
-
-    /* Returns nullptr if there is no record with this value. */
-    const Record *best_record(const Wingman::PlayerRecords &records, const Wingman::Bosses &bosses, const WingmanContent::Content &type,
-                              int Wingman::BossRecord::*value, const bool lowest)
-    {
-        const Record *best = nullptr;
-        for (const auto &entry : records.by_boss)
-        {
-            const auto number = entry.second.*value;
-            if (number <= 0 || !WingmanContent::Contains(type, bosses, entry.first.id))
-                continue;
-            if (best == nullptr || (lowest ? number < best->second.*value : number > best->second.*value))
-                best = &entry;
-        }
-        return best;
-    }
-
-    bool load_boss_icon(const Wingman::Bosses &bosses, const int boss_id, std::filesystem::path &icon)
-    {
-        const auto boss = bosses.by_id.find(boss_id);
-        return boss == bosses.by_id.end() || Icons::Load(std::format("wingman_{}", boss_id), boss->second.icon_url, icon);
-    }
-
     /* Returns false as long as something is loading. Without a spec, the player has no kills there. */
     bool collect(const Wingman::PlayerKills &player, const Wingman::Bosses &bosses, const Card &card, RaiderCard::Content &content)
     {
         const auto &ranks = Wingman::RanksOf(Settings::WingmanPlayer);
-        const auto &records = Wingman::RecordsOf(Settings::WingmanPlayer, true);
-        if (bosses.is_loading || ranks.is_loading || records.is_loading || Wingman::CurrentPatch().is_loading)
+        if (bosses.is_loading || ranks.is_loading || Wingman::CurrentPatch().is_loading)
             return false;
 
         const auto kills = WingmanContent::KillsByBoss(player, bosses, card.type);
@@ -128,32 +103,13 @@ namespace
         content.spec_details = std::format("{:.0f}% of {} kills", 100.0f * static_cast<float>(specs.front().kills) / static_cast<float>(total), WingmanContent::WithSeparators(total));
         auto is_complete = Professions::LoadPicture(main_spec, content.spec_icon);
 
-        const auto &[boss_id, count] = *std::ranges::max_element(kills, {}, [](const auto &entry)
-                                                                 { return entry.second; });
-        const auto boss_specs = Wingman::SpecsAt(player, {boss_id});
-        auto signature = RaiderCard::Row{"SIGNATURE BOSS", WingmanContent::NameOf(bosses, boss_id), std::format("kills, mostly as {}", boss_specs.front().spec->name), WingmanContent::WithSeparators(count), {}};
-        is_complete = load_boss_icon(bosses, boss_id, signature.icon) && is_complete;
-        content.rows.push_back(std::move(signature));
-        auto boss = BossPictures::Boss{WingmanContent::ArtOf(boss_id)};
-        is_complete = BossPictures::LoadArt(boss) && is_complete;
+        const auto most_killed = std::ranges::max_element(kills, {}, [](const auto &entry)
+                                                          { return entry.second; });
+        auto boss = BossPictures::Boss{WingmanContent::ArtOf(most_killed->first)};
+        content.cutout = BossCutouts::Find(boss.name);
+        if (content.cutout == nullptr || content.cutout->art.empty())
+            is_complete = BossPictures::LoadArt(boss) && is_complete;
         content.art = boss.art;
-
-        if (const auto *best = best_record(records, bosses, card.type, &Wingman::BossRecord::dps, false); best != nullptr && best->second.spec != nullptr)
-        {
-            const auto &[key, record] = *best;
-            auto row = RaiderCard::Row{"BEST DPS", WingmanContent::NameOf(bosses, key.id) + WingmanContent::ModeSuffix(key.mode), std::format("as {}", record.spec->name), WingmanContent::WithSeparators(record.dps), {}};
-            is_complete = Professions::LoadPicture(*record.spec, row.icon) && is_complete;
-            content.rows.push_back(std::move(row));
-        }
-        /* there is space for it without the ranks */
-        if (const auto *fastest = best_record(records, bosses, card.type, &Wingman::BossRecord::duration_ms, true); fastest != nullptr && content.category_ranks.empty())
-        {
-            const auto &[key, record] = *fastest;
-            const auto seconds = record.duration_ms / 1000;
-            auto row = RaiderCard::Row{"FASTEST KILL", WingmanContent::NameOf(bosses, key.id) + WingmanContent::ModeSuffix(key.mode), "in minutes", std::format("{}:{:02}", seconds / 60, seconds % 60), {}};
-            is_complete = load_boss_icon(bosses, key.id, row.icon) && is_complete;
-            content.rows.push_back(std::move(row));
-        }
         return is_complete;
     }
 

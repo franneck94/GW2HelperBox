@@ -80,10 +80,11 @@ struct WatchlistPriceAlert
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(WatchlistPriceAlert, item_id, buy_threshold, sell_threshold, buy_crossed, sell_crossed)
 
+/* For the Orders, Completions and Characters tabs */
 struct SecondaryAccount
 {
-    std::string name;    // user-defined label shown in the Completions account picker
-    std::string api_key; // only used for the Completions tab, never for trading
+    std::string name;    // user-defined label shown in the account pickers
+    std::string api_key;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SecondaryAccount, name, api_key)
 
@@ -93,10 +94,11 @@ struct AccountNote
     std::string last_character;
     std::string last_seen; // local "YYYY-MM-DD HH:MM" of the most recent squad join
     int times_seen = 0;
+    bool blocked = false; // on the block list of the game
 
     bool operator==(const AccountNote &) const = default;
 };
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(AccountNote, note, last_character, last_seen, times_seen)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(AccountNote, note, last_character, last_seen, times_seen, blocked)
 
 /* What one person gives to others, as a file to merge or through the sync folder. */
 struct SharedNotes
@@ -265,6 +267,21 @@ struct CompletionCache
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CompletionCache, raid_wings, dungeon_defs, world_bosses,
                                                 cleared_raid_events, cleared_strike_events, cleared_dungeon_paths,
                                                 killed_world_bosses, wizard_vault_weekly, refreshed)
+
+/* What can be picked up at the trading post, of one account */
+struct DeliveryBox
+{
+    std::optional<std::future<std::string>> future;
+    long long coins = 0;
+    std::vector<std::pair<int, int>> items; // {item_id, count}
+    bool requested = false;
+    bool loaded = false;
+    std::string error;
+
+    std::vector<std::future<std::string>> name_futures;
+    bool names_requested = false;
+    bool names_loaded = false;
+};
 
 struct OutdatedOrderNotification
 {

@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <functional>
+#include <span>
 #include <string>
 
 #include <Windows.h>
@@ -46,9 +47,16 @@ namespace Picture
         bool Icon(const std::filesystem::path &file, const Gdiplus::RectF &rect, float radius = 0.0f);
         /* Fills the whole area, of tall pictures only the top is visible. Returns false if the file is missing. */
         bool Photo(const std::filesystem::path &file, const Gdiplus::RectF &rect);
+        /* Only the part of the picture that is white in the mask, a PNG file. The picture has to have the given size, otherwise
+           it does not fit to the mask. Returns false if it does not or a file is missing. */
+        bool MaskedPhoto(const std::filesystem::path &file, const Gdiplus::Size &size, const Gdiplus::Rect &part, std::span<const unsigned char> mask, const Gdiplus::RectF &rect);
+        /* The same with the bytes of the picture */
+        bool MaskedPhoto(std::span<const unsigned char> picture, const Gdiplus::Size &size, const Gdiplus::Rect &part, std::span<const unsigned char> mask, const Gdiplus::RectF &rect);
         float Width(const std::string &text, float size, bool is_bold = true) const;
 
     private:
+        bool MaskedPhoto(Gdiplus::Bitmap &image, const Gdiplus::Size &size, const Gdiplus::Rect &part, std::span<const unsigned char> mask, const Gdiplus::RectF &rect);
+
         Gdiplus::Graphics &graphics;
     };
 
