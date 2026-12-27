@@ -25,6 +25,7 @@
 #include "SquadNotes.h"
 #include "SquadNotesSync.h"
 #include "Version.h"
+#include "WingmanDeck.h"
 
 namespace dx = DirectX;
 
@@ -263,6 +264,7 @@ void AddonUnload()
 
     FileDialog::Shutdown();
     SquadNotesSync::Shutdown();
+    WingmanDeck::Shutdown();
     RenderUI::shutdown_download_threads();
     render.data.shutdown();
     HTTPClient::Shutdown();

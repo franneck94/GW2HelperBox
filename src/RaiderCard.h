@@ -8,18 +8,12 @@
 
 #include "BossCutouts.h"
 
-/* A trading card of a player as a picture. Raids, strikes, and fractals each have their own design. */
+/* A trading card of a player as a picture */
 namespace RaiderCard
 {
+    /* The proportions of poker cards (63 x 88 mm), so they can be printed as real ones. */
     constexpr auto WIDTH = 600;
-    constexpr auto HEIGHT = 864;
-
-    enum class Design
-    {
-        Raid,
-        Strike,
-        Fractal
-    };
+    constexpr auto HEIGHT = 838;
 
     struct Rank
     {
@@ -40,14 +34,13 @@ namespace RaiderCard
 
     struct Content
     {
-        Design design = Design::Raid;
-        std::string title; // like "RAIDS"
-        ImVec4 color;
+        ImVec4 color;     // only used without a rank or a cutout
+        std::string boss; // the name of the one in the background
         std::filesystem::path art; // of a boss
         const BossCutouts::Cutout *cutout = nullptr; // without it, the whole artwork is the background
         std::string account;
-        std::string place; // on the leaderboard, can be empty
-        Rank rank;         // without a value if the player has none
+        std::string code; // for a card game, like "7B" for the second card of the seventh quartet, can be empty
+        Rank rank;        // without a value if the player has none
         std::vector<Rank> category_ranks;
         std::string spec;
         std::string spec_details;

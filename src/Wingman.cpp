@@ -376,6 +376,7 @@ namespace
         player.global = text_of(data, "globalRank");
         if (player.global.empty())
         {
+            player.is_unranked = true;
             player.error = "Wingman has not ranked this player in the current patch yet.";
             return;
         }

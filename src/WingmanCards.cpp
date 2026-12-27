@@ -18,22 +18,19 @@
 #include "Theme.h"
 #include "WingmanCards.h"
 #include "WingmanContent.h"
+#include "WingmanDeck.h"
 
 namespace
 {
     struct Card
     {
         WingmanContent::Content type;
-        RaiderCard::Design design;
-        const char *title;
         bool is_drawn = false;
         RaiderCard::Content content = {};
         std::string texture = {};
         std::string error = {};
     };
-    auto cards = std::array{Card{WingmanContent::RAIDS, RaiderCard::Design::Raid, "RAIDS"},
-                            Card{WingmanContent::STRIKES, RaiderCard::Design::Strike, "STRIKES"},
-                            Card{WingmanContent::FRACTALS, RaiderCard::Design::Fractal, "FRACTALS"}};
+    auto cards = std::array{Card{WingmanContent::RAIDS}, Card{WingmanContent::STRIKES}, Card{WingmanContent::FRACTALS}};
     constexpr auto CARD_COUNT = static_cast<int>(std::tuple_size_v<decltype(cards)>);
 
     std::string shown_account;
@@ -62,62 +59,11 @@ namespace
         go_to(target + (distance > CARD_COUNT / 2 ? distance - CARD_COUNT : distance));
     }
 
-    std::string place_of(const std::string_view type)
-    {
-        const auto &by_type = Wingman::CurrentPatch().by_type;
-        const auto players = by_type.find(std::string{type});
-        if (players == by_type.end())
-            return {};
-        const auto player = std::ranges::find(players->second, Settings::WingmanPlayer, &Wingman::RankedPlayer::account);
-        return player != players->second.end() ? std::format("#{} IN THE TOP 100", player - players->second.begin() + 1) : std::string{};
-    }
-
-    /* Returns false as long as something is loading. Without a spec, the player has no kills there. */
-    bool collect(const Wingman::PlayerKills &player, const Wingman::Bosses &bosses, const Card &card, RaiderCard::Content &content)
-    {
-        const auto &ranks = Wingman::RanksOf(Settings::WingmanPlayer);
-        if (bosses.is_loading || ranks.is_loading || Wingman::CurrentPatch().is_loading)
-            return false;
-
-        const auto kills = WingmanContent::KillsByBoss(player, bosses, card.type);
-        if (kills.empty())
-            return true;
-
-        content.design = card.design;
-        content.title = card.title;
-        content.color = card.type.color;
-        content.account = Settings::WingmanPlayer;
-        content.place = place_of(card.type.type);
-        const auto type_ranks = WingmanContent::RanksIn(ranks, bosses, card.type);
-        content.rank = RaiderCard::Rank{"RANK", type_ranks.overall, WingmanContent::RankColor(type_ranks.overall)};
-        for (const auto &[category, rank] : type_ranks.by_category)
-            content.category_ranks.push_back(RaiderCard::Rank{category, rank, WingmanContent::RankColor(rank)});
-        for (const auto &progress : WingmanContent::ProgressOf(player, bosses, card.type))
-            content.groups.push_back(RaiderCard::Group{progress.group.tag.empty() ? "Other" : progress.group.tag, WingmanContent::WithSeparators(progress.kills),
-                                                       progress.group.color, progress.killed_bosses, progress.bosses});
-
-        const auto specs = WingmanContent::SpecsOf(player, bosses, card.type);
-        const auto &main_spec = *specs.front().spec;
-        const auto total = WingmanContent::TotalOf(specs);
-        content.spec = main_spec.name;
-        content.spec_details = std::format("{:.0f}% of {} kills", 100.0f * static_cast<float>(specs.front().kills) / static_cast<float>(total), WingmanContent::WithSeparators(total));
-        auto is_complete = Professions::LoadPicture(main_spec, content.spec_icon);
-
-        const auto most_killed = std::ranges::max_element(kills, {}, [](const auto &entry)
-                                                          { return entry.second; });
-        auto boss = BossPictures::Boss{WingmanContent::ArtOf(most_killed->first)};
-        content.cutout = BossCutouts::Find(boss.name);
-        if (content.cutout == nullptr || content.cutout->art.empty())
-            is_complete = BossPictures::LoadArt(boss) && is_complete;
-        content.art = boss.art;
-        return is_complete;
-    }
-
     /* Returns false as long as something is loading. */
     bool draw(const Wingman::PlayerKills &player, const Wingman::Bosses &bosses, Card &card)
     {
         RaiderCard::Content content;
-        if (!collect(player, bosses, card, content))
+        if (!WingmanCards::Collect(Settings::WingmanPlayer, player, bosses, card.type, content))
             return false;
         card.is_drawn = true;
         if (content.spec.empty())
@@ -253,6 +199,44 @@ namespace
     }
 }
 
+bool WingmanCards::Collect(const std::string &account, const Wingman::PlayerKills &player, const Wingman::Bosses &bosses, const WingmanContent::Content &type, RaiderCard::Content &content)
+{
+    const auto &ranks = Wingman::RanksOf(account);
+    if (bosses.is_loading || ranks.is_loading)
+        return false;
+
+    const auto kills = WingmanContent::KillsByBoss(player, bosses, type);
+    if (kills.empty())
+        return true;
+
+    content.color = type.color;
+    content.account = account;
+    const auto type_ranks = WingmanContent::RanksIn(ranks, bosses, type);
+    content.rank = RaiderCard::Rank{"RANK", type_ranks.overall, WingmanContent::RankColor(type_ranks.overall)};
+    for (const auto &[category, rank] : type_ranks.by_category)
+        content.category_ranks.push_back(RaiderCard::Rank{category, rank, WingmanContent::RankColor(rank)});
+    for (const auto &progress : WingmanContent::ProgressOf(player, bosses, type))
+        content.groups.push_back(RaiderCard::Group{progress.group.tag.empty() ? "Other" : progress.group.tag, WingmanContent::WithSeparators(progress.kills),
+                                                   progress.group.color, progress.killed_bosses, progress.bosses});
+
+    const auto specs = WingmanContent::SpecsOf(player, bosses, type);
+    const auto &main_spec = *specs.front().spec;
+    const auto total = WingmanContent::TotalOf(specs);
+    content.spec = main_spec.name;
+    content.spec_details = std::format("{:.0f}% of {} kills", 100.0f * static_cast<float>(specs.front().kills) / static_cast<float>(total), WingmanContent::WithSeparators(total));
+    auto is_complete = Professions::LoadPicture(main_spec, content.spec_icon);
+
+    const auto most_killed = std::ranges::max_element(kills, {}, [](const auto &entry)
+                                                      { return entry.second; });
+    auto boss = BossPictures::Boss{WingmanContent::ArtOf(most_killed->first)};
+    content.cutout = BossCutouts::Find(boss.name);
+    if (content.cutout == nullptr || content.cutout->art.empty())
+        is_complete = BossPictures::LoadArt(boss) && is_complete;
+    content.art = boss.art;
+    content.boss = boss.name.empty() ? WingmanContent::NameOf(bosses, most_killed->first) : boss.name;
+    return is_complete;
+}
+
 void WingmanCards::Render(const Wingman::PlayerKills &player, const Wingman::Bosses &bosses)
 {
     if (shown_account != Settings::WingmanPlayer)
@@ -271,14 +255,15 @@ void WingmanCards::Render(const Wingman::PlayerKills &player, const Wingman::Bos
 
     const auto &card = cards[index_of(target)];
     if (card.texture.empty())
-    {
         ImGui::TextDisabled("Drag the card or use the arrows.");
-        return;
+    else
+    {
+        if (Theme::Button("Copy Picture"))
+            message = RaiderCard::Copy(card.content) ? "Copied! Paste it with Ctrl+V." : "The clipboard is not available.";
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", message.empty() ? "For Discord" : message.c_str());
     }
-    if (Theme::Button("Copy Picture"))
-        message = RaiderCard::Copy(card.content) ? "Copied! Paste it with Ctrl+V." : "The clipboard is not available.";
-    ImGui::SameLine();
-    ImGui::TextDisabled("%s", message.empty() ? "For Discord" : message.c_str());
+    WingmanDeck::Render(card.type);
 }
 
 void WingmanCards::Show(const std::string_view type)
@@ -292,6 +277,6 @@ void WingmanCards::Show(const std::string_view type)
 void WingmanCards::Forget()
 {
     for (auto &card : cards)
-        card = Card{card.type, card.design, card.title};
+        card = Card{card.type};
     message.clear();
 }

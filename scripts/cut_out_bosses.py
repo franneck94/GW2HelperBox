@@ -34,11 +34,11 @@ MAX_OWN_ART_SIZE = 1200
 GRAY_LEVELS = 16
 MIN_COVERAGE = 0.012  # of a row or column to belong to the figure
 
-# All bosses cover about the same area of the card, in pixels of the card (600 x 864, see src/RaiderCard.cpp)
-FIGURE_AREA = 80_000
-VISIBLE_HEIGHT = 330  # between the header and the texts, the rest of tall bosses is behind the texts
+# All bosses cover about the same area of the card, in pixels of the card (600 x 838, see src/RaiderCard.cpp)
+FIGURE_AREA = 100_000
+VISIBLE_HEIGHT = 420  # above the texts, the rest of tall bosses is behind the texts
 MAX_FIGURE_WIDTH = 640  # the outermost parts may be behind the border
-MAX_FIGURE_HEIGHT = 1150
+MAX_FIGURE_HEIGHT = 1250
 CUT_OFF_HEIGHT = 620  # from the top of the card to behind the texts, if the artwork ends in the middle of the boss
 
 # Landscapes without a figure

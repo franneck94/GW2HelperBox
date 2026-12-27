@@ -108,6 +108,7 @@ namespace Wingman
     /* From F to SSS, for the current patch */
     struct PlayerRanks : Answer
     {
+        bool is_unranked = false; // Wingman has not calculated them yet, this is an error, too
         std::string global;
         std::map<std::string, std::string> by_category;
         std::map<BossKey, std::map<std::string, std::string>> by_boss; // also by category

@@ -68,6 +68,7 @@
 #include "Theme.h"
 #include "TradeHistory.h"
 #include "Trading.h"
+#include "WingmanDeck.h"
 #include "WingmanTab.h"
 
 #ifdef GW2HB_WITH_GW2_RE
@@ -5259,6 +5260,7 @@ void Render::render()
     const auto theme = Theme::Scope{Settings::ThemeName};
 
     Trading::UpdateItemNames();
+    WingmanDeck::Update();
     update_outdated_order_notifications();
     update_filled_order_notifications();
     update_watchlist_price_alerts();
