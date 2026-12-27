@@ -1213,6 +1213,18 @@ namespace
         return accounts;
     }
 
+    /* The main account, and the others if they have popups, too */
+    AccountKeys order_popup_accounts()
+    {
+        auto accounts = linked_accounts();
+        if (!Settings::OrderPopupsForAllAccounts)
+            accounts.resize(1);
+        std::set<std::string> keys; // only once per key
+        std::erase_if(accounts, [&keys](const auto &account)
+                      { return account.second.empty() || !keys.insert(account.second).second; });
+        return accounts;
+    }
+
     void render_account_picker(const char *id, const AccountKeys &accounts, int &selected_index)
     {
         ImGui::TextUnformatted("Account");
@@ -1494,6 +1506,12 @@ namespace
             visible.push_back(std::move(notification));
         }
         pending.clear();
+    }
+
+    /* with the name of the account if it is not the main one */
+    std::string order_popup_title(const char *title, const std::string &account)
+    {
+        return account.empty() ? title : std::format("{} ({})", title, account);
     }
 
     /* How much gold is on the trading post */
@@ -1936,8 +1954,12 @@ void Render::table_child()
 void Render::orders_child()
 {
     const auto accounts = linked_accounts();
-    if (orders_account_index >= static_cast<int>(accounts.size()))
-        orders_account_index = 0;
+    if (orders_account_index < 0 || orders_account_index >= static_cast<int>(accounts.size()))
+    {
+        const auto chosen = std::ranges::find(accounts, Settings::OrdersAccount, [](const auto &account)
+                                              { return account.first; });
+        orders_account_index = chosen != accounts.end() ? static_cast<int>(chosen - accounts.begin()) : 0;
+    }
     if (accounts.size() > 1)
     {
         render_account_picker("##OrdersAccount", accounts, orders_account_index);
@@ -4851,69 +4873,84 @@ void Render::update_outdated_order_notifications()
     static constexpr std::size_t MAX_REMEMBERED_ORDERS = 1000;
 
     const auto now = std::chrono::steady_clock::now();
-    auto &my_orders = data.my_orders[Settings::APIKey]; // no popups for the other accounts
-
-    if (!my_orders_polling_started || (now - last_my_orders_poll_time) >= POLL_INTERVAL)
-    {
-        /* force a fresh poll, but only every POLL_INTERVAL so we don't clobber the tab's request each frame */
-        my_orders.requested = false;
-        my_orders.request(Settings::APIKey);
-        last_my_orders_poll_time = now;
-        my_orders_polling_started = true;
-    }
-
-    my_orders.store();
-
-    /* a failed poll says nothing about the orders */
-    if (!my_orders.loaded || !my_orders.error.empty())
-        return;
-
+    const auto accounts = order_popup_accounts();
     auto settings_changed = false;
-    const auto add_new_notifications = [&](const std::vector<MyOrderEntry> &outdated, const std::vector<MyOrderEntry> &leading, const bool is_buy)
+    auto are_all_loaded = true;
+    for (const auto &[account_name, api_key] : accounts)
     {
-        for (const auto &order : outdated)
+        auto &my_orders = data.my_orders[api_key];
+        auto &poll = outdated_polls[api_key];
+
+        if (!poll.is_started || (now - poll.time) >= POLL_INTERVAL)
         {
-            if (Settings::NotifiedOutdatedOrderIds.contains(order.order_id))
-                continue;
-
-            /* one popup per item, no matter how many orders it has or how often they get outdated */
-            const auto announced = [&](const MyOrderEntry &other)
-            { return other.item_id == order.item_id && Settings::NotifiedOutdatedOrderIds.contains(other.order_id); };
-            const auto item_announced = std::ranges::any_of(outdated, announced) || std::ranges::any_of(leading, announced);
-
-            /* persisted so a restart won't re-trigger a popup already shown for this order */
-            Settings::NotifiedOutdatedOrderIds.insert(order.order_id);
-            settings_changed = true;
-
-            /* don't spam notifications for orders that were already outdated when the addon started */
-            if (item_announced || !outdated_order_baseline_initialized)
-                continue;
-
-            pending_outdated_order_notifications.push_back(OutdatedOrderNotification{
-                .item_id = order.item_id,
-                .item_name = order.item_name,
-                .my_price = order.my_price,
-                .curr_price = order.curr_price,
-                .is_buy = is_buy,
-                .created_at = now,
-            });
+            /* force a fresh poll, but only every POLL_INTERVAL so we don't clobber the tab's request each frame */
+            my_orders.requested = false;
+            my_orders.request(api_key);
+            poll.time = now;
+            poll.is_started = true;
         }
-    };
 
-    add_new_notifications(my_orders.buys, my_orders.buys_current, true);
-    add_new_notifications(my_orders.sells, my_orders.sells_current, false);
-    outdated_order_baseline_initialized = true;
+        my_orders.store();
+
+        /* a failed poll says nothing about the orders */
+        if (!my_orders.loaded || !my_orders.error.empty())
+        {
+            are_all_loaded = false;
+            continue;
+        }
+
+        const auto account = api_key == Settings::APIKey ? std::string{} : account_name;
+        const auto add_new_notifications = [&](const std::vector<MyOrderEntry> &outdated, const std::vector<MyOrderEntry> &leading, const bool is_buy)
+        {
+            for (const auto &order : outdated)
+            {
+                if (Settings::NotifiedOutdatedOrderIds.contains(order.order_id))
+                    continue;
+
+                /* one popup per item, no matter how many orders it has or how often they get outdated */
+                const auto announced = [&](const MyOrderEntry &other)
+                { return other.item_id == order.item_id && Settings::NotifiedOutdatedOrderIds.contains(other.order_id); };
+                const auto item_announced = std::ranges::any_of(outdated, announced) || std::ranges::any_of(leading, announced);
+
+                /* persisted so a restart won't re-trigger a popup already shown for this order */
+                Settings::NotifiedOutdatedOrderIds.insert(order.order_id);
+                settings_changed = true;
+
+                /* don't spam notifications for orders that were already outdated when the addon started */
+                if (item_announced || !poll.has_baseline)
+                    continue;
+
+                pending_outdated_order_notifications.push_back(OutdatedOrderNotification{
+                    .item_id = order.item_id,
+                    .item_name = order.item_name,
+                    .my_price = order.my_price,
+                    .curr_price = order.curr_price,
+                    .is_buy = is_buy,
+                    .created_at = now,
+                    .account = account,
+                });
+            }
+        };
+
+        add_new_notifications(my_orders.buys, my_orders.buys_current, true);
+        add_new_notifications(my_orders.sells, my_orders.sells_current, false);
+        poll.has_baseline = true;
+    }
 
     if (!settings_changed)
         return;
 
     /* an order can be missing in a single response, so only forget the gone ones when the list gets long */
-    if (Settings::NotifiedOutdatedOrderIds.size() > MAX_REMEMBERED_ORDERS)
+    if (are_all_loaded && Settings::NotifiedOutdatedOrderIds.size() > MAX_REMEMBERED_ORDERS)
     {
         std::set<long long> current_ids;
-        for (const auto *orders : {&my_orders.buys, &my_orders.sells, &my_orders.buys_current, &my_orders.sells_current})
-            for (const auto &order : *orders)
-                current_ids.insert(order.order_id);
+        for (const auto &[account_name, api_key] : accounts)
+        {
+            const auto &my_orders = data.my_orders[api_key];
+            for (const auto *orders : {&my_orders.buys, &my_orders.sells, &my_orders.buys_current, &my_orders.sells_current})
+                for (const auto &order : *orders)
+                    current_ids.insert(order.order_id);
+        }
         std::erase_if(Settings::NotifiedOutdatedOrderIds, [&](const long long order_id)
                       { return !current_ids.contains(order_id); });
     }
@@ -4927,20 +4964,24 @@ void Render::update_filled_order_notifications()
     if (!Settings::ShowFilledOrders)
         return;
 
-    auto filled_orders = TradeHistory::PollFilledOrders();
-    std::ranges::sort(filled_orders, std::greater{}, &TradeHistory::FilledOrder::total);
-    for (const auto &order : filled_orders | std::views::take(MAX_POPUPS))
+    for (const auto &[account_name, api_key] : order_popup_accounts())
     {
-        pending_filled_order_notifications.push_back(FilledOrderNotification{
-            .item_id = order.item_id,
-            .item_name = Trading::ItemName(order.item_id),
-            .quantity = order.quantity,
-            .total = order.is_buy ? order.total : Trading::AfterFees(order.total),
-            .is_buy = order.is_buy,
-        });
+        auto filled_orders = TradeHistory::PollFilledOrders(api_key);
+        std::ranges::sort(filled_orders, std::greater{}, &TradeHistory::FilledOrder::total);
+        for (const auto &order : filled_orders | std::views::take(MAX_POPUPS))
+        {
+            pending_filled_order_notifications.push_back(FilledOrderNotification{
+                .item_id = order.item_id,
+                .item_name = Trading::ItemName(order.item_id),
+                .quantity = order.quantity,
+                .total = order.is_buy ? order.total : Trading::AfterFees(order.total),
+                .is_buy = order.is_buy,
+                .account = api_key == Settings::APIKey ? std::string{} : account_name,
+            });
+        }
+        if (filled_orders.size() > MAX_POPUPS)
+            pending_filled_order_notifications.back().other_items = filled_orders.size() - MAX_POPUPS;
     }
-    if (filled_orders.size() > MAX_POPUPS)
-        pending_filled_order_notifications.back().other_items = filled_orders.size() - MAX_POPUPS;
 }
 
 void Render::render_filled_order_notifications(float &offset_y)
@@ -4952,12 +4993,13 @@ void Render::render_filled_order_notifications(float &offset_y)
     std::erase_if(filled_order_notifications, [&offset_y](const FilledOrderNotification &notification)
                   {
                       const auto popup = Popup{
-                          .id = "FilledOrder" + std::to_string(notification.item_id) + (notification.is_buy ? "Buy" : "Sell") + std::to_string(notification.created_at.time_since_epoch().count()),
-                          .title = notification.is_buy ? "Bought" : "Sold",
+                          .id = "FilledOrder" + notification.account + std::to_string(notification.item_id) + (notification.is_buy ? "Buy" : "Sell") + std::to_string(notification.created_at.time_since_epoch().count()),
+                          .title = order_popup_title(notification.is_buy ? "Bought" : "Sold", notification.account),
                           .color = ImVec4(0.4f, 1.0f, 0.4f, 1.0f),
                           .icon = Icons::FromItem(notification.item_id),
                           .icon_letter = notification.item_name.empty() ? '?' : notification.item_name.front(),
                           .age = seconds_since(notification.created_at),
+                          .duration = static_cast<float>(Settings::PopupSeconds),
                       };
                       return !popup.Render(offset_y, [&notification]
                                            {
@@ -4969,8 +5011,6 @@ void Render::render_filled_order_notifications(float &offset_y)
 
 void Render::render_squad_note_notifications(float &offset_y)
 {
-    static constexpr auto NOTIFICATION_SECONDS = 10.0f;
-
     std::ranges::move(SquadNotes::TakeNotedJoins(), std::back_inserter(squad_note_notifications));
     if (squad_note_notifications.empty())
         return;
@@ -4987,7 +5027,7 @@ void Render::render_squad_note_notifications(float &offset_y)
         .icon_letter = notification.account_name.empty() ? '?' : notification.account_name.front(),
         .width = 280.0f,
         .age = notification.shown_seconds,
-        .duration = NOTIFICATION_SECONDS,
+        .duration = static_cast<float>(Settings::PopupSeconds),
     };
     const auto is_shown = popup.Render(offset_y, [&notification]
                                        {
@@ -5016,12 +5056,13 @@ void Render::render_outdated_order_notifications(float &offset_y)
     std::erase_if(outdated_order_notifications, [&offset_y](const OutdatedOrderNotification &notification)
                   {
                       const auto popup = Popup{
-                          .id = "OutdatedOrder" + std::to_string(notification.item_id) + (notification.is_buy ? "Buy" : "Sell"),
-                          .title = notification.is_buy ? "Outdated Buy Order" : "Outdated Sell Order",
+                          .id = "OutdatedOrder" + notification.account + std::to_string(notification.item_id) + (notification.is_buy ? "Buy" : "Sell"),
+                          .title = order_popup_title(notification.is_buy ? "Outdated Buy Order" : "Outdated Sell Order", notification.account),
                           .color = ImVec4(1.0f, 0.8f, 0.2f, 1.0f),
                           .icon = Icons::FromItem(notification.item_id),
                           .icon_letter = notification.item_name.empty() ? '?' : notification.item_name.front(),
                           .age = seconds_since(notification.created_at),
+                          .duration = static_cast<float>(Settings::PopupSeconds),
                       };
                       return !popup.Render(offset_y, [&notification]
                                            {
@@ -5045,6 +5086,7 @@ void Render::render_watchlist_price_alert_notifications()
                           .on_right_side = true,
                           .width = 280.0f,
                           .age = seconds_since(notification.created_at),
+                          .duration = static_cast<float>(Settings::PopupSeconds),
                       };
                       return !popup.Render(offset_y, [&notification]
                                            {
@@ -5158,6 +5200,10 @@ void Render::calculators_child()
     ImGui::EndChild();
 }
 
+/* as they are passed to render_tab in Render::render */
+static constexpr std::array TAB_NAMES = {"Prices", "Orders", "Calculators", "Collections", "Completions", "Characters",
+                                         "Squad Notes", "Roulette", "Wingman", "Fashion", "Settings"};
+
 void Render::settings_child()
 {
     const auto checkbox = [](const char *label, bool &value)
@@ -5170,16 +5216,55 @@ void Render::settings_child()
     const auto side_by_side = available_width >= Theme::Scaled(688.0f);
     const auto card_width = side_by_side ? (available_width - ImGui::GetStyle().ItemSpacing.x) * 0.5f : available_width;
     const auto card_size = ImVec2(card_width, Theme::CardHeight(0, 3));
+    const auto tall_card_size = ImVec2(card_width, Theme::CardHeight(0, 4));
+    /* a label and a list to choose from */
+    const auto begin_choice = [](const char *label, const std::string &preview)
+    {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(label);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(Theme::Scaled(160.0f));
+        return Theme::BeginCombo((std::string("##") + label).c_str(), preview.c_str());
+    };
 
     /* header, main account, the other accounts and the row to add one */
     const auto &style = ImGui::GetStyle();
     const auto api_keys_table_height = ImGui::GetTextLineHeight() + style.CellPadding.y * 2.0f +
                                        (ImGui::GetFrameHeight() + style.CellPadding.y * 2.0f) * static_cast<float>(Settings::SecondaryAPIKeys.size() + 2);
-    Theme::BeginCard("General", ImVec2(available_width, Theme::CardHeight(1, 5, api_keys_table_height + style.ItemSpacing.y * 3.0f)));
+    Theme::BeginCard("General", ImVec2(available_width, Theme::CardHeight(1, 7, api_keys_table_height + style.ItemSpacing.y * 3.0f)));
     render_api_keys();
     ImGui::Spacing();
     render_appearance_settings();
     checkbox("Hide Notifications While In Combat", Settings::HideNotificationsInCombat);
+    const auto seconds_text = [](const int seconds)
+    { return std::to_string(seconds) + " seconds"; };
+    if (begin_choice("Popup Duration", seconds_text(Settings::PopupSeconds)))
+    {
+        for (const auto seconds : {5, 10, 15, 20, 30, 60})
+        {
+            if (ImGui::Selectable(seconds_text(seconds).c_str(), Settings::PopupSeconds == seconds))
+            {
+                Settings::PopupSeconds = seconds;
+                Settings::Save(Globals::SettingsPath);
+            }
+        }
+        ImGui::EndCombo();
+    }
+    if (begin_choice("Start Tab", Settings::StartTab.empty() ? "Last Used" : Settings::StartTab))
+    {
+        const auto choice = [](const char *label, const std::string &tab)
+        {
+            if (ImGui::Selectable(label, Settings::StartTab == tab))
+            {
+                Settings::StartTab = tab;
+                Settings::Save(Globals::SettingsPath);
+            }
+        };
+        choice("Last Used", "");
+        for (const auto *tab : TAB_NAMES)
+            choice(tab, tab);
+        ImGui::EndCombo();
+    }
     if (Theme::Button("Open Settings Folder"))
     {
         const auto settings_folder = Globals::SettingsPath.parent_path().string();
@@ -5193,7 +5278,7 @@ void Render::settings_child()
     checkbox("Account and Skins: Collections, Characters, Fashion", Settings::ShowAccountTabs);
     Theme::EndCard();
 
-    Theme::BeginCard("Prices", card_size);
+    Theme::BeginCard("Prices", tall_card_size);
 #ifndef PUBLIC_COMPILE
     checkbox("Launch Scripts in Background", Settings::ScriptsInBackground);
 #endif
@@ -5227,9 +5312,29 @@ void Render::settings_child()
 
     if (side_by_side)
         ImGui::SameLine();
-    Theme::BeginCard("Orders", card_size);
+    Theme::BeginCard("Orders", tall_card_size);
     checkbox("Show Outdated Orders Popup", Settings::ShowOutdatedOrders);
     checkbox("Show Filled Orders Popup", Settings::ShowFilledOrders);
+    checkbox("Popups for All Accounts", Settings::OrderPopupsForAllAccounts);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Also for the linked accounts. Their API keys need the \"tradingpost\" permission.");
+    if (begin_choice("Account in Orders Tab", Settings::OrdersAccount.empty() ? "Main" : Settings::OrdersAccount))
+    {
+        const auto accounts = linked_accounts();
+        for (auto index = 0; index < static_cast<int>(accounts.size()); ++index)
+        {
+            ImGui::PushID(index);
+            const auto name = index == 0 ? std::string{} : accounts[index].first;
+            if (ImGui::Selectable(accounts[index].first.c_str(), Settings::OrdersAccount == name))
+            {
+                Settings::OrdersAccount = name;
+                orders_account_index = -1;
+                Settings::Save(Globals::SettingsPath);
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
     Theme::EndCard();
 
     Theme::BeginCard("Collections", card_size);
@@ -5284,10 +5389,17 @@ void Render::render()
 
         if (ImGui::BeginTabBar("GW2HBTabs"))
         {
-            const auto render_tab = [](const char *name, const bool is_shown, const auto &render_content)
+            const auto start_tab = is_start_tab_opened ? std::string{} : (Settings::StartTab.empty() ? Settings::LastTab : Settings::StartTab);
+            const auto render_tab = [this, &start_tab](const char *name, const bool is_shown, const auto &render_content)
             {
-                if (!is_shown || !Theme::BeginTabItem(name))
+                if (!is_shown || !Theme::BeginTabItem(name, start_tab == name ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None))
                     return;
+                /* in the first frame ImGui still shows the first tab and not the start tab */
+                if (is_start_tab_opened && Settings::LastTab != name)
+                {
+                    Settings::LastTab = name;
+                    Settings::Save(Globals::SettingsPath);
+                }
 
                 /* only the content scrolls, so the tabs stay visible */
                 ImGui::BeginChild(name);
@@ -5325,6 +5437,7 @@ void Render::render()
 #endif
             render_tab("Settings", true, [this]
                        { settings_child(); });
+            is_start_tab_opened = true;
 
             ImGui::EndTabBar();
         }

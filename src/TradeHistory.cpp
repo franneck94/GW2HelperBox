@@ -19,6 +19,7 @@
 #include "nlohmann/json.hpp"
 
 #include "Settings.h"
+#include "Shared.h"
 #include "Theme.h"
 #include "TradeHistory.h"
 #include "Trading.h"
@@ -93,7 +94,13 @@ namespace
 
     std::map<std::string, History> histories; // by API key
     std::string shown_key;
-    int period_index = 1;
+
+    /* of the last chosen period, or of the week */
+    int period_index()
+    {
+        const auto period = std::ranges::find(PERIODS, Settings::TradeHistoryDays, &Period::days);
+        return period != PERIODS.end() ? static_cast<int>(period - PERIODS.begin()) : 1;
+    }
 
     History &history_of(const std::string &api_key)
     {
@@ -427,11 +434,11 @@ std::vector<TradeHistory::ItemSummary> TradeHistory::Summarize(const Transaction
     return result;
 }
 
-std::vector<TradeHistory::FilledOrder> TradeHistory::PollFilledOrders()
+std::vector<TradeHistory::FilledOrder> TradeHistory::PollFilledOrders(const std::string &api_key)
 {
-    if (Settings::APIKey.empty())
+    if (api_key.empty())
         return {};
-    auto &history = history_of(Settings::APIKey);
+    auto &history = history_of(api_key);
 
     const auto now = std::chrono::steady_clock::now();
     if (!history.poll_time.has_value() || now - *history.poll_time >= POLL_INTERVAL)
@@ -471,13 +478,14 @@ void TradeHistory::Render(const std::string &api_key)
         store_page(history, side);
 
     ImGui::SetNextItemWidth(Theme::Scaled(160.0f));
-    if (Theme::BeginCombo("##TradeHistoryPeriod", PERIODS[period_index].name))
+    if (Theme::BeginCombo("##TradeHistoryPeriod", PERIODS[period_index()].name))
     {
         for (auto index = 0; index < static_cast<int>(PERIODS.size()); ++index)
         {
-            if (ImGui::Selectable(PERIODS[index].name, index == period_index))
+            if (ImGui::Selectable(PERIODS[index].name, index == period_index()))
             {
-                period_index = index;
+                Settings::TradeHistoryDays = PERIODS[index].days;
+                Settings::Save(Globals::SettingsPath);
                 history.is_summary_outdated = true;
             }
         }
@@ -497,7 +505,7 @@ void TradeHistory::Render(const std::string &api_key)
     if (history.is_summary_outdated)
     {
         const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
-        history.summaries = Summarize(buys.transactions, sells.transactions, now - std::chrono::days{PERIODS[period_index].days});
+        history.summaries = Summarize(buys.transactions, sells.transactions, now - std::chrono::days{PERIODS[period_index()].days});
     }
 
     if (history.summaries.empty())

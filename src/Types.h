@@ -291,6 +291,7 @@ struct OutdatedOrderNotification
     int curr_price;
     bool is_buy;
     std::chrono::steady_clock::time_point created_at;
+    std::string account; // empty for the main account
 };
 
 struct FilledOrderNotification
@@ -302,6 +303,7 @@ struct FilledOrderNotification
     bool is_buy;
     std::size_t other_items = 0; // that were filled at the same time, but have no own popup
     std::chrono::steady_clock::time_point created_at;
+    std::string account; // empty for the main account
 };
 
 struct SquadNoteNotification

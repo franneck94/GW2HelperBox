@@ -18,6 +18,12 @@ const char *SHOW_API_KEYS = "ShowAPIKeys";
 const char *SCRIPTS_IN_BACKGROUND = "ScriptsInBackground";
 const char *SHOW_OUTDATED_ORDERS = "ShowOutdatedOrders";
 const char *SHOW_FILLED_ORDERS = "ShowFilledOrders";
+const char *ORDER_POPUPS_FOR_ALL_ACCOUNTS = "OrderPopupsForAllAccounts";
+const char *ORDERS_ACCOUNT = "OrdersAccount";
+const char *TRADE_HISTORY_DAYS = "TradeHistoryDays";
+const char *POPUP_SECONDS = "PopupSeconds";
+const char *START_TAB = "StartTab";
+const char *LAST_TAB = "LastTab";
 const char *HIDE_NOTIFICATIONS_IN_COMBAT = "HideNotificationsInCombat";
 const char *SHOW_TRADING_TABS = "ShowTradingTabs";
 const char *SHOW_RAIDING_TABS = "ShowRaidingTabs";
@@ -112,6 +118,18 @@ namespace Settings
             Settings[SHOW_OUTDATED_ORDERS].get_to<bool>(ShowOutdatedOrders);
         if (!Settings[SHOW_FILLED_ORDERS].is_null())
             Settings[SHOW_FILLED_ORDERS].get_to<bool>(ShowFilledOrders);
+        if (!Settings[ORDER_POPUPS_FOR_ALL_ACCOUNTS].is_null())
+            Settings[ORDER_POPUPS_FOR_ALL_ACCOUNTS].get_to<bool>(OrderPopupsForAllAccounts);
+        if (!Settings[ORDERS_ACCOUNT].is_null())
+            Settings[ORDERS_ACCOUNT].get_to<std::string>(OrdersAccount);
+        if (!Settings[TRADE_HISTORY_DAYS].is_null())
+            Settings[TRADE_HISTORY_DAYS].get_to<int>(TradeHistoryDays);
+        if (!Settings[POPUP_SECONDS].is_null())
+            Settings[POPUP_SECONDS].get_to<int>(PopupSeconds);
+        if (!Settings[START_TAB].is_null())
+            Settings[START_TAB].get_to<std::string>(StartTab);
+        if (!Settings[LAST_TAB].is_null())
+            Settings[LAST_TAB].get_to<std::string>(LastTab);
         if (!Settings[HIDE_NOTIFICATIONS_IN_COMBAT].is_null())
             Settings[HIDE_NOTIFICATIONS_IN_COMBAT].get_to<bool>(HideNotificationsInCombat);
         if (!Settings[SHOW_TRADING_TABS].is_null())
@@ -223,6 +241,12 @@ namespace Settings
             Settings[SCRIPTS_IN_BACKGROUND] = ScriptsInBackground;
             Settings[SHOW_OUTDATED_ORDERS] = ShowOutdatedOrders;
             Settings[SHOW_FILLED_ORDERS] = ShowFilledOrders;
+            Settings[ORDER_POPUPS_FOR_ALL_ACCOUNTS] = OrderPopupsForAllAccounts;
+            Settings[ORDERS_ACCOUNT] = OrdersAccount;
+            Settings[TRADE_HISTORY_DAYS] = TradeHistoryDays;
+            Settings[POPUP_SECONDS] = PopupSeconds;
+            Settings[START_TAB] = StartTab;
+            Settings[LAST_TAB] = LastTab;
             Settings[HIDE_NOTIFICATIONS_IN_COMBAT] = HideNotificationsInCombat;
             Settings[SHOW_TRADING_TABS] = ShowTradingTabs;
             Settings[SHOW_RAIDING_TABS] = ShowRaidingTabs;
@@ -289,6 +313,12 @@ namespace Settings
     bool ScriptsInBackground = true;
     bool ShowOutdatedOrders = true;
     bool ShowFilledOrders = true;
+    bool OrderPopupsForAllAccounts = false;
+    std::string OrdersAccount;
+    int TradeHistoryDays = 7;
+    int PopupSeconds = 10;
+    std::string StartTab;
+    std::string LastTab;
     bool HideNotificationsInCombat = true;
     bool ShowTradingTabs = true;
     bool ShowRaidingTabs = true;

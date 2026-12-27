@@ -44,7 +44,7 @@ namespace Theme
     bool BeginCombo(const char *label, const char *preview, ImGuiComboFlags flags = 0);
     bool CollapsingHeader(const char *label, ImGuiTreeNodeFlags flags = 0);
     /* A line slides to the active tab. */
-    bool BeginTabItem(const char *label);
+    bool BeginTabItem(const char *label, ImGuiTabItemFlags flags = 0);
 
     /* The font size of the addon. It is only active during the lifetime of this object, as all addons share one font. */
     class FontScale

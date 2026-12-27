@@ -276,14 +276,14 @@ bool Theme::CollapsingHeader(const char *label, const ImGuiTreeNodeFlags flags)
                          { return ImGui::CollapsingHeader(label, flags); });
 }
 
-bool Theme::BeginTabItem(const char *label)
+bool Theme::BeginTabItem(const char *label, const ImGuiTabItemFlags flags)
 {
     const auto *tab_bar = ImGui::GetCurrentContext()->CurrentTabBar;
     const auto was_active = tab_bar->VisibleTabId == ImGui::GetID(label);
     const auto is_focused = (tab_bar->Flags & ImGuiTabBarFlags_IsFocused) != 0;
     const auto normal = was_active ? (is_focused ? ImGuiCol_TabActive : ImGuiCol_TabUnfocusedActive) : (is_focused ? ImGuiCol_Tab : ImGuiCol_TabUnfocused);
     const auto is_active = render_fading(label, std::array{ColorPair{normal, ImGuiCol_TabHovered}}, [&]
-                                         { return ImGui::BeginTabItem(label); });
+                                         { return ImGui::BeginTabItem(label, nullptr, flags); });
     if (!is_active)
         return false;
 

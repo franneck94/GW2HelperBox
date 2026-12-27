@@ -114,9 +114,13 @@ private:
     std::vector<OutdatedOrderNotification> pending_outdated_order_notifications;
     std::vector<FilledOrderNotification> filled_order_notifications;
     std::vector<FilledOrderNotification> pending_filled_order_notifications;
-    std::chrono::steady_clock::time_point last_my_orders_poll_time{};
-    bool my_orders_polling_started = false;
-    bool outdated_order_baseline_initialized = false;
+    struct OutdatedPoll
+    {
+        std::chrono::steady_clock::time_point time{};
+        bool is_started = false;
+        bool has_baseline = false; // orders that were already outdated at the start get no popup
+    };
+    std::map<std::string, OutdatedPoll> outdated_polls; // by API key
     std::vector<PriceAlertNotification> watchlist_price_alert_notifications;
     std::vector<PriceAlertNotification> pending_watchlist_price_alert_notifications;
     ItemPrices watchlist_prices; // only for the alerts, the tables have their own ones
@@ -152,7 +156,8 @@ private:
 
     std::optional<PriceFilter> price_filter; // active filter for the Prices tab tables, chosen when the tab is first shown
 
-    int orders_account_index = 0; // 0 = main account, 1..N = secondary keys
+    int orders_account_index = -1; // 0 = main account, 1..N = secondary keys, -1 for the one of the settings
+    bool is_start_tab_opened = false;
     std::map<std::string, DeliveryBox> delivery_boxes; // by API key
     std::map<int, std::string> delivery_item_names;    // item_id -> name
 

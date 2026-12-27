@@ -44,6 +44,12 @@ namespace Settings
     extern bool ScriptsInBackground;
     extern bool ShowOutdatedOrders;
     extern bool ShowFilledOrders;
+    extern bool OrderPopupsForAllAccounts;
+    extern std::string OrdersAccount; // the name of the one that the Orders tab shows first, empty for the main account
+    extern int TradeHistoryDays;      // the last chosen period
+    extern int PopupSeconds;          // how long a popup stays
+    extern std::string StartTab;      // empty for the one that was used last
+    extern std::string LastTab;
     extern bool HideNotificationsInCombat;
     extern bool ShowTradingTabs;
     extern bool ShowRaidingTabs;
