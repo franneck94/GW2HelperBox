@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- Wingman: player cards can have a prepared picture of the boss with its own frame, with the stats on a dark gradient. All player cards are 3:4 now.
 - Roulette: a double-click on the result card copies the image.
 - Roulette: the spin buttons are between the wheels, and "Copy Image" and "Copy Text" are above the result card. In a wide window the card is in the same row as the wheels.
 - Squad Notes: the latest matches only show the last 7 days.

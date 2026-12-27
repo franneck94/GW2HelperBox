@@ -309,6 +309,29 @@ bool Picture::Painter::Photo(const std::filesystem::path &file, const Gdiplus::R
     return true;
 }
 
+bool Picture::Painter::Photo(const std::span<const unsigned char> picture, const Gdiplus::RectF &rect)
+{
+    auto *stream = SHCreateMemStream(picture.data(), static_cast<UINT>(picture.size()));
+    if (stream == nullptr)
+        return false;
+    auto is_drawn = false;
+    {
+        Gdiplus::Bitmap image(stream);
+        if (is_loaded(image))
+        {
+            const auto image_width = static_cast<float>(image.GetWidth());
+            const auto scale = (std::max)(rect.Width / image_width, rect.Height / static_cast<float>(image.GetHeight()));
+            const auto visible_width = rect.Width / scale;
+            Gdiplus::ImageAttributes attributes;
+            attributes.SetWrapMode(Gdiplus::WrapModeTileFlipXY); // otherwise the borders are half transparent
+            graphics.DrawImage(&image, rect, (image_width - visible_width) * 0.5f, 0.0f, visible_width, rect.Height / scale, Gdiplus::UnitPixel, &attributes);
+            is_drawn = true;
+        }
+    }
+    stream->Release();
+    return is_drawn;
+}
+
 bool Picture::Painter::MaskedPhoto(const std::filesystem::path &file, const Gdiplus::Size &size, const Gdiplus::Rect &part, const std::span<const unsigned char> mask,
                                    const Gdiplus::RectF &rect)
 {

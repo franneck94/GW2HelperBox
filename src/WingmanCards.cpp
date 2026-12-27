@@ -11,6 +11,7 @@
 
 #include "BossCutouts.h"
 #include "BossPictures.h"
+#include "CardPictures.h"
 #include "Professions.h"
 #include "RaiderCard.h"
 #include "Settings.h"
@@ -230,7 +231,8 @@ bool WingmanCards::Collect(const std::string &account, const Wingman::PlayerKill
                                                       { return entry.second; });
     auto boss = BossPictures::Boss{WingmanContent::ArtOf(most_killed->first)};
     content.cutout = BossCutouts::Find(boss.name);
-    if (content.cutout == nullptr || content.cutout->art.empty())
+    content.picture = CardPictures::Find(boss.name);
+    if (content.picture.empty() && (content.cutout == nullptr || content.cutout->art.empty()))
         is_complete = BossPictures::LoadArt(boss) && is_complete;
     content.art = boss.art;
     content.boss = boss.name.empty() ? WingmanContent::NameOf(bosses, most_killed->first) : boss.name;

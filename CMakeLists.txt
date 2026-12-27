@@ -65,6 +65,8 @@ target_include_directories(third_party_libs PUBLIC
     "."
 )
 
+include(cmake/CardPictures.cmake)
+
 add_library(first_party_libs STATIC
     "src/Shared.cpp"
     "src/Settings.cpp"
@@ -99,6 +101,7 @@ add_library(first_party_libs STATIC
     "src/BossPictures.cpp"
     "src/BossCards.cpp"
     "src/BossCutouts.cpp"
+    "src/CardPictures.cpp"
     "src/GearDoctor.cpp"
     "src/Trading.cpp"
     "src/TradeHistory.cpp"
@@ -106,6 +109,7 @@ add_library(first_party_libs STATIC
 target_include_directories(first_party_libs PUBLIC
     "src"
     "resources"
+    "${CARD_PICTURE_OUTPUT}"
 )
 target_link_libraries(first_party_libs PRIVATE
     third_party_libs
@@ -149,6 +153,7 @@ endif()
 add_executable(GW2HB_App
     "src/main.cpp"
 )
+target_sources(GW2HB_App PRIVATE "${CARD_PICTURE_OUTPUT}/CardPictures.rc")
 target_link_libraries(GW2HB_App PRIVATE
     third_party_libs
     first_party_libs
@@ -161,6 +166,7 @@ target_link_libraries(GW2HB PRIVATE
     third_party_libs
     first_party_libs
 )
+target_sources(GW2HB PRIVATE "${CARD_PICTURE_OUTPUT}/CardPictures.rc")
 if(PUBLIC_COMPILE)
     set_target_properties(GW2HB PROPERTIES
         OUTPUT_NAME "GW2HelperBoxPublic"

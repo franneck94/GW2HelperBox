@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -11,9 +12,9 @@
 /* A trading card of a player as a picture */
 namespace RaiderCard
 {
-    /* The proportions of poker cards (63 x 88 mm), so they can be printed as real ones. */
+    /* 3:4 as the prepared cards in resources/boss_cards, so that their frame fits. */
     constexpr auto WIDTH = 600;
-    constexpr auto HEIGHT = 838;
+    constexpr auto HEIGHT = 800;
 
     struct Rank
     {
@@ -38,6 +39,7 @@ namespace RaiderCard
         std::string boss; // the name of the one in the background
         std::filesystem::path art; // of a boss
         const BossCutouts::Cutout *cutout = nullptr; // without it, the whole artwork is the background
+        std::span<const unsigned char> picture; // a prepared card with a frame, instead of the drawn one
         std::string account;
         std::string code; // for a card game, like "7B" for the second card of the seventh quartet, can be empty
         Rank rank;        // without a value if the player has none

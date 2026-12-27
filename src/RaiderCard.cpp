@@ -22,6 +22,9 @@ namespace
     constexpr auto MAX_GROUP_COLUMNS = 4;
     constexpr auto FOOTER = HEIGHT - 39.0f;
     const auto LIGHT = Gdiplus::Color(255, 205, 209, 222);
+    /* The frame of the prepared cards, which stays visible: its width and the radius of its inner corners */
+    constexpr auto PICTURE_FRAME = WIDTH * 21.0f / 864.0f;
+    constexpr auto PICTURE_INNER_RADIUS = WIDTH * 24.0f / 864.0f;
 
     using Picture::AddRoundedRect;
     using Picture::Align;
@@ -164,8 +167,41 @@ namespace
         painter.Photo(content.art, Gdiplus::RectF(0.0f, 0.0f, WIDTH, HEIGHT));
     }
 
+    /* Black behind the name at the top, and behind the stats in the lower part */
+    void black_out(Gdiplus::Graphics &graphics, const Layout &layout)
+    {
+        const auto black = [](const BYTE alpha)
+        { return Gdiplus::Color(alpha, 0, 0, 0); };
+        constexpr auto FADE = 140.0f;
+        const auto top = layout.spec - 90.0f;
+        FillGradient(graphics, Gdiplus::RectF(0.0f, 0.0f, WIDTH, 230.0f), black(140), black(0), Gdiplus::LinearGradientModeVertical);
+        FillGradient(graphics, Gdiplus::RectF(0.0f, top, WIDTH, FADE), black(0), black(215), Gdiplus::LinearGradientModeVertical);
+        FillGradient(graphics, Gdiplus::RectF(0.0f, top + FADE, WIDTH, HEIGHT - top - FADE), black(215), black(248), Gdiplus::LinearGradientModeVertical);
+    }
+
+    /* The whole prepared card with its own frame, only darkened inside of it. Returns false without one. */
+    bool draw_prepared(Gdiplus::Graphics &graphics, Painter &painter, const RaiderCard::Content &content, const Layout &layout)
+    {
+        if (content.picture.empty())
+            return false;
+        auto is_drawn = false;
+        const auto card = Gdiplus::RectF(0.0f, 0.0f, WIDTH, HEIGHT);
+        PaintClipped(graphics, card, CORNER_RADIUS, [&] // the corners around the frame are not part of the card
+                     { is_drawn = painter.Photo(content.picture, card); });
+        if (is_drawn)
+        {
+            const auto inside = Gdiplus::RectF(PICTURE_FRAME, PICTURE_FRAME, WIDTH - PICTURE_FRAME * 2.0f, HEIGHT - PICTURE_FRAME * 2.0f);
+            PaintClipped(graphics, inside, PICTURE_INNER_RADIUS, [&]
+                         { black_out(graphics, layout); });
+        }
+        return is_drawn;
+    }
+
     void draw_background(Gdiplus::Graphics &graphics, Painter &painter, const RaiderCard::Content &content, const Layout &layout)
     {
+        if (draw_prepared(graphics, painter, content, layout))
+            return;
+
         Gdiplus::GraphicsPath card;
         AddRoundedRect(card, Gdiplus::RectF(0.0f, 0.0f, WIDTH, HEIGHT), CORNER_RADIUS);
         Gdiplus::LinearGradientBrush border(Gdiplus::PointF(0.0f, 0.0f), Gdiplus::PointF(WIDTH, HEIGHT), Shade(border_color(content), 1.25f), Shade(border_color(content), 0.4f));
