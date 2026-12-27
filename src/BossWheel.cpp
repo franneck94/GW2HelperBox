@@ -378,8 +378,40 @@ namespace
         copy_status = BossPictures::Copy(content) ? "Copied!" : "The image could not be copied.";
     }
 
-    /* After a reroll the previous card stays until the new one is there. */
-    void render_card(const std::vector<BossWheel::Player> &players, const float width)
+    float button_width(const char *label)
+    {
+        return ImGui::CalcTextSize(label, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+    }
+
+    /* The row above the card, it keeps its height while there is nothing to copy. */
+    void render_copy_buttons(const std::vector<BossWheel::Player> &players, const float width)
+    {
+        if (is_rolling() || rolled_boss.name.empty())
+        {
+            ImGui::Dummy(ImVec2(0.0f, ImGui::GetFrameHeight()));
+            return;
+        }
+        const auto row_width = button_width("Copy Image") + ImGui::GetStyle().ItemSpacing.x + button_width("Copy Text");
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (width - row_width) * 0.5f);
+        if (Theme::Button("Copy Image"))
+            is_image_requested = true;
+        ImGui::SameLine();
+        if (Theme::Button("Copy Text"))
+        {
+            ImGui::SetClipboardText(result_text(players).c_str());
+            reset_copy();
+            copy_status = "Copied!";
+        }
+        if (is_image_requested)
+            copy_image(players);
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("%s", copy_status);
+    }
+
+    /* After a reroll the previous card stays until the new one is there.
+       With the height of a row, the card is in the middle of it. */
+    void render_card(const std::vector<BossWheel::Player> &players, const float width, const float row_height)
     {
         BossPictures::Roll content;
         if (is_card_outdated && !is_rolling() && collect_result(players, content))
@@ -391,15 +423,20 @@ namespace
                 Globals::APIDefs->Textures_LoadFromMemory(card_texture.c_str(), png.data(), png.size(), nullptr);
             }
         }
-        if (card_texture.empty())
-            return;
 
-        const auto *texture = Globals::APIDefs->Textures_Get(card_texture.c_str());
-        if (texture == nullptr || texture->Resource == nullptr || texture->Width == 0)
-            return;
+        const auto *texture = card_texture.empty() ? nullptr : Globals::APIDefs->Textures_Get(card_texture.c_str());
+        const auto is_loaded = texture != nullptr && texture->Resource != nullptr && texture->Width != 0;
         const auto card_width = (std::min)(width, Theme::Scaled(640.0f));
+        const auto card_height = is_loaded ? card_width * static_cast<float>(texture->Height) / static_cast<float>(texture->Width) : 0.0f;
+        if (is_loaded && row_height > 0.0f)
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (std::max)(0.0f, (row_height - ImGui::GetFrameHeightWithSpacing() - card_height) * 0.5f));
+
+        /* also without a card, the text can be copied before the pictures are loaded */
+        render_copy_buttons(players, width);
+        if (!is_loaded)
+            return;
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (width - card_width) * 0.5f);
-        ImGui::Image(texture->Resource, ImVec2(card_width, card_width * static_cast<float>(texture->Height) / static_cast<float>(texture->Width)));
+        ImGui::Image(texture->Resource, ImVec2(card_width, card_height));
 
         /* an old card is not copied, only the one of the current result */
         static auto was_double_clicked = false;
@@ -740,61 +777,45 @@ namespace
         ImGui::TextColored(Professions::Find(spec.profession)->color, "%s", spec.name);
     }
 
-    void render_controls(const std::vector<BossWheel::Boss> &bosses, const std::vector<BossWheel::Player> &players, const bool is_squad_shown)
+    std::string squad_spin_label(const size_t player_count)
+    {
+        return "Spin for Squad (" + std::to_string(player_count) + ")###SpinSquad";
+    }
+
+    /* Centered below each other, with the hint under them. The position is the one of the cursor. */
+    void render_spin_buttons(const std::vector<BossWheel::Boss> &bosses, const std::vector<BossWheel::Player> &players, const bool is_squad_shown, const float center_x, const float top, const float hint_width)
     {
         const auto can_spin = !boss_wheel.IsEmpty() && !is_rolling();
         const auto have_all_specs = std::ranges::all_of(players, [](const BossWheel::Player &player)
                                                         { return has_specs(selection_name(player)); });
+        const auto center_next_item = [center_x](const float item_width)
+        { ImGui::SetCursorPosX(center_x - item_width * 0.5f); };
+
+        ImGui::SetCursorPosY(top);
+        center_next_item(button_width("Spin"));
         if (Theme::Button("Spin") && can_spin && has_specs(""))
             spin_for_one(bosses);
         if (is_squad_shown)
         {
-            ImGui::SameLine();
-            if (Theme::Button(("Spin for Squad (" + std::to_string(players.size()) + ")###SpinSquad").c_str()) && can_spin && have_all_specs && !players.empty())
+            const auto squad_label = squad_spin_label(players.size());
+            center_next_item(button_width(squad_label.c_str()));
+            if (Theme::Button(squad_label.c_str()) && can_spin && have_all_specs && !players.empty())
                 spin_for_squad(bosses, players);
         }
-        ImGui::SameLine();
-        ImGui::AlignTextToFramePadding();
 
+        const auto *hint = "";
         if (is_rolling())
-            ImGui::TextDisabled("Spinning...");
+            hint = "Spinning...";
         else if (boss_wheel.IsEmpty())
-            ImGui::TextDisabled("No boss is left with these filters.");
+            hint = "No boss is left with these filters.";
         else if (!has_specs("") || (is_squad_shown && !have_all_specs))
-            ImGui::TextDisabled(has_specs("") ? "Choose at least one spec for each player." : "Choose at least one spec.");
+            hint = has_specs("") ? "Choose at least one spec for each player." : "Choose at least one spec.";
         else if (rolled_boss.name.empty())
-            ImGui::TextDisabled("What should I do?");
-        else
-        {
-            if (Theme::Button("Copy Text"))
-            {
-                ImGui::SetClipboardText(result_text(players).c_str());
-                reset_copy();
-                copy_status = "Copied!";
-            }
-            ImGui::SameLine();
-            if (Theme::Button("Copy Image"))
-                is_image_requested = true;
-            if (is_image_requested)
-                copy_image(players);
-            ImGui::SameLine();
-            ImGui::TextColored(Theme::AccentColor(), "%s", boss_text().c_str());
-            if (solo_result.has_value())
-            {
-                ImGui::SameLine();
-                ImGui::TextUnformatted("as");
-                ImGui::SameLine();
-                render_spec(*solo_result->spec);
-                if (solo_result->role.has_value())
-                {
-                    const auto &slot = solo_result->role->slot;
-                    ImGui::SameLine();
-                    ImGui::TextColored(SquadRoles::ColorOf(slot), "%s", SquadRoles::NameOf(slot));
-                }
-            }
-            ImGui::SameLine();
-            ImGui::TextDisabled("%s", copy_status);
-        }
+            hint = "What should I do?";
+        center_next_item(ImGui::CalcTextSize(hint, nullptr, false, hint_width).x);
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + hint_width);
+        ImGui::TextDisabled("%s", hint);
+        ImGui::PopTextWrapPos();
     }
 
     void render_player_result(const std::string &name)
@@ -946,29 +967,51 @@ void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const
     update_spec_wheel();
 
     ImGui::Spacing();
-    render_controls(bosses, players, is_squad_shown);
-    ImGui::Spacing();
 
     /* the squad is next to the wheels if there is enough space */
     const auto available_width = ImGui::GetContentRegionAvail().x;
     const auto squad_beside = is_squad_shown && available_width >= Theme::Scaled(Settings::WheelRoles ? 1170.0f : 1010.0f);
     const auto squad_width = squad_beside ? (std::max)(available_width * 0.3f, Theme::Scaled(Settings::WheelRoles ? 682.0f : 478.0f)) : (std::min)(available_width, Theme::Scaled(Settings::WheelRoles ? 700.0f : 500.0f));
     const auto wheels_width = squad_beside ? available_width - squad_width - ImGui::GetStyle().ItemSpacing.x : available_width;
-    const auto side_by_side = wheels_width >= Theme::Scaled(500.0f);
-    const auto wheel_space = side_by_side ? wheels_width * 0.5f : wheels_width;
+    /* the spin buttons are between the wheels */
+    const auto buttons_width = (std::max)(button_width("Spin"), is_squad_shown ? button_width(squad_spin_label(players.size()).c_str()) : 0.0f);
+    const auto middle_width = buttons_width + ImGui::GetStyle().ItemSpacing.x * 2.0f;
+    /* if there is enough space, the card is in the row of the wheels, with what they do not need */
+    const auto card_beside = wheels_width >= Theme::Scaled(1350.0f);
+    const auto card_width = std::clamp(wheels_width - middle_width - Theme::Scaled(MAX_RADIUS * 4.0f + 24.0f), Theme::Scaled(440.0f), Theme::Scaled(640.0f));
+    const auto wheel_area = card_beside ? wheels_width - card_width - ImGui::GetStyle().ItemSpacing.x : wheels_width;
+    const auto side_by_side = wheel_area >= Theme::Scaled(500.0f) + middle_width;
+    const auto wheel_space = side_by_side ? (wheel_area - middle_width) * 0.5f : wheel_area;
     const auto radius = (std::min)(wheel_space * 0.5f - Theme::Scaled(6.0f), Theme::Scaled(MAX_RADIUS));
     const auto start = ImGui::GetCursorPos();
+    const auto center_x = start.x + wheel_area * 0.5f;
     ImGui::SetCursorPosX(start.x + wheel_space * 0.5f - radius);
     boss_wheel.Draw(radius);
     if (side_by_side)
-        ImGui::SetCursorPos(ImVec2(start.x + wheel_space * 1.5f - radius, start.y));
+    {
+        const auto button_count = is_squad_shown ? 2.0f : 1.0f;
+        const auto buttons_height = ImGui::GetFrameHeight() * button_count + ImGui::GetStyle().ItemSpacing.y * (button_count - 1.0f);
+        /* the middle of a wheel is below the half of its pointer */
+        render_spin_buttons(bosses, players, is_squad_shown, center_x, start.y + radius * 1.054f - buttons_height * 0.5f, wheel_area - wheel_space - radius * 2.0f);
+        ImGui::SetCursorPos(ImVec2(start.x + wheel_area - wheel_space * 0.5f - radius, start.y));
+    }
     else
+    {
+        render_spin_buttons(bosses, players, is_squad_shown, center_x, ImGui::GetCursorPosY(), wheel_area);
         ImGui::SetCursorPosX(start.x + wheel_space * 0.5f - radius);
+    }
     spec_wheel.Draw(radius);
-    ImGui::Spacing();
-    render_card(players, wheels_width);
+    const auto row_end = ImGui::GetCursorPosY();
+    if (card_beside)
+        ImGui::SetCursorPos(ImVec2(start.x + wheel_area + ImGui::GetStyle().ItemSpacing.x, start.y));
+    else
+        ImGui::Spacing();
+    /* the group keeps the lines of the card below each other */
+    ImGui::BeginGroup();
+    render_card(players, card_beside ? card_width : wheels_width, card_beside ? row_end - start.y : 0.0f);
+    ImGui::EndGroup();
 
-    const auto wheels_end = ImGui::GetCursorPosY();
+    const auto wheels_end = (std::max)(row_end, ImGui::GetCursorPosY());
     if (squad_beside)
         ImGui::SetCursorPos(ImVec2(start.x + available_width - squad_width, start.y));
     if (is_squad_shown)

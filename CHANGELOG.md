@@ -13,6 +13,7 @@ All notable changes to this project will be documented in this file.
 ## Unreleased
 
 - Roulette: a double-click on the result card copies the image.
+- Roulette: the spin buttons are between the wheels, and "Copy Image" and "Copy Text" are above the result card. In a wide window the card is in the same row as the wheels.
 - Squad Notes: the latest matches only show the last 7 days.
 - Settings: choose the tab that the window opens with, how long popups stay, the account that the Orders tab shows first, and popups for the orders of all linked accounts.
 - Orders: the chosen period of the trade history is remembered.
