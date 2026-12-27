@@ -3643,11 +3643,21 @@ void Render::render_latest_matches(const std::map<std::string, AccountNote> &own
     const auto has_text = [](const std::string &note)
     { return note.find_first_not_of(" \t\r\n") != std::string::npos; };
 
+    /* in the format of AccountNote::last_seen, so they can be compared as texts */
+    constexpr auto SHOWN_DAYS = 7;
+    const auto oldest_time = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now() - std::chrono::days{SHOWN_DAYS});
+    auto oldest_local = std::tm{};
+    localtime_s(&oldest_local, &oldest_time);
+    char oldest_shown[20] = {};
+    std::strftime(oldest_shown, sizeof(oldest_shown), "%Y-%m-%d %H:%M", &oldest_local);
+
     std::vector<Match> matches;
     for (const auto &[account_name, own] : own_notes)
     {
         const auto member = std::ranges::find(squad, account_name, &SquadMember::account_name);
-        if (own.last_seen.empty() || (member != squad.end() && member->is_self))
+        /* who is in the squad is always shown */
+        const auto is_old = member == squad.end() && own.last_seen < oldest_shown;
+        if (own.last_seen.empty() || is_old || (member != squad.end() && member->is_self))
             continue;
         const auto shared = friend_notes.find(account_name);
         auto friends = shared != friend_notes.end() ? shared->second : std::vector<FriendNote>{};
@@ -3658,7 +3668,7 @@ void Render::render_latest_matches(const std::map<std::string, AccountNote> &own
     }
     if (matches.empty())
     {
-        ImGui::TextDisabled(filter.empty() ? "You have not been in a group with anyone who has a note yet." : "Nothing found.");
+        ImGui::TextDisabled(filter.empty() ? "You have not been in a group with anyone who has a note in the last 7 days." : "Nothing found.");
         return;
     }
     std::ranges::stable_sort(matches, [](const Match &lhs, const Match &rhs)

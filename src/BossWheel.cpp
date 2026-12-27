@@ -400,6 +400,22 @@ namespace
         const auto card_width = (std::min)(width, Theme::Scaled(640.0f));
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (width - card_width) * 0.5f);
         ImGui::Image(texture->Resource, ImVec2(card_width, card_width * static_cast<float>(texture->Height) / static_cast<float>(texture->Width)));
+
+        /* an old card is not copied, only the one of the current result */
+        static auto was_double_clicked = false;
+        if (!ImGui::IsItemHovered() || is_rolling() || is_card_outdated)
+        {
+            was_double_clicked = false;
+            return;
+        }
+        if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+        {
+            was_double_clicked = true;
+            is_image_requested = true;
+            copy_image(players);
+        }
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        ImGui::SetTooltip("%s", was_double_clicked ? copy_status : "Double-click to copy the image");
     }
 
     /* The label is in front of the box and can be clicked as well. */
