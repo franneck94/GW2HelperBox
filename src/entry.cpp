@@ -233,14 +233,10 @@ void AddonLoad(AddonAPI_t *aApi)
     Globals::SquadNotesPath = Globals::APIDefs->Paths_GetAddonDirectory("GW2HB/squad_notes.json");
     std::filesystem::create_directory(Globals::AddonPath);
     Settings::Load(Globals::SettingsPath);
-#ifndef PUBLIC_COMPILE
     SquadNotes::Load(Globals::SquadNotesPath);
-#endif
     render.initialize_memory_reader();
-#ifndef PUBLIC_COMPILE
     /* friend notes should be known before the first squad member is announced */
     SquadNotesSync::Configure(Settings::SquadNotesSyncFolder, Settings::SquadNotesName, Settings::SquadNotesId);
-#endif
     Settings::ShowWindow = false;
 
     // Initialize KeyboardCapture
@@ -311,9 +307,7 @@ void AddonUnload()
     }
 
     Settings::Save(Globals::SettingsPath);
-#ifndef PUBLIC_COMPILE
     SquadNotes::Save(Globals::SquadNotesPath);
-#endif
 
     DeregisterQuickAccessShortcut();
     Globals::APIDefs->InputBinds_Deregister(Globals::KB_TOGGLE_GW2HB);
@@ -332,11 +326,7 @@ void AddonRender()
     if (!Globals::NexusLink->IsGameplay && !interacting)
         return;
 
-#ifdef PUBLIC_COMPILE
-    SquadNotes::Tick({}); // only knows who is in the squad right now, nothing is saved without the Squad Notes tab
-#else
     SquadNotes::Tick(Globals::SquadNotesPath);
-#endif
 
     if (Settings::ShowWindow)
     {
@@ -381,10 +371,8 @@ void AddonRender()
             }
         }
 
-#ifndef PUBLIC_COMPILE
         render.data.requesting();
         render.data.storing();
-#endif
     }
 
     /* runs even while the main window is hidden, so outdated order popups keep working */

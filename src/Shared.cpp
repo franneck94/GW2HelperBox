@@ -7,8 +7,14 @@ namespace Globals
     RTAPI::RealTimeData *RTAPIData = nullptr;
     Mumble::Identity *MumbleIdentity = nullptr;
 
+#ifdef PUBLIC_COMPILE
+    /* not the ones of the private version, so both can be loaded at the same time */
+    const char *KB_TOGGLE_GW2HB = "KB_TOGGLE_GW2HB_PUBLIC";
+    const char *ADDON_NAME = "GW2HelperBoxPublic";
+#else
     const char *KB_TOGGLE_GW2HB = "KB_TOGGLE_GW2HB";
     const char *ADDON_NAME = "GW2HB";
+#endif
 
     std::filesystem::path AddonPath = {};
     std::filesystem::path SettingsPath = {};

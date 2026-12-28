@@ -67,7 +67,7 @@ target_include_directories(third_party_libs PUBLIC
 
 include(cmake/CardPictures.cmake)
 
-add_library(first_party_libs STATIC
+set(FIRST_PARTY_SOURCES
     "src/Shared.cpp"
     "src/Settings.cpp"
     "src/SquadNotes.cpp"
@@ -106,34 +106,36 @@ add_library(first_party_libs STATIC
     "src/Trading.cpp"
     "src/TradeHistory.cpp"
 )
-target_include_directories(first_party_libs PUBLIC
-    "src"
-    "resources"
-    "${CARD_PICTURE_OUTPUT}"
-)
-target_link_libraries(first_party_libs PRIVATE
-    third_party_libs
-    bcrypt
-    gdiplus
-    shlwapi
-)
+
+# The private version and the public one are both built, each from its own objects.
+foreach(library IN ITEMS first_party_libs first_party_libs_public)
+    add_library(${library} STATIC ${FIRST_PARTY_SOURCES})
+    target_include_directories(${library} PUBLIC
+        "src"
+        "resources"
+        "${CARD_PICTURE_OUTPUT}"
+    )
+    target_link_libraries(${library} PRIVATE
+        third_party_libs
+        bcrypt
+        gdiplus
+        shlwapi
+    )
+endforeach()
 
 # For the version that everybody can download, code for it is inside an #ifdef PUBLIC_COMPILE.
 # - Without the tabs Prices, Orders, Calculators, and Squad Notes, and without their settings and popups
 # - No external programs are downloaded or started, so there is no forge script, no auto clicker, and no price server.
 # - No players of the squad are saved, and GW2_RE is not used.
-# It is written to bin/public/GW2HelperBoxPublic.dll. Only one of the two versions should be in the addons directory of the game.
-option(PUBLIC_COMPILE "Build the public version with fewer features" OFF)
-if(PUBLIC_COMPILE)
-    message(STATUS "PUBLIC_COMPILE is turned on, this is the public version with fewer features")
-    target_compile_definitions(first_party_libs PUBLIC PUBLIC_COMPILE)
-endif()
+# It is written to bin/public/GW2HelperBoxPublic.dll. Both versions are copied to the addons directory of the game,
+# it has its own entry, src/entry_public.cpp, with another addon signature and settings folder.
+target_compile_definitions(first_party_libs_public PUBLIC PUBLIC_COMPILE)
 
-# Private submodule, not in the public version, for the "Add Blocked Players" button and the Memory Reader tab, everything else works without it.
+# Private submodule, never used in the public version, for the "Add Blocked Players" button and the Memory Reader tab, everything else works without it.
 # GW2HB_WITH_GW2_RE is only defined if it is there, GW2HB_WITH_MEMORY_READER also only in debug builds.
 # All code that needs it is inside an #ifdef.
 option(GW2HB_USE_GW2_RE "Use the private GW2_RE submodule if it is there" ON)
-if(PUBLIC_COMPILE OR NOT GW2HB_USE_GW2_RE)
+if(NOT GW2HB_USE_GW2_RE)
     message(STATUS "GW2_RE is not used, there is no block list import and no Memory Reader tab")
 elseif(EXISTS "${CMAKE_SOURCE_DIR}/GW2_RE/CMakeLists.txt" AND EXISTS "${CMAKE_SOURCE_DIR}/GW2_RE/scanner/CMakeLists.txt")
     message(STATUS "GW2_RE found, private builds have the block list import and debug builds the Memory Reader tab")
@@ -167,49 +169,54 @@ target_link_libraries(GW2HB PRIVATE
     first_party_libs
 )
 target_sources(GW2HB PRIVATE "${CARD_PICTURE_OUTPUT}/CardPictures.rc")
-if(PUBLIC_COMPILE)
-    set_target_properties(GW2HB PROPERTIES
-        OUTPUT_NAME "GW2HelperBoxPublic"
-        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_SOURCE_DIR}/bin/public_debug"
-        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_SOURCE_DIR}/bin/public"
-    )
-    add_custom_command(TARGET GW2HB POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "$<TARGET_FILE:GW2HB>"
-            "${GW2_INSTALL_PATH}/addons"
-        COMMENT "Copying the public DLL to GW2 addons directory"
-    )
-    if(IS_DIRECTORY "${GW2_SECOND_INSTALL_PATH}/addons")
-        add_custom_command(TARGET GW2HB POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "$<TARGET_FILE:GW2HB>"
-                "${GW2_SECOND_INSTALL_PATH}/addons"
-            COMMENT "Copying the public DLL to the second GW2 addons directory"
-        )
-    endif()
-else()
-    set_target_properties(GW2HB PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_SOURCE_DIR}/bin/debug"
-        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_SOURCE_DIR}/bin/release"
-    )
-    add_custom_command(TARGET GW2HB POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_SOURCE_DIR}/scripts/merge_squad_notes.ps1"
-            "${CMAKE_SOURCE_DIR}/bin/$<LOWER_CASE:$<CONFIG>>/merge_squad_notes.ps1"
-        COMMENT "Copying merge_squad_notes.ps1 to bin/$<LOWER_CASE:$<CONFIG>>"
-    )
+set_target_properties(GW2HB PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_SOURCE_DIR}/bin/debug"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_SOURCE_DIR}/bin/release"
+)
+
+add_library(GW2HBPublic SHARED
+    "src/entry_public.cpp"
+)
+target_link_libraries(GW2HBPublic PRIVATE
+    third_party_libs
+    first_party_libs_public
+)
+target_sources(GW2HBPublic PRIVATE "${CARD_PICTURE_OUTPUT}/CardPictures.rc")
+set_target_properties(GW2HBPublic PROPERTIES
+    OUTPUT_NAME "GW2HelperBoxPublic"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_SOURCE_DIR}/bin/public_debug"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_SOURCE_DIR}/bin/public"
+)
+
+add_custom_command(TARGET GW2HB POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_SOURCE_DIR}/scripts/merge_squad_notes.ps1"
+        "${CMAKE_SOURCE_DIR}/bin/$<LOWER_CASE:$<CONFIG>>/merge_squad_notes.ps1"
+    COMMENT "Copying merge_squad_notes.ps1 to bin/$<LOWER_CASE:$<CONFIG>>"
+)
+add_custom_command(TARGET GW2HB POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_SOURCE_DIR}/bin/$<CONFIG>"
+        ${GW2_INSTALL_PATH}/addons
+    COMMENT "Copying $<CONFIG> files to GW2 addons directory"
+)
+add_custom_command(TARGET GW2HBPublic POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "$<TARGET_FILE:GW2HBPublic>"
+        "${GW2_INSTALL_PATH}/addons"
+    COMMENT "Copying the public DLL to GW2 addons directory"
+)
+if(IS_DIRECTORY "${GW2_SECOND_INSTALL_PATH}/addons")
     add_custom_command(TARGET GW2HB POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory
             "${CMAKE_SOURCE_DIR}/bin/$<CONFIG>"
-            ${GW2_INSTALL_PATH}/addons
-        COMMENT "Copying $<CONFIG> files to GW2 addons directory"
+            "${GW2_SECOND_INSTALL_PATH}/addons"
+        COMMENT "Copying $<CONFIG> files to the second GW2 addons directory"
     )
-    if(IS_DIRECTORY "${GW2_SECOND_INSTALL_PATH}/addons")
-        add_custom_command(TARGET GW2HB POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_directory
-                "${CMAKE_SOURCE_DIR}/bin/$<CONFIG>"
-                "${GW2_SECOND_INSTALL_PATH}/addons"
-            COMMENT "Copying $<CONFIG> files to the second GW2 addons directory"
-        )
-    endif()
+    add_custom_command(TARGET GW2HBPublic POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE:GW2HBPublic>"
+            "${GW2_SECOND_INSTALL_PATH}/addons"
+        COMMENT "Copying the public DLL to the second GW2 addons directory"
+    )
 endif()

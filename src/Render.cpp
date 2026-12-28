@@ -5405,7 +5405,13 @@ void Render::render()
     if (!show_window)
         return;
 
-    if (ImGui::Begin("GW2 HelperBox++", &show_window))
+#ifdef PUBLIC_COMPILE
+    /* ImGui would merge it with the window of the private version if both had the same name */
+    constexpr auto WINDOW_NAME = "GW2 HelperBox++##Public";
+#else
+    constexpr auto WINDOW_NAME = "GW2 HelperBox++";
+#endif
+    if (ImGui::Begin(WINDOW_NAME, &show_window))
     {
         /* ImGui would keep the mouse wheel on the list it started in for 2 seconds, even when another one is under the mouse by now */
         auto &wheeling_window = ImGui::GetCurrentContext()->WheelingWindow;

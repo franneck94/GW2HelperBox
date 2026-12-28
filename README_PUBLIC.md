@@ -18,7 +18,7 @@ You need [Nexus](https://raidcore.gg/Nexus), the addon loader for Guild Wars 2.
 
 1. Close the game.
 2. Put `GW2HelperBoxPublic.dll` into the `addons` folder of your Guild Wars 2 installation, for example `C:\Program Files\Guild Wars 2\addons`.
-3. Start the game and load **GW2HB** in the addon list of Nexus.
+3. Start the game and load **GW2HelperBox Public** in the addon list of Nexus.
 4. Install the **RealTime API** (RTAPI) addon as well. You find it in the addon library of Nexus.
 
 GW2 HelperBox++ gets your account name and the players in your party or squad from the RealTime API. Without it, Roulette cannot roll for your squad, and Wingman does not list your squad members.
@@ -30,7 +30,7 @@ To update, close the game and replace the DLL. Your settings stay.
 ## Open the window
 
 - Click the GW2 HelperBox++ icon in the Nexus quick access bar at the top of the screen.
-- Or set a key for `KB_TOGGLE_GW2HB` in the keybinds of Nexus. There is none at the start.
+- Or set a key for `KB_TOGGLE_GW2HB_PUBLIC` in the keybinds of Nexus. There is none at the start.
 - `Esc` closes the window.
 
 ## Add your API key
@@ -205,17 +205,17 @@ Put together an outfit from all skins.
 
 ## Your data
 
-- Everything is saved on your computer in `addons\GW2HB`. Your API keys are in `settings.json` there **as plain text**, so do not share this file.
+- Everything is saved on your computer in `addons\GW2HelperBoxPublic`. Your API keys are in `settings.json` there **as plain text**, so do not share this file.
 - API keys are only sent to the official Guild Wars 2 API.
 - The names of players that you look up are sent to GW2 Wingman and KillProof.me. Pictures come from the Guild Wars 2 Wiki and the servers of ArenaNet.
 - The addon does not save who was in your squad, and it does not download or start other programs.
 
 ## Troubleshooting
 
-- **The window does not open:** check that GW2HB is loaded in Nexus.
+- **The window does not open:** check that GW2HelperBox Public is loaded in Nexus.
 - **A tab is missing:** turn on its group in **Settings > Tabs**.
 - **"The API key needs the ... permission":** create a new key with this permission and save it. A key cannot be changed later.
-- **The squad is empty:** install the RealTime API addon in Nexus, see [Installation](#installation). Players who joined before GW2HB was loaded only appear after they rejoin.
+- **The squad is empty:** install the RealTime API addon in Nexus, see [Installation](#installation). Players who joined before the addon was loaded only appear after they rejoin.
 - **Wingman does not know a player:** check the four digits and the capital letters. Players without uploaded logs are not there.
 
 ## Good to know
