@@ -42,7 +42,6 @@ set(CARD_FILE_NAMES
     "sabir card|Cardinal Sabir"
     "sama card|Samarog"
     "siax card|Siax"
-    "siax|Ensolyss" # the picture shows Ensolyss
     "skorvald card|Skorvald"
     "slothasor card|Slothasor"
     "soulless horror card|Soulless Horror"

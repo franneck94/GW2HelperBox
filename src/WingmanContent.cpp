@@ -279,6 +279,17 @@ std::string WingmanContent::ArtOf(const int boss_id)
     return name != ART_NAMES.end() ? name->second : std::string{};
 }
 
+std::set<std::string> WingmanContent::ArtNamesOf(const Wingman::Bosses &bosses, const Content &content)
+{
+    std::set<std::string> names;
+    for (const auto &[boss_id, name] : ART_NAMES)
+    {
+        if (Contains(content, bosses, boss_id))
+            names.insert(name);
+    }
+    return names;
+}
+
 std::string WingmanContent::WithSeparators(const int number)
 {
     auto text = std::to_string(number);

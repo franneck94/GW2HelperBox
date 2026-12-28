@@ -3,6 +3,8 @@
 #include <chrono>
 #include <ctime>
 #include <format>
+#include <ranges>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -22,7 +24,10 @@ namespace
 
     constexpr auto UPDATE_INTERVAL = std::chrono::minutes(10);
 
+    constexpr auto MAX_LOGS = size_t{50}; // Wingman always sends 250
+
     auto with_fails = false;
+    std::set<std::string> closed_days; // as in date_of
 
     void open_log(const std::string &log)
     {
@@ -38,15 +43,18 @@ namespace
         return text;
     }
 
-    std::string day_of(const std::time_t time)
+    std::string date_of(const std::time_t time)
     {
-        constexpr auto FORMAT = "%d %b %Y";
+        return format_time(time, "%d %b %Y");
+    }
+
+    std::string name_of_day(const std::string &date)
+    {
         constexpr auto DAY = std::time_t{24 * 60 * 60};
         const auto now = std::time(nullptr);
-        const auto day = format_time(time, FORMAT);
-        if (day == format_time(now, FORMAT))
+        if (date == date_of(now))
             return "Today";
-        return day == format_time(now - DAY, FORMAT) ? "Yesterday" : day;
+        return date == date_of(now - DAY) ? "Yesterday" : date;
     }
 
     std::string format_duration(const int duration_ms)
@@ -211,13 +219,35 @@ namespace
         ImGui::TextDisabled("%s", format_time(log.end, "%H:%M").c_str());
     }
 
-    void render_day(const std::string &day)
+    /* A click on the row closes or opens the day. Returns false if it is closed. */
+    bool render_day(const std::string &date, const size_t log_count)
     {
         const auto &color = Theme::AccentColor();
         ImGui::TableNextRow();
         ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, ImGui::GetColorU32(ImVec4(color.x, color.y, color.z, 0.12f)));
         ImGui::TableNextColumn();
-        ImGui::TextColored(color, "%s", day.c_str());
+
+        auto is_closed = closed_days.contains(date);
+        const auto start = ImGui::GetCursorScreenPos();
+        if (ImGui::Selectable(("##" + date).c_str(), false, ImGuiSelectableFlags_SpanAllColumns))
+        {
+            is_closed = !is_closed;
+            if (is_closed)
+                closed_days.insert(date);
+            else
+                closed_days.erase(date);
+        }
+
+        auto *draw_list = ImGui::GetWindowDrawList();
+        const auto text_color = ImGui::GetColorU32(color);
+        const auto arrow = Theme::Scaled(4.0f);
+        const auto center = ImVec2(start.x + Theme::Scaled(6.0f), start.y + ImGui::GetTextLineHeight() * 0.5f);
+        if (is_closed)
+            draw_list->AddTriangleFilled(ImVec2(center.x - arrow * 0.7f, center.y - arrow), ImVec2(center.x + arrow, center.y), ImVec2(center.x - arrow * 0.7f, center.y + arrow), text_color);
+        else
+            draw_list->AddTriangleFilled(ImVec2(center.x - arrow, center.y - arrow * 0.7f), ImVec2(center.x + arrow, center.y - arrow * 0.7f), ImVec2(center.x, center.y + arrow), text_color);
+        draw_list->AddText(ImVec2(start.x + Theme::Scaled(16.0f), start.y), text_color, std::format("{} ({})", name_of_day(date), log_count).c_str());
+        return !is_closed;
     }
 
     void render_table(const std::vector<const Wingman::PlayerLog *> &logs, const Wingman::Bosses &bosses)
@@ -238,17 +268,21 @@ namespace
         fixed("At", 40.0f);
         ImGui::TableHeadersRow();
 
-        std::string shown_day;
-        for (const auto *log : logs)
+        for (auto first = logs.begin(); first != logs.end();)
         {
-            if (const auto day = day_of(log->end); day != shown_day)
+            const auto date = date_of((*first)->end);
+            const auto last = std::find_if(first, logs.end(), [&date](const auto *log)
+                                           { return date_of(log->end) != date; });
+            if (render_day(date, static_cast<size_t>(last - first)))
             {
-                render_day(day);
-                shown_day = day;
+                for (const auto *log : std::ranges::subrange(first, last))
+                {
+                    ImGui::PushID(log->id.c_str());
+                    render_log(*log, bosses);
+                    ImGui::PopID();
+                }
             }
-            ImGui::PushID(log->id.c_str());
-            render_log(*log, bosses);
-            ImGui::PopID();
+            first = last;
         }
         ImGui::EndTable();
     }
@@ -282,6 +316,8 @@ void WingmanLogs::Render(const std::string &account, const Wingman::Bosses &boss
     std::vector<const Wingman::PlayerLog *> logs;
     for (const auto &log : stats.logs)
     {
+        if (logs.size() == MAX_LOGS)
+            break;
         if ((log.is_kill || with_fails) && WingmanContent::Contains(content, bosses, log.boss.id))
             logs.push_back(&log);
     }

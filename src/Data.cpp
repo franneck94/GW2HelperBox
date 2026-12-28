@@ -81,38 +81,11 @@ static OrderedStringValues _collect_json_strings(const json &jval, const std::st
     return kv;
 }
 
-#ifdef PUBLIC_COMPILE
-/* From the answer of the GW2 API to the one of the price server */
-static json _to_server_price(const json &price)
-{
-    const auto buy = price.at("buys").at("unit_price").get<long long>();
-    const auto sell = price.at("sells").at("unit_price").get<long long>();
-
-    auto result = json::object();
-    const auto add_coins = [&result](const std::string &name, const long long copper)
-    {
-        result[name + "_g"] = copper / 10000;
-        result[name + "_s"] = copper % 10000 / 100;
-        result[name + "_c"] = copper % 100;
-    };
-    add_coins("buy", buy);
-    add_coins("sell", sell);
-    add_coins("flip", Trading::AfterFees(sell) - buy);
-    add_coins("sell_after_tax", Trading::AfterFees(sell));
-    return result;
-}
-#endif
-
 void Data::request_prices(std::string request_id)
 {
     const auto custom_prefix = std::string{"custom_"};
-#ifdef PUBLIC_COMPILE
-    const auto item_id = request_id.substr(custom_prefix.size()); // there are only custom items
-    auto future = HTTPClient::GetRequestAsync(L"https://api.guildwars2.com/v2/commerce/prices/" + std::wstring(item_id.begin(), item_id.end()));
-#else
     const auto path = request_id.starts_with(custom_prefix) ? "price?item_id=" + request_id.substr(custom_prefix.size()) : request_id;
     auto future = HTTPClient::GetRequestAsync(API::LOCAL_API_URL + L"/" + std::wstring(path.begin(), path.end()));
-#endif
     futures.push_back(Request(std::move(request_id), std::move(future)));
 }
 
@@ -130,7 +103,6 @@ void Data::requesting()
         futures.clear();
         unanswered_requests.clear();
 
-#ifndef PUBLIC_COMPILE
         for (auto command : API::COMMANDS)
         {
             if (command == "ecto")
@@ -146,7 +118,6 @@ void Data::requesting()
 
             request_prices(std::move(command));
         }
-#endif
 
         for (const auto &custom_item : Settings::CustomItems)
             request_prices("custom_" + std::to_string(custom_item.item_id));
@@ -182,9 +153,6 @@ void Data::storing()
                     return;
                 }
                 j = json::parse(request);
-#ifdef PUBLIC_COMPILE
-                j = _to_server_price(j);
-#endif
             }
             catch (const std::exception &e)
             {

@@ -146,6 +146,8 @@ namespace Wingman
     /* All of them load the data on the first call. */
     const Bosses &AllBosses();
     const Patch &CurrentPatch();
+    /* Loads it again and keeps the old one until then. */
+    void UpdateCurrentPatch();
     const Patch &PatchOf(const std::string &id);
     const PlayerKills &KillsOf(const std::string &account);
     /* Needs all data of the player, which are some MB. */

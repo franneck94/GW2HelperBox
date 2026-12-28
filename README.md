@@ -1,15 +1,17 @@
 # GW2 HelperBox++ (GW2HB++)
 
-A Guild Wars 2 helper addon with Trading Post prices, account tools, calculators, and weekly completion tracking.
+A Guild Wars 2 addon for [Nexus](https://raidcore.gg/Nexus) with weekly completion tracking, collections, raid statistics, and more.
 
-## First time Installation
+## User Guides
 
-1. Download the latest GW2 HelperBox++ release from the [releases page](https://github.com/franneck94/GW2HelperBox/releases)
-2. Put it into the Nexus addons directory
+There are two versions. Install only one of them.
 
-## Requirements
+| Version | File | Guide |
+| --- | --- | --- |
+| Public | `GW2HelperBoxPublic.dll` | [README_PUBLIC.md](README_PUBLIC.md) |
+| Private, also with prices, orders, calculators, and squad notes | `GW2HB.dll` | [README_PRIVATE.md](README_PRIVATE.md) |
 
-- Guild Wars 2 Nexus
+Downloads are on the [releases page](https://github.com/franneck94/GW2HelperBox/releases), the changes are in the [changelog](CHANGELOG.md).
 
 ## Contributing
 

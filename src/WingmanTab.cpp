@@ -52,6 +52,7 @@ namespace
     using WingmanContent::WithSeparators;
 
     constexpr auto SHOWN_SPECS = 10;
+    constexpr auto TOP_PLAYERS = 10;
     const auto ERROR_COLOR = ImVec4(1.0f, 0.6f, 0.2f, 1.0f);
 
     const auto CONTENTS = std::array{ALL, RAIDS, STRIKES, FRACTALS, GOLEMS};
@@ -59,11 +60,11 @@ namespace
     /* Raids and strikes belong together, fractals are something else. */
     struct Area
     {
-        const char *title;
+        const char *title; // can be empty
         std::vector<Content> contents; // each has its own table
     };
     const auto AREAS = std::array{
-        Area{"SQUAD OF 10", {RAIDS, STRIKES}},
+        Area{"", {RAIDS, STRIKES}},
         Area{"PARTY OF 5", {FRACTALS}},
         Area{"TRAINING", {GOLEMS}},
         Area{"OTHER", {Content{"Other Bosses", "", Theme::SILVER_COLOR}}}, // Wingman does not describe them
@@ -680,7 +681,7 @@ namespace
                                      { return row.type == content.type; });
                 if (table_rows.empty())
                     continue;
-                if (!has_title)
+                if (!has_title && title[0] != '\0')
                     render_area_title(title);
                 has_title = true;
                 if (!render_banner(content, table_rows, bosses))
@@ -755,6 +756,27 @@ namespace
                                                     (is_open ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None));
     }
 
+    /* Saves the best players whenever they were loaded, so that the next start of the game shows them right away. */
+    void store_top_players(const Wingman::Patch &patch)
+    {
+        static auto stored_at = std::chrono::steady_clock::time_point{};
+        if (patch.is_loading || !patch.error.empty() || patch.loaded_at == stored_at)
+            return;
+        stored_at = patch.loaded_at;
+
+        std::map<std::string, std::vector<std::string>> top_players;
+        for (const auto &[type, players] : patch.by_type)
+        {
+            auto &accounts = top_players[type];
+            for (const auto &player : players | std::views::take(TOP_PLAYERS))
+                accounts.push_back(player.account);
+        }
+        if (top_players == Settings::WingmanTopPlayers)
+            return;
+        Settings::WingmanTopPlayers = std::move(top_players);
+        Settings::Save(Globals::SettingsPath);
+    }
+
     /* The own account, the squad and the best players of Wingman */
     void render_player_list(const std::string &own_account, const std::vector<std::string> &squad)
     {
@@ -773,29 +795,26 @@ namespace
             render_picks("##SquadPicks", members);
 
         /* the best raiders if all content is shown */
-        constexpr auto TOP_PLAYERS = size_t{10};
         const auto &chosen = CONTENTS[content_index];
         const auto &leaderboard = chosen.type == STRIKES.type || chosen.type == FRACTALS.type ? chosen : RAIDS;
         ImGui::PushStyleColor(ImGuiCol_Text, leaderboard.color);
         const auto is_open = begin_picks(std::format("Top 10 in {}###Top", leaderboard.label), true);
         ImGui::PopStyleColor();
+        const auto &top = Wingman::CurrentPatch();
+        store_top_players(top);
         if (is_open)
         {
-            const auto &top = Wingman::CurrentPatch();
-            const auto players = top.by_type.find(std::string{leaderboard.type});
-            if (top.is_loading)
-                ImGui::TextDisabled("Loading the players...");
-            else if (!top.error.empty())
-                ImGui::TextDisabled("%s", top.error.c_str());
-            else if (players == top.by_type.end() || players->second.empty())
-                ImGui::TextDisabled("Wingman has no ranking for this patch yet.");
-            else
+            std::vector<Pick> best;
+            if (const auto players = Settings::WingmanTopPlayers.find(std::string{leaderboard.type}); players != Settings::WingmanTopPlayers.end())
             {
-                std::vector<Pick> best;
-                for (const auto &player : players->second | std::views::take(TOP_PLAYERS))
-                    best.push_back(Pick{std::format("{}.", best.size() + 1), player.account});
-                render_picks("##TopPicks", best);
+                for (const auto &account : players->second)
+                    best.push_back(Pick{std::format("{}.", best.size() + 1), account});
             }
+            render_picks("##TopPicks", best);
+            if (!top.error.empty())
+                ImGui::TextDisabled("%s", top.error.c_str());
+            else if (best.empty())
+                ImGui::TextDisabled(top.is_loading ? "Loading the players..." : "Wingman has no ranking for this patch yet.");
         }
         ImGui::Separator();
     }
@@ -877,6 +896,7 @@ void WingmanTab::Render(const std::string &own_account, const std::vector<std::s
     static auto card_height = 0.0f;
 
     const auto &account = Settings::WingmanPlayer;
+    const auto &own_player = own_account.empty() ? account_of_key() : own_account;
     const auto available = ImGui::GetContentRegionAvail();
     const auto side_by_side = available.x >= Theme::Scaled(900.0f);
     const auto width = side_by_side ? std::floor(available.x * 0.34f) : available.x;
@@ -885,7 +905,7 @@ void WingmanTab::Render(const std::string &own_account, const std::vector<std::s
     render_card("Player", width, player_height, [&]
                 {
                     render_player_input();
-                    render_player_list(own_account.empty() ? account_of_key() : own_account, squad);
+                    render_player_list(own_player, squad);
                     if (account.empty())
                     {
                         ImGui::TextWrapped("Pick a player or enter an account name to see the statistics of this player on GW2 Wingman.");
@@ -894,6 +914,7 @@ void WingmanTab::Render(const std::string &own_account, const std::vector<std::s
                     if (Theme::Button("Refresh"))
                     {
                         Wingman::Forget(account);
+                        Wingman::UpdateCurrentPatch();
                         KillProof::Forget(account);
                         WingmanCards::Forget();
                         if (key_owner.account.empty())
@@ -923,7 +944,7 @@ void WingmanTab::Render(const std::string &own_account, const std::vector<std::s
 
     const auto &bosses = Wingman::AllBosses();
     render_card("Player Cards", width, card_height, [&]
-                { WingmanCards::Render(player, bosses); });
+                { WingmanCards::Render(player, bosses, account == own_player); });
 
     if (side_by_side)
         ImGui::SetCursorPos(ImVec2(start.x + width + ImGui::GetStyle().ItemSpacing.x, start.y));

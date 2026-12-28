@@ -10,20 +10,17 @@ All notable changes to this project will be documented in this file.
 3. Start the game and load the Addon. This will trigger the download of the updated. exe files
 4. Restart the game
 
-## Unreleased
+## 1.10.0
 
-- Wingman: most bosses have a prepared picture with its own frame on the player cards, with the stats on a dark gradient. All player cards are 2:3 now.
-- Roulette: a double-click on the result card copies the image.
-- Roulette: the spin buttons are between the wheels, and "Copy Image" and "Copy Text" are above the result card. In a wide window the card is in the same row as the wheels.
-- Squad Notes: the latest matches only show the last 7 days.
-- Settings: choose the tab that the window opens with, how long popups stay, the account that the Orders tab shows first, and popups for the orders of all linked accounts.
-- Orders: the chosen period of the trade history is remembered.
-- Orders: choose any linked account at the top to see its delivery box, orders, and trade history. Its API key needs the "tradingpost" permission. The popups are still only for the main account.
-- Completions: today's raid bounties, the rotation, and the overview of all accounts are now at the top, above everything about the selected account.
-- Completions: a click on the picture of a boss opens its wiki page in the browser.
-- Wingman: new design of the player cards. They show the boss with the most kills in front of a background in its colors, and the border has the color of the rank. The boxes for the signature boss, the best DPS, and the fastest kill are gone, the other data is larger.
-- Wingman: export the cards of the top 100 players in raids, strikes, or fractals as pictures, to play a card game with 25 quartets.
-- Squad Notes: the list of all accounts can be sorted by its columns and filtered by who blocked a player and whether there is a comment, and shows the number of blocked players. Press "Add Blocked Players" again to also count blocked players who already had a note.
+- Wingman: new 2:3 player cards with boss pictures and rank-colored borders. You can choose the boss on your own cards.
+- Wingman: export the cards of the top 100 players to play a quartet card game.
+- Wingman: the Top 10 are saved between game starts, and the latest logs are limited to 50 and can be collapsed by day.
+- Orders: view any linked account (needs the "tradingpost" API permission), and the trade history period is remembered.
+- Settings: choose the start tab, popup duration, default Orders account, and order popups for all linked accounts.
+- Roulette: new button layout, and a double-click on the result card copies the image.
+- Squad Notes: sort and filter the list of all accounts. The latest matches only show the last 7 days.
+- Completions: bounties and the account overview moved to the top, and a click on a boss picture opens its wiki page.
+- Public version: without the tabs Prices, Orders, Calculators, and Squad Notes, and it no longer saves who was in your squad.
 
 ## 1.9.0
 

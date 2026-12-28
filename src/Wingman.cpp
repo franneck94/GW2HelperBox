@@ -90,6 +90,17 @@ namespace
         return answer;
     }
 
+    /* Keeps the old answer until the new one is there. */
+    template <typename T>
+    void update(Requests<T> &requests, const std::string &key, const std::string &path, void (*parse)(T &, const json &))
+    {
+        const auto entry = requests.find(key);
+        if (entry == requests.end() || entry->second.future.has_value())
+            return;
+        entry->second.answer.is_updating = true;
+        start(entry->second, path, parse);
+    }
+
     /* "-1" is the challenge mode and "--1" the legendary one of boss 1 */
     Wingman::BossKey parse_boss_key(const std::string &text)
     {
@@ -389,6 +400,8 @@ namespace
         }
     }
 
+    const std::string CURRENT_PATCH_PATH = "/api/eraCache?era=latest&includeLeaderboard=true";
+
     std::string stats_path(const std::string &account)
     {
         return "/api/playerStats?account=" + HTTPClient::EncodeUrl(account);
@@ -402,7 +415,12 @@ const Wingman::Bosses &Wingman::AllBosses()
 
 const Wingman::Patch &Wingman::CurrentPatch()
 {
-    return get(patch_requests, "", "/api/eraCache?era=latest&includeLeaderboard=true", parse_patch);
+    return get(patch_requests, "", CURRENT_PATCH_PATH, parse_patch);
+}
+
+void Wingman::UpdateCurrentPatch()
+{
+    update(patch_requests, "", CURRENT_PATCH_PATH, parse_patch);
 }
 
 const Wingman::Patch &Wingman::PatchOf(const std::string &id)
@@ -425,11 +443,7 @@ const Wingman::PlayerStats &Wingman::StatsOf(const std::string &account)
 
 void Wingman::UpdateStats(const std::string &account)
 {
-    const auto entry = stats_requests.find(account);
-    if (entry == stats_requests.end() || entry->second.future.has_value())
-        return;
-    entry->second.answer.is_updating = true;
-    start(entry->second, stats_path(account), parse_stats);
+    update(stats_requests, account, stats_path(account), parse_stats);
 }
 
 const Wingman::PlayerRecords &Wingman::RecordsOf(const std::string &account, const bool all_patches)

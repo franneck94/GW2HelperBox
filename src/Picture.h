@@ -42,8 +42,6 @@ namespace Picture
         /* A text that is too wide gets smaller. Returns the width. */
         float Text(const std::string &text, float x, float y, float size, const Gdiplus::Color &color, Align align = Align::Left,
                    float max_width = 0.0f, bool is_bold = true);
-        /* Narrow capital letters with an outline and a gradient. Long texts get up to three lines, and smaller if that is not enough. */
-        void Title(const std::string &text, float x, float y, float size, float max_width, const Gdiplus::Color &top, const Gdiplus::Color &bottom);
         void Panel(const Gdiplus::RectF &rect, float radius, const Gdiplus::Color &fill, const Gdiplus::Color &border);
         /* Keeps the proportions, returns false if the file is missing. */
         bool Icon(const std::filesystem::path &file, const Gdiplus::RectF &rect, float radius = 0.0f);

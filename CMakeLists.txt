@@ -119,9 +119,9 @@ target_link_libraries(first_party_libs PRIVATE
 )
 
 # For the version that everybody can download, code for it is inside an #ifdef PUBLIC_COMPILE.
-# - Prices: only the watchlist, with prices from the GW2 API. No external programs are downloaded or started.
-#   So there is no forge script, no auto clicker, and no price server.
-# - Calculators: without the materials for the krait weapons
+# - Without the tabs Prices, Orders, Calculators, and Squad Notes, and without their settings and popups
+# - No external programs are downloaded or started, so there is no forge script, no auto clicker, and no price server.
+# - No players of the squad are saved, and GW2_RE is not used.
 # It is written to bin/public/GW2HelperBoxPublic.dll. Only one of the two versions should be in the addons directory of the game.
 option(PUBLIC_COMPILE "Build the public version with fewer features" OFF)
 if(PUBLIC_COMPILE)
@@ -129,14 +129,14 @@ if(PUBLIC_COMPILE)
     target_compile_definitions(first_party_libs PUBLIC PUBLIC_COMPILE)
 endif()
 
-# Private submodule for the "Add Blocked Players" button and the Memory Reader tab, everything else works without it.
+# Private submodule, not in the public version, for the "Add Blocked Players" button and the Memory Reader tab, everything else works without it.
 # GW2HB_WITH_GW2_RE is only defined if it is there, GW2HB_WITH_MEMORY_READER also only in debug builds.
 # All code that needs it is inside an #ifdef.
 option(GW2HB_USE_GW2_RE "Use the private GW2_RE submodule if it is there" ON)
-if(NOT GW2HB_USE_GW2_RE)
-    message(STATUS "GW2_RE is turned off, there is no block list import and no Memory Reader tab")
+if(PUBLIC_COMPILE OR NOT GW2HB_USE_GW2_RE)
+    message(STATUS "GW2_RE is not used, there is no block list import and no Memory Reader tab")
 elseif(EXISTS "${CMAKE_SOURCE_DIR}/GW2_RE/CMakeLists.txt" AND EXISTS "${CMAKE_SOURCE_DIR}/GW2_RE/scanner/CMakeLists.txt")
-    message(STATUS "GW2_RE found, all builds have the block list import and debug builds the Memory Reader tab")
+    message(STATUS "GW2_RE found, private builds have the block list import and debug builds the Memory Reader tab")
     set(GW2_RE_UI_LIBRARIES third_party_libs)
     add_subdirectory(GW2_RE)
     target_compile_definitions(first_party_libs PRIVATE

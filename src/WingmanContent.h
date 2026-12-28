@@ -2,6 +2,7 @@
 
 #include <array>
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -70,5 +71,7 @@ namespace WingmanContent
     std::string NameOf(const Wingman::Bosses &bosses, int boss_id);
     /* The name for BossPictures::LoadArt, empty if there is none */
     std::string ArtOf(int boss_id);
+    /* These names of all bosses in the content */
+    std::set<std::string> ArtNamesOf(const Wingman::Bosses &bosses, const Content &content);
     std::string WithSeparators(int number);
 }

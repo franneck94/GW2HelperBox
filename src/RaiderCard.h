@@ -36,8 +36,7 @@ namespace RaiderCard
     struct Content
     {
         ImVec4 color;     // only used without a rank or a cutout
-        std::string boss; // the name of the one in the background
-        std::filesystem::path art; // of a boss
+        std::filesystem::path art; // of the boss
         const BossCutouts::Cutout *cutout = nullptr; // without it, the whole artwork is the background
         std::span<const unsigned char> picture; // a prepared card with a frame, instead of the drawn one
         std::string account;

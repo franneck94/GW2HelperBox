@@ -46,6 +46,8 @@ const char *WHEEL_CHALLENGE_MODE = "WheelChallengeMode";
 const char *FASHION_MALE = "FashionMale";
 const char *SAVED_OUTFITS = "SavedOutfits";
 const char *WINGMAN_PLAYER = "WingmanPlayer";
+const char *WINGMAN_CARD_BOSSES = "WingmanCardBosses";
+const char *WINGMAN_TOP_PLAYERS = "WingmanTopPlayers";
 const char *WHEEL_EXCLUDED_SPECS = "WheelExcludedSpecs";
 const char *WHEEL_PLAYER_EXCLUDED_SPECS = "WheelPlayerExcludedSpecs";
 const char *WHEEL_ROLES = "WheelRoles";
@@ -175,6 +177,10 @@ namespace Settings
         /* older versions saved an empty name instead of the default player */
         if (Settings[WINGMAN_PLAYER].is_string() && !Settings[WINGMAN_PLAYER].get<std::string>().empty())
             Settings[WINGMAN_PLAYER].get_to<std::string>(WingmanPlayer);
+        if (!Settings[WINGMAN_CARD_BOSSES].is_null())
+            Settings[WINGMAN_CARD_BOSSES].get_to<std::map<std::string, std::map<std::string, std::string>>>(WingmanCardBosses);
+        if (!Settings[WINGMAN_TOP_PLAYERS].is_null())
+            Settings[WINGMAN_TOP_PLAYERS].get_to<std::map<std::string, std::vector<std::string>>>(WingmanTopPlayers);
         if (!Settings[WHEEL_EXCLUDED_SPECS].is_null())
             Settings[WHEEL_EXCLUDED_SPECS].get_to<std::set<std::string>>(WheelExcludedSpecs);
         if (!Settings[WHEEL_PLAYER_EXCLUDED_SPECS].is_null())
@@ -268,6 +274,8 @@ namespace Settings
             Settings[FASHION_MALE] = FashionMale;
             Settings[SAVED_OUTFITS] = SavedOutfits;
             Settings[WINGMAN_PLAYER] = WingmanPlayer;
+            Settings[WINGMAN_CARD_BOSSES] = WingmanCardBosses;
+            Settings[WINGMAN_TOP_PLAYERS] = WingmanTopPlayers;
             Settings[WHEEL_EXCLUDED_SPECS] = WheelExcludedSpecs;
             Settings[WHEEL_PLAYER_EXCLUDED_SPECS] = WheelPlayerExcludedSpecs;
             Settings[WHEEL_ROLES] = WheelRoles;
@@ -340,6 +348,8 @@ namespace Settings
     bool FashionMale = false;
     std::vector<SavedOutfit> SavedOutfits;
     std::string WingmanPlayer = "Kerkhoven.8264";
+    std::map<std::string, std::map<std::string, std::string>> WingmanCardBosses;
+    std::map<std::string, std::vector<std::string>> WingmanTopPlayers;
     std::set<std::string> WheelExcludedSpecs;
     std::map<std::string, std::set<std::string>> WheelPlayerExcludedSpecs;
     bool WheelRoles = true;

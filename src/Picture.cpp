@@ -1,9 +1,7 @@
 #include <algorithm>
 #include <cstring>
 #include <memory>
-#include <sstream>
 #include <string>
-#include <vector>
 
 #include "Picture.h"
 
@@ -52,31 +50,6 @@ namespace
         const auto family = Gdiplus::FontFamily(L"Segoe UI");
         const auto linux_family = Gdiplus::FontFamily(L"Arial");
         return std::make_unique<Gdiplus::Font>(family.IsAvailable() ? &family : &linux_family, size, style, Gdiplus::UnitPixel);
-    }
-
-    std::unique_ptr<Gdiplus::FontFamily> title_family()
-    {
-        for (const auto *name : {L"Bahnschrift SemiBold Condensed", L"Bahnschrift Condensed", L"Impact", L"Segoe UI"})
-        {
-            if (auto family = std::make_unique<Gdiplus::FontFamily>(name); family->IsAvailable())
-                return family;
-        }
-        return std::make_unique<Gdiplus::FontFamily>(L"Arial");
-    }
-
-    /* As many words per line as fit */
-    std::vector<std::string> split_lines(const std::string &text, const float max_width, const std::function<float(const std::string &)> &width_of)
-    {
-        std::vector<std::string> lines;
-        auto words = std::istringstream(text);
-        for (std::string word; words >> word;)
-        {
-            if (!lines.empty() && width_of(lines.back() + " " + word) <= max_width)
-                lines.back() += " " + word;
-            else
-                lines.push_back(word);
-        }
-        return lines;
     }
 
     bool is_loaded(Gdiplus::Bitmap &image)
@@ -217,50 +190,6 @@ float Picture::Painter::Text(const std::string &text, const float x, const float
     graphics.DrawString(wide.c_str(), static_cast<int>(wide.size()), font.get(), Gdiplus::PointF(position.X + 1.5f, position.Y + 1.5f), format(), &shadow);
     graphics.DrawString(wide.c_str(), static_cast<int>(wide.size()), font.get(), position, format(), &brush);
     return width;
-}
-
-void Picture::Painter::Title(const std::string &text, const float x, const float y, float size, const float max_width, const Gdiplus::Color &top, const Gdiplus::Color &bottom)
-{
-    constexpr auto MAX_LINES = size_t{3};
-    constexpr auto MIN_SIZE = 20.0f;
-    const auto family = title_family();
-    const auto add_line = [&](Gdiplus::GraphicsPath &path, const std::string &line, const float line_y)
-    {
-        const auto wide = widen(line);
-        path.AddString(wide.c_str(), static_cast<int>(wide.size()), family.get(), Gdiplus::FontStyleRegular, size, Gdiplus::PointF(x, line_y), format());
-    };
-    const auto width_of = [&](const std::string &line)
-    {
-        Gdiplus::GraphicsPath path;
-        add_line(path, line, 0.0f);
-        Gdiplus::RectF bounds;
-        path.GetBounds(&bounds);
-        return bounds.Width;
-    };
-
-    auto capitals = text;
-    std::ranges::transform(capitals, capitals.begin(), [](const char character)
-                           { return character >= 'a' && character <= 'z' ? static_cast<char>(character - 'a' + 'A') : character; });
-    auto lines = split_lines(capitals, max_width, width_of);
-    while (size > MIN_SIZE && (lines.size() > MAX_LINES || std::ranges::any_of(lines, [&](const std::string &line)
-                                                                              { return width_of(line) > max_width; })))
-    {
-        size -= 1.0f;
-        lines = split_lines(capitals, max_width, width_of);
-    }
-
-    auto outline = Gdiplus::Pen(Gdiplus::Color(210, 12, 6, 8), size * 0.16f);
-    outline.SetLineJoin(Gdiplus::LineJoinRound);
-    auto line_y = y;
-    for (const auto &line : lines)
-    {
-        Gdiplus::GraphicsPath path(Gdiplus::FillModeWinding); // the parts of a letter can overlap
-        add_line(path, line, line_y);
-        const auto brush = Gdiplus::LinearGradientBrush(Gdiplus::PointF(0.0f, line_y), Gdiplus::PointF(0.0f, line_y + size * 1.2f), top, bottom);
-        graphics.DrawPath(&outline, &path);
-        graphics.FillPath(&brush, &path);
-        line_y += size * 0.98f;
-    }
 }
 
 void Picture::Painter::Panel(const Gdiplus::RectF &rect, const float radius, const Gdiplus::Color &fill, const Gdiplus::Color &border)

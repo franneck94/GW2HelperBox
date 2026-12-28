@@ -10,7 +10,8 @@
 /* One card of the player for raids, strikes, and fractals each, to swipe through */
 namespace WingmanCards
 {
-    void Render(const Wingman::PlayerKills &player, const Wingman::Bosses &bosses);
+    /* The own player can choose the bosses on the cards. */
+    void Render(const Wingman::PlayerKills &player, const Wingman::Bosses &bosses, bool is_own);
     /* Everything on the card of a player. Returns false as long as something is loading. Without a spec, the player has no kills there. */
     bool Collect(const std::string &account, const Wingman::PlayerKills &player, const Wingman::Bosses &bosses, const WingmanContent::Content &type, RaiderCard::Content &content);
     /* Slides to the card of "strike" or "fractal", or of raids for all other types. A new player starts with this card, too. */

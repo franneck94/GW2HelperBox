@@ -856,7 +856,11 @@ namespace
         }
 
         const auto key_flags = Settings::ShowAPIKeys ? ImGuiInputTextFlags_None : ImGuiInputTextFlags_Password;
+#ifdef PUBLIC_COMPILE
+        ImGui::TextDisabled("API keys: \"Main\" is used in all tabs, the others in Completions and Characters.");
+#else
         ImGui::TextDisabled("API keys: \"Main\" is used in all tabs, the others in Orders, Completions and Characters.");
+#endif
 
         const ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
         if (ImGui::BeginTable("APIKeysTable", 3, flags))
@@ -4718,12 +4722,6 @@ void Render::watchlist_child()
         item_id_input[0] = '\0';
         item_name_input[0] = '\0';
     }
-#ifdef PUBLIC_COMPILE
-    /* the other version has a button for all prices at the top */
-    ImGui::SameLine();
-    if (Theme::Button("Refresh##Watchlist"))
-        data.requested = false;
-#endif
 
     ImGui::Spacing();
 
@@ -5211,8 +5209,12 @@ void Render::calculators_child()
 }
 
 /* as they are passed to render_tab in Render::render */
+#ifdef PUBLIC_COMPILE
+static constexpr std::array TAB_NAMES = {"Collections", "Completions", "Characters", "Roulette", "Wingman", "Fashion", "Settings"};
+#else
 static constexpr std::array TAB_NAMES = {"Prices", "Orders", "Calculators", "Collections", "Completions", "Characters",
                                          "Squad Notes", "Roulette", "Wingman", "Fashion", "Settings"};
+#endif
 
 void Render::settings_child()
 {
@@ -5226,7 +5228,12 @@ void Render::settings_child()
     const auto side_by_side = available_width >= Theme::Scaled(688.0f);
     const auto card_width = side_by_side ? (available_width - ImGui::GetStyle().ItemSpacing.x) * 0.5f : available_width;
     const auto card_size = ImVec2(card_width, Theme::CardHeight(0, 3));
+#ifdef PUBLIC_COMPILE
+    constexpr auto GENERAL_ROWS = 5;
+#else
+    constexpr auto GENERAL_ROWS = 7; // with the settings of the popups
     const auto tall_card_size = ImVec2(card_width, Theme::CardHeight(0, 4));
+#endif
     /* a label and a list to choose from */
     const auto begin_choice = [](const char *label, const std::string &preview)
     {
@@ -5241,10 +5248,11 @@ void Render::settings_child()
     const auto &style = ImGui::GetStyle();
     const auto api_keys_table_height = ImGui::GetTextLineHeight() + style.CellPadding.y * 2.0f +
                                        (ImGui::GetFrameHeight() + style.CellPadding.y * 2.0f) * static_cast<float>(Settings::SecondaryAPIKeys.size() + 2);
-    Theme::BeginCard("General", ImVec2(available_width, Theme::CardHeight(1, 7, api_keys_table_height + style.ItemSpacing.y * 3.0f)));
+    Theme::BeginCard("General", ImVec2(available_width, Theme::CardHeight(1, GENERAL_ROWS, api_keys_table_height + style.ItemSpacing.y * 3.0f)));
     render_api_keys();
     ImGui::Spacing();
     render_appearance_settings();
+#ifndef PUBLIC_COMPILE
     checkbox("Hide Notifications While In Combat", Settings::HideNotificationsInCombat);
     const auto seconds_text = [](const int seconds)
     { return std::to_string(seconds) + " seconds"; };
@@ -5260,6 +5268,7 @@ void Render::settings_child()
         }
         ImGui::EndCombo();
     }
+#endif
     if (begin_choice("Start Tab", Settings::StartTab.empty() ? "Last Used" : Settings::StartTab))
     {
         const auto choice = [](const char *label, const std::string &tab)
@@ -5282,16 +5291,20 @@ void Render::settings_child()
     }
     Theme::EndCard();
 
+#ifdef PUBLIC_COMPILE
+    Theme::BeginCard("Tabs", ImVec2(available_width, Theme::CardHeight(0, 2)));
+    checkbox("Raiding: Completions, Roulette, Wingman", Settings::ShowRaidingTabs);
+#else
     Theme::BeginCard("Tabs", ImVec2(available_width, Theme::CardHeight(0, 3)));
     checkbox("Trading: Prices, Orders, Calculators", Settings::ShowTradingTabs);
     checkbox("Raiding: Completions, Squad Notes, Roulette, Wingman", Settings::ShowRaidingTabs);
+#endif
     checkbox("Account and Skins: Collections, Characters, Fashion", Settings::ShowAccountTabs);
     Theme::EndCard();
 
-    Theme::BeginCard("Prices", tall_card_size);
 #ifndef PUBLIC_COMPILE
+    Theme::BeginCard("Prices", tall_card_size);
     checkbox("Launch Scripts in Background", Settings::ScriptsInBackground);
-#endif
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted("Ecto Rate for Salvaging");
     ImGui::SameLine();
@@ -5301,7 +5314,6 @@ void Render::settings_child()
         Settings::EctoRate = std::clamp(Settings::EctoRate, 0.0f, 1.0f);
         Settings::Save(Globals::SettingsPath);
     }
-#ifndef PUBLIC_COMPILE
     if (Theme::Button("Update Scripts"))
         ImGui::OpenPopup("Confirm Script Update");
     if (ImGui::BeginPopupModal("Confirm Script Update", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
@@ -5317,7 +5329,6 @@ void Render::settings_child()
             ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
-#endif
     Theme::EndCard();
 
     if (side_by_side)
@@ -5346,6 +5357,8 @@ void Render::settings_child()
         ImGui::EndCombo();
     }
     Theme::EndCard();
+
+#endif
 
     Theme::BeginCard("Collections", card_size);
     checkbox("Show Silver in Prices", Settings::ShowCollectionPriceSilver);
@@ -5376,6 +5389,7 @@ void Render::render()
 
     Trading::UpdateItemNames();
     WingmanDeck::Update();
+#ifndef PUBLIC_COMPILE
     update_outdated_order_notifications();
     update_filled_order_notifications();
     update_watchlist_price_alerts();
@@ -5386,6 +5400,7 @@ void Render::render()
     render_watchlist_price_alert_notifications();
     apply_picked_squad_notes_path();
     update_squad_notes_sync();
+#endif
 
     if (!show_window)
         return;
@@ -5418,24 +5433,26 @@ void Render::render()
                 ImGui::EndTabItem();
             };
 
+#ifndef PUBLIC_COMPILE
             render_tab("Prices", Settings::ShowTradingTabs, [this]
                        {
-#ifndef PUBLIC_COMPILE
                            top_section_child();
-#endif
                            table_child(); });
             render_tab("Orders", Settings::ShowTradingTabs, [this]
                        { orders_child(); });
             render_tab("Calculators", Settings::ShowTradingTabs, [this]
                        { calculators_child(); });
+#endif
             render_tab("Collections", Settings::ShowAccountTabs, [this]
                        { collections_child(); });
             render_tab("Completions", Settings::ShowRaidingTabs, [this]
                        { weekly_child(); });
             render_tab("Characters", Settings::ShowAccountTabs, [this]
                        { characters_child(); });
+#ifndef PUBLIC_COMPILE
             render_tab("Squad Notes", Settings::ShowRaidingTabs, [this]
                        { squad_notes_child(); });
+#endif
             render_tab("Roulette", Settings::ShowRaidingTabs, [this]
                        { roulette_child(); });
             render_tab("Wingman", Settings::ShowRaidingTabs, []

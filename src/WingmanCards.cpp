@@ -198,6 +198,66 @@ namespace
         if (ImGui::ArrowButton("##Next", ImGuiDir_Right))
             go_to(target + 1);
     }
+
+    /* Empty if the player did not choose one, or if it has no prepared picture anymore */
+    std::string chosen_boss(const std::string &account, const WingmanContent::Content &type)
+    {
+        const auto chosen = Settings::WingmanCardBosses.find(account);
+        if (chosen == Settings::WingmanCardBosses.end())
+            return {};
+        const auto boss = chosen->second.find(std::string{type.type});
+        return boss != chosen->second.end() && !CardPictures::Find(boss->second).empty() ? boss->second : std::string{};
+    }
+
+    void choose_boss(Card &card, const std::string &boss)
+    {
+        auto &chosen = Settings::WingmanCardBosses[Settings::WingmanPlayer];
+        if (boss.empty())
+            chosen.erase(std::string{card.type.type});
+        else
+            chosen[std::string{card.type.type}] = boss;
+        if (chosen.empty())
+            Settings::WingmanCardBosses.erase(Settings::WingmanPlayer);
+        Settings::Save(Globals::SettingsPath);
+        card = Card{card.type}; // the next frame draws it again
+        message.clear();
+    }
+
+    /* For the visible card, with the bosses that have a prepared picture. Those of its own content are the first ones. */
+    void render_boss_choice(const Wingman::Bosses &bosses, Card &card)
+    {
+        constexpr auto MOST_KILLS = "Most Kills";
+        const auto chosen = chosen_boss(Settings::WingmanPlayer, card.type);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Boss");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(Theme::Scaled(220.0f));
+        if (!Theme::BeginCombo("##CardBoss", chosen.empty() ? MOST_KILLS : chosen.c_str(), ImGuiComboFlags_HeightLarge))
+            return;
+
+        auto selected = chosen;
+        if (ImGui::Selectable(MOST_KILLS, chosen.empty()))
+            selected.clear();
+        const auto first = static_cast<int>(&card - cards.data());
+        for (auto offset = 0; offset < CARD_COUNT; ++offset)
+        {
+            const auto &type = cards[index_of(first + offset)].type;
+            ImGui::Separator();
+            ImGui::TextColored(type.color, "%s", type.label);
+            for (const auto &boss : WingmanContent::ArtNamesOf(bosses, type))
+            {
+                if (CardPictures::Find(boss).empty())
+                    continue;
+                if (ImGui::Selectable(boss.c_str(), boss == chosen))
+                    selected = boss;
+                if (boss == chosen && ImGui::IsWindowAppearing())
+                    ImGui::SetScrollHereY();
+            }
+        }
+        ImGui::EndCombo();
+        if (selected != chosen)
+            choose_boss(card, selected);
+    }
 }
 
 bool WingmanCards::Collect(const std::string &account, const Wingman::PlayerKills &player, const Wingman::Bosses &bosses, const WingmanContent::Content &type, RaiderCard::Content &content)
@@ -229,17 +289,18 @@ bool WingmanCards::Collect(const std::string &account, const Wingman::PlayerKill
 
     const auto most_killed = std::ranges::max_element(kills, {}, [](const auto &entry)
                                                       { return entry.second; });
-    auto boss = BossPictures::Boss{WingmanContent::ArtOf(most_killed->first)};
+    auto boss = BossPictures::Boss{chosen_boss(account, type)};
+    if (boss.name.empty())
+        boss.name = WingmanContent::ArtOf(most_killed->first);
     content.cutout = BossCutouts::Find(boss.name);
     content.picture = CardPictures::Find(boss.name);
     if (content.picture.empty() && (content.cutout == nullptr || content.cutout->art.empty()))
         is_complete = BossPictures::LoadArt(boss) && is_complete;
     content.art = boss.art;
-    content.boss = boss.name.empty() ? WingmanContent::NameOf(bosses, most_killed->first) : boss.name;
     return is_complete;
 }
 
-void WingmanCards::Render(const Wingman::PlayerKills &player, const Wingman::Bosses &bosses)
+void WingmanCards::Render(const Wingman::PlayerKills &player, const Wingman::Bosses &bosses, const bool is_own)
 {
     if (shown_account != Settings::WingmanPlayer)
     {
@@ -255,7 +316,9 @@ void WingmanCards::Render(const Wingman::PlayerKills &player, const Wingman::Bos
     render_carousel(available_width);
     render_navigation(available_width);
 
-    const auto &card = cards[index_of(target)];
+    auto &card = cards[index_of(target)];
+    if (is_own && card.is_drawn && card.error.empty())
+        render_boss_choice(bosses, card);
     if (card.texture.empty())
         ImGui::TextDisabled("Drag the card or use the arrows.");
     else

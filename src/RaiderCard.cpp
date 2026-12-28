@@ -88,16 +88,6 @@ namespace
         return Shade(result, 1.0f, alpha);
     }
 
-    /* The color of the background, but bright enough to read a text in it. Blue looks darker than other colors. */
-    ImVec4 title_color(const RaiderCard::Content &content)
-    {
-        constexpr auto MIN_LUMINANCE = 0.55f;
-        const auto &color = background_color(content);
-        const auto luminance = color.x * 0.30f + color.y * 0.59f + color.z * 0.11f;
-        const auto white = luminance < MIN_LUMINANCE ? (MIN_LUMINANCE - luminance) / (1.0f - luminance) : 0.0f;
-        return ImVec4(color.x + (1.0f - color.x) * white, color.y + (1.0f - color.y) * white, color.z + (1.0f - color.z) * white, 1.0f);
-    }
-
     /* Two similar colors with large and quiet waves */
     void draw_waves(Gdiplus::Graphics &graphics, const RaiderCard::Content &content)
     {
@@ -157,7 +147,7 @@ namespace
             /* the border of the card hides that the artwork ends in the middle of the boss */
             const auto is_cut_off = cutout->y == 0 && cutout->art.empty();
             const auto y = is_cut_off ? 0.0f : TOP + (std::max)(area_height - height, 0.0f) * 0.7f;
-            const auto offset = std::clamp((WIDTH - width) * 0.5f, 0.0f, 22.0f); // more space for the names on the left
+            const auto offset = std::clamp((WIDTH - width) * 0.5f, 0.0f, 22.0f); // more space for the name on the left
             const auto size = Gdiplus::Size(cutout->art_width, cutout->art_height);
             const auto part = Gdiplus::Rect(cutout->x, cutout->y, cutout->width, cutout->height);
             const auto rect = Gdiplus::RectF((WIDTH - width) * 0.5f + offset, y, width, height);
@@ -244,9 +234,6 @@ namespace
         painter.Text(content.account.substr(0, digits), MARGIN, 30.0f, 46.0f, WHITE, Align::Left, name_width);
         if (digits != std::string::npos)
             painter.Text(content.account.substr(digits), MARGIN + 1.0f, 84.0f, 24.0f, MUTED, Align::Left, 0.0f, false);
-
-        const auto color = title_color(content);
-        painter.Title(content.boss, MARGIN, 156.0f, 48.0f, 190.0f, Shade(color, 1.2f), Shade(color, 0.85f));
 
         auto y = 34.0f;
         const auto center = RIGHT - BADGE_SIZE * 0.5f;
