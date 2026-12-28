@@ -12,9 +12,9 @@
 /* A trading card of a player as a picture */
 namespace RaiderCard
 {
-    /* 3:4 as the prepared cards in resources/boss_cards, so that their frame fits. */
+    /* 2:3 as the prepared cards in resources/boss_cards, so that their frame fits. */
     constexpr auto WIDTH = 600;
-    constexpr auto HEIGHT = 800;
+    constexpr auto HEIGHT = 900;
 
     struct Rank
     {

@@ -2,8 +2,9 @@
 
 A prepared card here replaces the drawn background and frame of the Wingman player cards of this boss. The addon adds the dark gradient and the stats, so the picture needs no texts. Its frame stays as it is.
 
-- File name: the name of the boss from the list below, as `.png` or `.jpg`, for example `Cardinal Adina.png`.
-- Format: portrait, exactly 3:4, at least 864 x 1152. The frame at the edges is 21 pixels wide at 864, as in the first cards, so that the gradient stays inside of it. The corners around the frame are cut off.
+- File name: the name of the boss from the list below, as `.png` or `.jpg`, for example `Cardinal Adina.png`. For any other file name, add a line to `CARD_FILE_NAMES` in `cmake/CardPictures.cmake`, there a file can also be used for more than one boss.
+- Format: portrait, 2:3, at least 1200 x 1800. The frame at the edges is 34 pixels wide at 1664, as in the first cards, so that the gradient stays inside of it. The corners around the frame are cut off.
+- The build makes the pictures smaller. In a picture that is too short for 2:3, the dark part below the boss is stretched.
 - Then build the addon again, there is nothing else to do.
 
 ## Names
@@ -11,7 +12,6 @@ A prepared card here replaces the drawn background and frame of the Wingman play
 - Aetherblade Hideout
 - Arkk
 - Artsariiv
-- Bandit Trio
 - Boneskinner
 - Cairn
 - Cardinal Adina

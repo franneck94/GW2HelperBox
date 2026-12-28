@@ -22,9 +22,10 @@ namespace
     constexpr auto MAX_GROUP_COLUMNS = 4;
     constexpr auto FOOTER = HEIGHT - 39.0f;
     const auto LIGHT = Gdiplus::Color(255, 205, 209, 222);
-    /* The frame of the prepared cards, which stays visible: its width and the radius of its inner corners */
-    constexpr auto PICTURE_FRAME = WIDTH * 21.0f / 864.0f;
-    constexpr auto PICTURE_INNER_RADIUS = WIDTH * 24.0f / 864.0f;
+    /* The frame of the prepared cards, which stays visible: its width and the radius of its corners */
+    constexpr auto PICTURE_FRAME = WIDTH * 34.0f / 1664.0f;
+    constexpr auto PICTURE_RADIUS = 35.0f;
+    constexpr auto PICTURE_INNER_RADIUS = 21.0f;
 
     using Picture::AddRoundedRect;
     using Picture::Align;
@@ -186,7 +187,7 @@ namespace
             return false;
         auto is_drawn = false;
         const auto card = Gdiplus::RectF(0.0f, 0.0f, WIDTH, HEIGHT);
-        PaintClipped(graphics, card, CORNER_RADIUS, [&] // the corners around the frame are not part of the card
+        PaintClipped(graphics, card, PICTURE_RADIUS, [&] // the corners around the frame are not part of the card
                      { is_drawn = painter.Photo(content.picture, card); });
         if (is_drawn)
         {

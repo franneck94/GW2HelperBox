@@ -1,10 +1,60 @@
-# Prepared cards of the bosses: "resources/boss_cards/<boss name>.png" or ".jpg".
-# Each one is converted to JPEG and becomes a resource of the DLL, so a new file only needs a build.
+# Prepared cards of the bosses: "resources/boss_cards/<boss name>.png" or ".jpg", or a name from CARD_FILE_NAMES.
+# Each one is converted to a smaller JPEG and becomes a resource of the DLL, so a new file only needs a build.
 set(CARD_PICTURE_DIR "${CMAKE_SOURCE_DIR}/resources/boss_cards")
 set(CARD_PICTURE_OUTPUT "${CMAKE_BINARY_DIR}/card_pictures")
+set(CARD_CONVERTER "${CMAKE_SOURCE_DIR}/scripts/picture_to_jpeg.ps1")
 file(MAKE_DIRECTORY "${CARD_PICTURE_OUTPUT}")
 file(GLOB CARD_PICTURES CONFIGURE_DEPENDS "${CARD_PICTURE_DIR}/*.png" "${CARD_PICTURE_DIR}/*.jpg" "${CARD_PICTURE_DIR}/*.jpeg")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CARD_PICTURES})
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CARD_PICTURES} "${CARD_CONVERTER}")
+
+# Files that are not called like the boss: "<file name>|<boss name>", a file can be the card of more than one boss.
+set(CARD_FILE_NAMES
+    "adina card|Cardinal Adina"
+    "ai card|Elemental Ai"
+    "ai card|Dark Ai"
+    "ankka card|Xunlai Jade Junkyard"
+    "arkk card|Arkk"
+    "artsariiv card|Artsariiv"
+    "cairn card|Cairn"
+    "cerus card|Temple of Febe"
+    "conjured amalgamate card|Conjured Amalgamate"
+    "dagda card|Cosmic Observatory"
+    "decima card|Decima"
+    "deimos card|Deimos"
+    "dhuum card|Dhuum"
+    "eparch|Eparch"
+    "fraenir card|Fraenir of Jormag"
+    "gorseval card|Gorseval"
+    "greer card|Greer"
+    "icebrood construct card|Shiverpeaks Pass"
+    "kanaxai card|Kanaxai"
+    "keep construct card|Keep Construct"
+    "kela card|Kela"
+    "mai trin card|Aetherblade Hideout"
+    "mama card|MAMA"
+    "matthias card|Matthias"
+    "minister li card|Kaineng Overlook"
+    "mursaat overseer card|Mursaat Overseer"
+    "olc card|Old Lion's Court"
+    "qadim 1 card|Qadim"
+    "qadim the peerless card|Qadim the Peerless"
+    "sabetha card|Sabetha"
+    "sabir card|Cardinal Sabir"
+    "sama card|Samarog"
+    "siax card|Siax"
+    "siax|Ensolyss" # the picture shows Ensolyss
+    "skorvald card|Skorvald"
+    "slothasor card|Slothasor"
+    "soulless horror card|Soulless Horror"
+    "twin largos card|Twin Largos"
+    "ura card|Ura"
+    "vale guardian card|Vale Guardian"
+    "vloxx card|Vloxx"
+    "voice and fallen card|Voice and Claw of the Fallen"
+    "void amalgamate card|Harvest Temple"
+    "whispering shadow card|Whispering Shadow"
+    "xera card|Xera"
+)
 
 # the names that the addon knows, to warn about typos
 file(STRINGS "${CMAKE_SOURCE_DIR}/resources/BossCutouts_data.h" CARD_BOSS_LINES REGEX "^    {\"")
@@ -13,30 +63,53 @@ set(CARD_RESOURCES "#pragma code_page(65001)\n")
 set(CARD_TABLE "")
 set(CARD_ID 0)
 foreach(picture IN LISTS CARD_PICTURES)
-    get_filename_component(name "${picture}" NAME_WLE)
-    string(FIND "${CARD_BOSS_LINES}" "{\"${name}\"" found)
-    if(found EQUAL -1)
-        message(WARNING "No boss is called \"${name}\", ${picture} is not used. The names are in resources/boss_cards/README.md.")
+    get_filename_component(file_name "${picture}" NAME_WLE)
+    set(names "")
+    foreach(entry IN LISTS CARD_FILE_NAMES)
+        string(REPLACE "|" ";" entry "${entry}")
+        list(GET entry 0 entry_file)
+        if(entry_file STREQUAL file_name)
+            list(GET entry 1 entry_boss)
+            list(APPEND names "${entry_boss}")
+        endif()
+    endforeach()
+    if(NOT names)
+        set(names "${file_name}")
+    endif()
+
+    set(known_names "")
+    foreach(name IN LISTS names)
+        string(FIND "${CARD_BOSS_LINES}" "{\"${name}\"" found)
+        if(found EQUAL -1)
+            message(WARNING "No boss is called \"${name}\", ${picture} is not used. The names are in resources/boss_cards/README.md.")
+        else()
+            list(APPEND known_names "${name}")
+        endif()
+    endforeach()
+    if(NOT known_names)
         continue()
     endif()
 
     math(EXPR CARD_ID "${CARD_ID} + 1")
-    set(jpeg "${CARD_PICTURE_OUTPUT}/${CARD_ID}.jpg")
-    if(picture MATCHES "\\.[pP][nN][gG]$")
+    string(MAKE_C_IDENTIFIER "${file_name}" jpeg_name)
+    set(jpeg "${CARD_PICTURE_OUTPUT}/${jpeg_name}.jpg")
+    # converting all of them takes a while, so only the new ones
+    if("${picture}" IS_NEWER_THAN "${jpeg}" OR "${CARD_CONVERTER}" IS_NEWER_THAN "${jpeg}")
         execute_process(
-            COMMAND powershell -NoProfile -ExecutionPolicy RemoteSigned -File "${CMAKE_SOURCE_DIR}/scripts/picture_to_jpeg.ps1" -Source "${picture}" -Target "${jpeg}"
+            COMMAND powershell -NoProfile -ExecutionPolicy RemoteSigned -File "${CARD_CONVERTER}" -Source "${picture}" -Target "${jpeg}"
             RESULT_VARIABLE result
         )
         if(NOT result EQUAL 0)
+            file(REMOVE "${jpeg}")
             message(FATAL_ERROR "Could not convert ${picture}")
         endif()
-    else()
-        file(COPY_FILE "${picture}" "${jpeg}")
     endif()
     # the hash makes the resources being compiled again when only the picture changes
     file(MD5 "${jpeg}" hash)
     string(APPEND CARD_RESOURCES "${CARD_ID} RCDATA \"${jpeg}\" // ${hash}\n")
-    string(APPEND CARD_TABLE "    {\"${name}\", ${CARD_ID}},\n")
+    foreach(name IN LISTS known_names)
+        string(APPEND CARD_TABLE "    {\"${name}\", ${CARD_ID}},\n")
+    endforeach()
 endforeach()
 message(STATUS "Boss card pictures: ${CARD_ID}")
 
