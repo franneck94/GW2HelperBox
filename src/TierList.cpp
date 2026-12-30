@@ -64,14 +64,20 @@ namespace
     constexpr auto FRACTAL_NAMES = std::array{
         "Aetherblade", "Aquatic Ruins", "Captain Mai Trin Boss", "Chaos", "Cliffside", "Deepstone", "Kinfall", "Kinfall CM",
         "Lonely Tower", "Lonely Tower CM", "Molten Boss", "Molten Furnace", "Nightmare", "Nightmare CM", "Shattered Observatory",
-        "Shattered Observatory CM", "Silent Surf", "Silent Surf CM", "Siren's Reef", "Snowblind", "Solid Ocean", "Sunqua Peak",
+        "Shattered Observatory CM", "Silent Surf", "Silent Surf CM", "Siren's Reef", "Snowblind", "Solid Ocean", "Solitary Throne", "Sunqua Peak",
         "Sunqua Peak CM", "Swampland", "Thaumanova Reactor", "Twilight Oasis", "Uncategorized", "Underground Facility",
         "Urban Battleground", "Volcanic"};
 
-    /* Without pictures, the names are shown instead. */
-    bool is_text_only()
+    /* Fractals and wings, their pictures need the name on them. */
+    bool is_place()
     {
-        return kind == Kind::Fractals || kind == Kind::Wings || kind == Kind::Players;
+        return kind == Kind::Fractals || kind == Kind::Wings;
+    }
+
+    /* A challenge mode has the picture of its fractal. */
+    std::string art_name(const std::string &name)
+    {
+        return name.ends_with(" CM") ? name.substr(0, name.size() - 3) : name;
     }
     int player_content = 0;
     char search[64]; // only for the ones that are not ranked yet
@@ -130,9 +136,24 @@ namespace
                 Professions::RenderIcon(*spec, size.x);
             return;
         }
-        const auto *texture = is_text_only() ? nullptr : BossPictures::CardTexture(name);
+        const auto *texture = kind == Kind::Players ? nullptr : BossPictures::CardTexture(art_name(name));
         if (texture != nullptr && texture->Resource != nullptr)
         {
+            if (is_place())
+            {
+                /* the lower part of the card, as the tile is wider than high */
+                const auto top = 1.0f - (size.y / size.x) * BossPictures::CARD_WIDTH / BossPictures::CARD_HEIGHT;
+                ImGui::Image(texture->Resource, size, ImVec2(0.0f, top));
+                const auto wrap = size.x - 6.0f;
+                const auto text_height = ImGui::CalcTextSize(name.c_str(), nullptr, false, wrap).y;
+                const auto end = ImVec2(position.x + size.x, position.y + size.y);
+                auto *draw_list = ImGui::GetWindowDrawList();
+                draw_list->AddRectFilled(ImVec2(position.x, end.y - text_height - 4.0f), end, IM_COL32(0, 0, 0, 170));
+                draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(position.x + 3.0f, end.y - text_height - 2.0f), IM_COL32_WHITE, name.c_str(), nullptr, wrap);
+                if (kind == Kind::Wings)
+                    draw_list->AddRect(position, end, ImGui::GetColorU32(RaidWings::ColorOf(name)), 0.0f, ImDrawCornerFlags_All, 2.0f);
+                return;
+            }
             ImGui::Image(texture->Resource, size);
             return;
         }
@@ -149,15 +170,15 @@ namespace
     bool load_pictures(const Ranking &ranking, std::map<std::string, std::filesystem::path> &files)
     {
         auto is_complete = true;
-        if (is_text_only())
+        if (kind == Kind::Players)
             return is_complete;
         for (const auto &[tier, names] : ranking)
         {
             for (const auto &name : names)
             {
-                if (kind == Kind::Bosses)
+                if (kind == Kind::Bosses || is_place())
                 {
-                    auto boss = BossPictures::Boss{name};
+                    auto boss = BossPictures::Boss{art_name(name)};
                     is_complete = BossPictures::LoadArt(boss) && is_complete;
                     files[name] = boss.art;
                     continue;
@@ -183,8 +204,8 @@ namespace
         constexpr auto TITLE_HEIGHT = 48;
         constexpr auto FOOTER_HEIGHT = 28;
         const auto is_bosses = kind == Kind::Bosses;
-        const auto tile_width = is_bosses ? 104 : (is_text_only() ? 220 : 80);
-        const auto tile_height = is_bosses ? 132 : (is_text_only() ? 36 : 80);
+        const auto tile_width = is_bosses ? 104 : (is_place() ? 180 : (kind == Kind::Players ? 150 : 80));
+        const auto tile_height = is_bosses ? 132 : (is_place() ? 120 : (kind == Kind::Players ? 36 : 80));
         const auto row_height = [&](const Tier &tier)
         {
             const auto rows = (std::max)(1, (static_cast<int>(ranking[tier.name].size()) + PER_ROW - 1) / PER_ROW);
@@ -230,7 +251,13 @@ namespace
                                                      static_cast<float>(tile_width), static_cast<float>(tile_height));
                     const auto file = files.find(names[index]);
                     const auto is_drawn = file != files.end() && !file->second.empty() &&
-                                          (is_bosses ? painter.Photo(file->second, area) : painter.Icon(file->second, area));
+                                          (is_bosses || is_place() ? painter.Photo(file->second, area) : painter.Icon(file->second, area));
+                    if (is_drawn && is_place())
+                    {
+                        const auto strip = Gdiplus::RectF(area.X, area.Y + area.Height - 24.0f, area.Width, 24.0f);
+                        painter.Panel(strip, 0.0f, Gdiplus::Color(190, 0, 0, 0), Gdiplus::Color(190, 0, 0, 0));
+                        painter.Text(names[index], area.X + area.Width * 0.5f, strip.Y + 3.0f, 14.0f, Picture::WHITE, Picture::Align::Center, area.Width);
+                    }
                     if (!is_drawn)
                         painter.Text(label_of(names[index]), area.X + area.Width * 0.5f, area.Y + area.Height * 0.5f - 8.0f, 14.0f, Picture::WHITE, Picture::Align::Center, area.Width);
                 }
@@ -253,9 +280,10 @@ namespace
     /* A list with own ranking is the one of somebody else and cannot be changed. */
     void render_tier(const Tier &tier, const std::vector<std::string> &names, std::optional<Move> &move, const Ranking *own = nullptr)
     {
-        const auto tile = kind == Kind::Bosses ? ImVec2(Theme::Scaled(56.0f), Theme::Scaled(71.0f))
-                          : is_text_only()     ? ImVec2(Theme::Scaled(104.0f), Theme::Scaled(40.0f))
-                                               : ImVec2(Theme::Scaled(40.0f), Theme::Scaled(40.0f));
+        const auto tile = kind == Kind::Bosses    ? ImVec2(Theme::Scaled(56.0f), Theme::Scaled(71.0f))
+                          : is_place()            ? ImVec2(Theme::Scaled(104.0f), Theme::Scaled(80.0f))
+                          : kind == Kind::Players ? ImVec2(Theme::Scaled(104.0f), Theme::Scaled(40.0f))
+                                                  : ImVec2(Theme::Scaled(40.0f), Theme::Scaled(40.0f));
         const auto spacing = Theme::Scaled(4.0f);
         const auto label_width = Theme::Scaled(48.0f);
         const auto width = ImGui::GetContentRegionAvail().x;

@@ -34,6 +34,41 @@ namespace
 
     /* The files on the wiki */
     const std::map<std::string_view, std::string_view> ART_FILES = {
+        /* fractals and raid wings */
+        {"Aetherblade", "Aetherblade_Fractal.jpg"},
+        {"Aquatic Ruins", "Aquatic_Ruins_Fractal.jpg"},
+        {"Captain Mai Trin Boss", "Captain_Mai_Trin_Boss_Instance.jpg"},
+        {"Chaos", "Chaos_Isles_Fractal_screenshot_1.jpg"},
+        {"Cliffside", "Cliffside_Fractal.jpg"},
+        {"Deepstone", "Deepstone_Fractal.jpg"},
+        {"Kinfall", "Absolution_screenshot_03.jpg"},
+        {"Lonely Tower", "Lonely_Tower_Fractal_map.jpg"},
+        {"Molten Boss", "Molten_Boss_Fractal.jpg"},
+        {"Molten Furnace", "Molten_Furnace_Fractal.jpg"},
+        {"Nightmare", "Nightmare_Fractal.jpg"},
+        {"Shattered Observatory", "Shattered_Observatory_Fractal.jpg"},
+        {"Silent Surf", "Silent_Surf.jpg"},
+        {"Siren's Reef", "All_or_Nothing_screenshot_6.jpg"},
+        {"Snowblind", "Snowblind_Fractal.jpg"},
+        {"Solid Ocean", "Solid_Ocean_Fractal.jpg"},
+        {"Solitary Throne", "Solitary_Throne_Fractal.jpg"},
+        {"Sunqua Peak", "Sunqua_Peak_screenshot_1.jpg"},
+        {"Swampland", "Swampland_Fractal.jpg"},
+        {"Thaumanova Reactor", "Thaumanova_Reactor_Fractal.jpg"},
+        {"Twilight Oasis", "Twilight_Oasis_Fractal.jpg"},
+        {"Uncategorized", "Uncategorized_Fractal.jpg"},
+        {"Underground Facility", "Underground_Facility_Fractal.jpg"},
+        {"Urban Battleground", "Urban_Battleground_Fractal.jpg"},
+        {"Volcanic", "Volcanic_Fractal.jpg"},
+        {"Spirit Vale", "Spirit_Vale_loading_screen.jpg"},
+        {"Salvation Pass", "Salvation_Pass.jpg"},
+        {"Stronghold of the Faithful", "Stronghold_of_the_Faithful_loading_screen.jpg"},
+        {"Bastion of the Penitent", "Bastion_of_the_Penitent_loading_screen.jpg"},
+        {"Hall of Chains", "Hall_of_Chains_loading_screen.jpg"},
+        {"Mythwright Gambit", "Mythwright_Gambit_loading_screen.jpg"},
+        {"The Key of Ahdashim", "The_Key_of_Ahdashim_loading_screen.jpg"},
+        {"Mount Balrior", "Mount_Balrior.jpg"},
+        /* bosses */
         {"Shiverpeaks Pass", "Icebrood_Construct_(partially_buried).jpg"},
         {"Voice and Claw of the Fallen", "Voice_of_the_Fallen.jpg"},
         {"Fraenir of Jormag", "Fraenir_of_Jormag_(NPC).jpg"},
@@ -158,7 +193,7 @@ namespace
     {
         constexpr auto RADIUS = 14.0f;
         PaintClipped(graphics, card, RADIUS, [&]
-                      {
+                     {
                           draw_art(graphics, painter, boss, card);
                           const auto fade = Gdiplus::RectF(card.X, card.GetBottom() - 130.0f, card.Width, 130.0f);
                           FillGradient(graphics, fade, Gdiplus::Color(0, 10, 11, 16), Gdiplus::Color(250, 10, 11, 16), Gdiplus::LinearGradientModeVertical); });
@@ -201,7 +236,7 @@ namespace
         const auto fill = Gdiplus::Color(255, 31, 34, 44);
         painter.Panel(tile, RADIUS, fill, fill);
         PaintClipped(graphics, tile, RADIUS, [&]
-                      {
+                     {
                           const auto art = Gdiplus::RectF(tile.X, tile.Y, ART_WIDTH, tile.Height);
                           draw_art(graphics, painter, boss, art);
                           FillGradient(graphics, Gdiplus::RectF(art.X + art.Width * 0.5f, art.Y, art.Width * 0.5f + 1.0f, art.Height),
@@ -301,7 +336,7 @@ namespace
         constexpr auto RADIUS = 10.0f;
         constexpr auto ICON_SIZE = 40.0f;
         PaintClipped(graphics, rect, RADIUS, [&]
-                      { FillGradient(graphics, rect, Shade(player.color, 0.32f), Gdiplus::Color(255, 31, 34, 44), Gdiplus::LinearGradientModeHorizontal); });
+                     { FillGradient(graphics, rect, Shade(player.color, 0.32f), Gdiplus::Color(255, 31, 34, 44), Gdiplus::LinearGradientModeHorizontal); });
         painter.Panel(rect, RADIUS, Gdiplus::Color(0, 0, 0, 0), Shade(player.color, 0.55f));
         painter.Icon(player.icon, Gdiplus::RectF(rect.X + 8.0f, rect.Y + (rect.Height - ICON_SIZE) * 0.5f, ICON_SIZE, ICON_SIZE));
         const auto text_x = rect.X + ICON_SIZE + 18.0f;
@@ -318,7 +353,7 @@ namespace
         const auto icon_size = rect.Height - 44.0f;
         const auto icon = Gdiplus::RectF(rect.X + 24.0f, rect.Y + 22.0f, icon_size, icon_size);
         PaintClipped(graphics, rect, RADIUS, [&]
-                      {
+                     {
                           FillGradient(graphics, rect, Shade(player.color, 0.30f), Shade(player.color, 0.10f), Gdiplus::LinearGradientModeHorizontal);
                           auto glow_rect = icon;
                           glow_rect.Inflate(icon_size * 0.45f, icon_size * 0.45f);
@@ -356,7 +391,7 @@ namespace
 
         painter.Panel(card, CARD_RADIUS, BACKGROUND, BACKGROUND);
         PaintClipped(graphics, card, CARD_RADIUS, [&]
-                      {
+                     {
                           const auto art = Gdiplus::RectF(card.X, card.Y, ART_WIDTH, (std::min)(card.Height, MAX_ART_HEIGHT));
                           draw_art(graphics, painter, content.boss, art);
                           const auto side = Gdiplus::RectF(art.X + art.Width * 0.55f, art.Y, art.Width * 0.45f + 1.0f, art.Height);
