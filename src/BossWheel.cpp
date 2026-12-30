@@ -412,7 +412,7 @@ namespace
 
     /* After a reroll the previous card stays until the new one is there.
        With the height of a row, the card is in the middle of it. */
-    void render_card(const std::vector<BossWheel::Player> &players, const float width, const float row_height)
+    void render_card(const std::vector<BossWheel::Player> &players, const float width)
     {
         BossPictures::Roll content;
         if (is_card_outdated && !is_rolling() && collect_result(players, content))
@@ -429,8 +429,6 @@ namespace
         const auto is_loaded = texture != nullptr && texture->Resource != nullptr && texture->Width != 0;
         const auto card_width = (std::min)(width, Theme::Scaled(640.0f));
         const auto card_height = is_loaded ? card_width * static_cast<float>(texture->Height) / static_cast<float>(texture->Width) : 0.0f;
-        if (is_loaded && row_height > 0.0f)
-            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (std::max)(0.0f, (row_height - ImGui::GetFrameHeightWithSpacing() - card_height) * 0.5f));
 
         /* also without a card, the text can be copied before the pictures are loaded */
         render_copy_buttons(players, width);
@@ -982,23 +980,21 @@ void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const
 
     ImGui::Spacing();
 
-    /* the squad is next to the wheels if there is enough space */
     const auto available_width = ImGui::GetContentRegionAvail().x;
-    const auto squad_beside = is_squad_shown && available_width >= Theme::Scaled(Settings::WheelRoles ? 1170.0f : 1010.0f);
-    const auto squad_width = squad_beside ? (std::max)(available_width * 0.3f, Theme::Scaled(Settings::WheelRoles ? 682.0f : 478.0f)) : (std::min)(available_width, Theme::Scaled(Settings::WheelRoles ? 700.0f : 500.0f));
-    const auto wheels_width = squad_beside ? available_width - squad_width - ImGui::GetStyle().ItemSpacing.x : available_width;
     /* the spin buttons are between the wheels */
     const auto buttons_width = (std::max)(button_width("Spin"), is_squad_shown ? button_width(squad_spin_label(players.size()).c_str()) : 0.0f);
     const auto middle_width = buttons_width + ImGui::GetStyle().ItemSpacing.x * 2.0f;
-    /* if there is enough space, the card is in the row of the wheels, with what they do not need */
-    const auto card_beside = wheels_width >= Theme::Scaled(1350.0f);
-    const auto card_width = std::clamp(wheels_width - middle_width - Theme::Scaled(MAX_RADIUS * 4.0f + 24.0f), Theme::Scaled(440.0f), Theme::Scaled(640.0f));
-    const auto wheel_area = card_beside ? wheels_width - card_width - ImGui::GetStyle().ItemSpacing.x : wheels_width;
-    const auto side_by_side = wheel_area >= Theme::Scaled(500.0f) + middle_width;
-    const auto wheel_space = side_by_side ? (wheel_area - middle_width) * 0.5f : wheel_area;
+    const auto min_wheels_width = Theme::Scaled(500.0f) + middle_width;
+    /* the squad is next to the wheels if they still fit side by side then */
+    const auto beside_width = (std::max)(available_width * 0.3f, Theme::Scaled(Settings::WheelRoles ? 682.0f : 478.0f));
+    const auto squad_beside = is_squad_shown && available_width - beside_width - ImGui::GetStyle().ItemSpacing.x >= min_wheels_width;
+    const auto squad_width = squad_beside ? beside_width : (std::min)(available_width, Theme::Scaled(Settings::WheelRoles ? 700.0f : 500.0f));
+    const auto wheels_width = squad_beside ? available_width - squad_width - ImGui::GetStyle().ItemSpacing.x : available_width;
+    const auto side_by_side = wheels_width >= min_wheels_width;
+    const auto wheel_space = side_by_side ? (wheels_width - middle_width) * 0.5f : wheels_width;
     const auto radius = (std::min)(wheel_space * 0.5f - Theme::Scaled(6.0f), Theme::Scaled(MAX_RADIUS));
     const auto start = ImGui::GetCursorPos();
-    const auto center_x = start.x + wheel_area * 0.5f;
+    const auto center_x = start.x + wheels_width * 0.5f;
     ImGui::SetCursorPosX(start.x + wheel_space * 0.5f - radius);
     boss_wheel.Draw(radius);
     if (side_by_side)
@@ -1006,31 +1002,30 @@ void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const
         const auto button_count = is_squad_shown ? 2.0f : 1.0f;
         const auto buttons_height = ImGui::GetFrameHeight() * button_count + ImGui::GetStyle().ItemSpacing.y * (button_count - 1.0f);
         /* the middle of a wheel is below the half of its pointer */
-        render_spin_buttons(bosses, players, is_squad_shown, center_x, start.y + radius * 1.054f - buttons_height * 0.5f, wheel_area - wheel_space - radius * 2.0f);
-        ImGui::SetCursorPos(ImVec2(start.x + wheel_area - wheel_space * 0.5f - radius, start.y));
+        render_spin_buttons(bosses, players, is_squad_shown, center_x, start.y + radius * 1.054f - buttons_height * 0.5f, wheels_width - wheel_space - radius * 2.0f);
+        ImGui::SetCursorPos(ImVec2(start.x + wheels_width - wheel_space * 0.5f - radius, start.y));
     }
     else
     {
-        render_spin_buttons(bosses, players, is_squad_shown, center_x, ImGui::GetCursorPosY(), wheel_area);
+        render_spin_buttons(bosses, players, is_squad_shown, center_x, ImGui::GetCursorPosY(), wheels_width);
         ImGui::SetCursorPosX(start.x + wheel_space * 0.5f - radius);
     }
     spec_wheel.Draw(radius);
     const auto row_end = ImGui::GetCursorPosY();
-    if (card_beside)
-        ImGui::SetCursorPos(ImVec2(start.x + wheel_area + ImGui::GetStyle().ItemSpacing.x, start.y));
-    else
-        ImGui::Spacing();
-    /* the group keeps the lines of the card below each other */
-    ImGui::BeginGroup();
-    render_card(players, card_beside ? card_width : wheels_width, card_beside ? row_end - start.y : 0.0f);
-    ImGui::EndGroup();
-
-    const auto wheels_end = (std::max)(row_end, ImGui::GetCursorPosY());
     if (squad_beside)
         ImGui::SetCursorPos(ImVec2(start.x + available_width - squad_width, start.y));
+    else
+        ImGui::Spacing();
     if (is_squad_shown)
         render_squad(players, squad_hint, squad_width);
 
-    content_height = (std::max)(wheels_end, ImGui::GetCursorPosY()) - content_start;
+    /* the card is below everything else, the group keeps its lines below each other */
+    ImGui::SetCursorPos(ImVec2(start.x, (std::max)(row_end, ImGui::GetCursorPosY())));
+    ImGui::Spacing();
+    ImGui::BeginGroup();
+    render_card(players, available_width);
+    ImGui::EndGroup();
+
+    content_height = ImGui::GetCursorPosY() - content_start;
     Theme::EndCard();
 }
