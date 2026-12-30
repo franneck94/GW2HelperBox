@@ -196,11 +196,11 @@ Shows public statistics from [GW2 Wingman](https://gw2wingman.nevermindcreations
 
 - **Squad picture:** in a squad, open **Squad** in the player list and click **Copy Squad Picture**. It has the boss and the rank of each player, for raids, strikes, or fractals as chosen for the Top 10.
 - **Player Cards:** one card each for raids, strikes, and fractals. Drag them or use the arrows, and click **Copy Picture** to share one. Click the card in the middle to see it large, and click again to close it.
-- **Boss:** choose the picture on your own cards in this list below them. "Most Kills" uses the boss that you killed most, without the bosses of wing 4.
+- **Boss:** choose the picture on your own cards in this list below them. "Most Kills" uses the boss that you killed most.
 
   ![Player card for raids with the Boss list and the Copy Picture button](docs/images/wingman_cards.png)
 
-- **Export Top 100:** saves the cards of the 100 best DPS and the 100 best boon DPS players as pictures, for a card game with 25 quartets. This takes some minutes. Each of the two groups has its own folder. The file "cards.json" in each folder has the data of each card.
+- **Export Top 100:** saves the cards of the 100 best DPS and the 100 best boon DPS players as pictures, for a card game with 25 quartets. This takes some minutes. The cards do not show bosses of wing 4. Each of the two groups has its own folder. The file "cards.json" in each folder has the data of each card.
 - **Refresh** loads the player and the Top 10 again.
 
 ### Fashion

@@ -277,7 +277,7 @@ void WingmanDeck::Update()
     }
 
     RaiderCard::Content content;
-    if (!WingmanCards::Collect(account, player, bosses, running->type, content))
+    if (!WingmanCards::Collect(account, player, bosses, running->type, content, true))
         return;
     if (content.spec.empty())
     {

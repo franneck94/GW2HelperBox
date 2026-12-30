@@ -122,18 +122,13 @@ namespace
         return chosen.empty() ? default_boss(account, type) : chosen;
     }
 
-    /* Of wing 4, which are not picked for their kills */
+    /* Of wing 4, which are not picked for their kills in the Top 100 export */
     constexpr auto WING_4_BOSSES = std::array{17194, 17172, 17188, 17154};
 
-    /* The boss with the most kills that is not taken yet, or with the most kills if all are taken. Wing 4 only counts
-       for players without any other kills. */
+    /* The boss with the most kills that is not taken yet, or with the most kills if all are taken */
     std::string most_killed_boss(const std::map<int, int> &kills, const std::set<std::string> &taken)
     {
         std::vector<std::pair<int, int>> bosses(kills.begin(), kills.end());
-        const auto is_wing_4 = [](const std::pair<int, int> &boss)
-        { return std::ranges::contains(WING_4_BOSSES, boss.first); };
-        if (!std::ranges::all_of(bosses, is_wing_4))
-            std::erase_if(bosses, is_wing_4);
         std::ranges::stable_sort(bosses, std::greater{}, &std::pair<int, int>::second);
         for (const auto &[boss_id, count] : bosses)
         {
@@ -423,7 +418,7 @@ namespace
     }
 }
 
-bool WingmanCards::Collect(const std::string &account, const Wingman::PlayerKills &player, const Wingman::Bosses &bosses, const WingmanContent::Content &type, RaiderCard::Content &content)
+bool WingmanCards::Collect(const std::string &account, const Wingman::PlayerKills &player, const Wingman::Bosses &bosses, const WingmanContent::Content &type, RaiderCard::Content &content, const bool is_deck)
 {
     const auto &ranks = Wingman::RanksOf(account);
     const auto &patch = Wingman::CurrentPatch();
@@ -456,7 +451,17 @@ bool WingmanCards::Collect(const std::string &account, const Wingman::PlayerKill
 
     auto boss = fixed_boss(account, type);
     if (boss.empty())
-        boss = most_killed_boss(kills, {});
+    {
+        auto picked = kills;
+        if (is_deck) // players without any other kills keep wing 4
+        {
+            const auto is_wing_4 = [](const auto &entry)
+            { return std::ranges::contains(WING_4_BOSSES, entry.first); };
+            if (!std::ranges::all_of(picked, is_wing_4))
+                std::erase_if(picked, is_wing_4);
+        }
+        boss = most_killed_boss(picked, {});
+    }
     return set_boss(boss, content) && is_complete;
 }
 
