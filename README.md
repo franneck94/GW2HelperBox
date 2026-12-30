@@ -115,7 +115,7 @@ Rolls a random boss and spec if you cannot decide what to play.
 
 1. Choose the bosses: raids, strikes by expansion, normal mode (NM) or challenge mode (CM), or only bosses that are still open this week.
 2. Click the spec icons to add or remove specs. A right-click changes all specs of the profession.
-3. Click **Spin**.
+3. Click **Spin for Me**. **Respin Boss** and **Respin Spec** roll only one of both again.
 
 ![Roulette tab with the boss wheel and the spec wheel](docs/images/roulette.png)
 
@@ -124,7 +124,7 @@ Rolls a random boss and spec if you cannot decide what to play.
 3. Roll for yourself.
 4. Roll for the whole squad.
 
-After a roll for the squad, the result is below the wheels:
+After a roll for the squad, the squad table is next to or below the wheels, and the result card is at the bottom:
 
 ![Result card and squad table after a roll for the squad](docs/images/roulette_squad.png)
 
@@ -136,6 +136,7 @@ After a roll for the squad, the result is below the wheels:
 
 Good to know:
 
+- Other players start without the base classes. Change it under **Can play**.
 - With **Boons** turned on, a role is rolled too: heal, boon DPS, or DPS.
 - In a party or squad, you can roll for everybody. Each subgroup gets quickness and alacrity.
 - You can add players by hand, choose the specs and the role of each player, and reroll a single player.

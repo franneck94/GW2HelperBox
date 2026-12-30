@@ -70,23 +70,33 @@ namespace
         return player.is_self ? "" : player.name;
     }
 
-    bool is_included(const Specialization &spec, const std::string &player)
+    bool is_base_class(const Specialization &spec)
+    {
+        return std::string_view{spec.name} == spec.profession;
+    }
+
+    /* Another player without an own choice plays no base class. */
+    const std::set<std::string> &excluded_specs(const std::string &player)
     {
         if (player.empty())
-            return !Settings::WheelExcludedSpecs.contains(spec.name);
+            return Settings::WheelExcludedSpecs;
+        static const auto base_classes = Professions::Specializations() | std::views::filter(is_base_class) | std::views::transform(&Specialization::name) | std::ranges::to<std::set<std::string>>();
         const auto excluded = Settings::WheelPlayerExcludedSpecs.find(player);
-        return excluded == Settings::WheelPlayerExcludedSpecs.end() || !excluded->second.contains(spec.name);
+        return excluded == Settings::WheelPlayerExcludedSpecs.end() ? base_classes : excluded->second;
+    }
+
+    bool is_included(const Specialization &spec, const std::string &player)
+    {
+        return !excluded_specs(player).contains(spec.name);
     }
 
     void set_included(const Specialization &spec, const std::string &player, const bool included)
     {
-        auto &excluded = player.empty() ? Settings::WheelExcludedSpecs : Settings::WheelPlayerExcludedSpecs[player];
+        auto &excluded = player.empty() ? Settings::WheelExcludedSpecs : Settings::WheelPlayerExcludedSpecs.try_emplace(player, excluded_specs(player)).first->second;
         if (included)
             excluded.erase(spec.name);
         else
             excluded.insert(spec.name);
-        if (!player.empty() && excluded.empty())
-            Settings::WheelPlayerExcludedSpecs.erase(player);
     }
 
     bool has_specs(const std::string &player)
@@ -204,7 +214,14 @@ namespace
         spec_wheel.SetEntries(std::move(entries));
     }
 
-    void spin_wheels(const std::vector<BossWheel::Boss> &bosses, const Specialization &spec)
+    void reset_card()
+    {
+        card_texture.clear();
+        is_card_outdated = true;
+        reset_copy();
+    }
+
+    void spin_boss(const std::vector<BossWheel::Boss> &bosses)
     {
         const auto index = boss_wheel.RandomIndex();
         boss_wheel.SpinTo(index, BOSS_SPIN_SECONDS);
@@ -212,16 +229,23 @@ namespace
         rolled_mode = roll_mode(rolled_boss);
         auto picture = BossPictures::Boss{rolled_boss.name};
         BossPictures::LoadArt(picture); // it takes a while the first time, so it starts during the spin
+        reset_card();
+    }
 
+    void spin_spec(const Specialization &spec)
+    {
         update_spec_wheel();
         const auto specs = specs_of(wheel_player);
         spec_wheel.SpinTo(static_cast<size_t>(std::ranges::find(specs, &spec) - specs.begin()), SPEC_SPIN_SECONDS);
+    }
+
+    void spin_wheels(const std::vector<BossWheel::Boss> &bosses, const Specialization &spec)
+    {
+        spin_boss(bosses);
+        spin_spec(spec);
         solo_result.reset();
         squad_results.clear();
         role_problems.clear();
-        card_texture.clear();
-        is_card_outdated = true;
-        reset_copy();
     }
 
     void spin_for_one(const std::vector<BossWheel::Boss> &bosses)
@@ -297,6 +321,37 @@ namespace
     std::string boss_text()
     {
         return rolled_mode.empty() ? rolled_boss.name : rolled_boss.name + " " + rolled_mode;
+    }
+
+    /* The one whose specs are on the wheel gets another one, the boss stays. */
+    void respin_spec(const std::vector<BossWheel::Player> &players)
+    {
+        if (solo_result.has_value())
+        {
+            auto specs = specs_of("");
+            if (specs.size() > 1)
+                std::erase(specs, solo_result->spec);
+            if (specs.empty())
+                return;
+            const auto *spec = draw_specs({specs}).front();
+            spin_spec(*spec);
+            solo_result = Result{spec, ImGui::GetTime() + SPEC_SPIN_SECONDS};
+            if (Settings::WheelRoles)
+                solo_result->role = SquadRoles::Assignment{SquadRoles::DrawSlot(*spec, random_engine)};
+            reset_card();
+            return;
+        }
+
+        const auto player = std::ranges::find(players, wheel_player, selection_name);
+        if (player == players.end() || !squad_results.contains(player->name) || !has_specs(wheel_player))
+            return;
+        reroll_player(*player);
+        auto &result = squad_results[player->name];
+        const auto specs = specs_of(wheel_player);
+        if (std::ranges::find(specs, result.spec) == specs.end())
+            return;
+        spin_spec(*result.spec);
+        result.reveal_time = ImGui::GetTime() + SPEC_SPIN_SECONDS;
     }
 
     struct Row
@@ -584,8 +639,6 @@ namespace
     /* Ticked if all of them are on the wheel */
     void render_base_class_filter()
     {
-        const auto is_base_class = [](const Specialization &spec)
-        { return std::string_view{spec.name} == spec.profession; };
         auto base_classes = Professions::Specializations() | std::views::filter(is_base_class);
         auto included = std::ranges::all_of(base_classes, [](const Specialization &spec)
                                             { return is_included(spec, ""); });
@@ -793,8 +846,8 @@ namespace
         { ImGui::SetCursorPosX(center_x - item_width * 0.5f); };
 
         ImGui::SetCursorPosY(top);
-        center_next_item(button_width("Spin"));
-        if (Theme::Button("Spin") && can_spin && has_specs(""))
+        center_next_item(button_width("Spin for Me"));
+        if (Theme::Button("Spin for Me") && can_spin && has_specs(""))
             spin_for_one(bosses);
         if (is_squad_shown)
         {
@@ -803,6 +856,13 @@ namespace
             if (Theme::Button(squad_label.c_str()) && can_spin && have_all_specs && !players.empty())
                 spin_for_squad(bosses, players);
         }
+        const auto has_rolled = !rolled_boss.name.empty() && !is_rolling();
+        center_next_item(button_width("Respin Boss"));
+        if (Theme::Button("Respin Boss") && has_rolled && can_spin)
+            spin_boss(bosses);
+        center_next_item(button_width("Respin Spec"));
+        if (Theme::Button("Respin Spec") && has_rolled)
+            respin_spec(players);
 
         const auto *hint = "";
         if (is_rolling())
@@ -982,7 +1042,7 @@ void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const
 
     const auto available_width = ImGui::GetContentRegionAvail().x;
     /* the spin buttons are between the wheels */
-    const auto buttons_width = (std::max)(button_width("Spin"), is_squad_shown ? button_width(squad_spin_label(players.size()).c_str()) : 0.0f);
+    const auto buttons_width = (std::max)({button_width("Spin for Me"), button_width("Respin Boss"), button_width("Respin Spec"), is_squad_shown ? button_width(squad_spin_label(players.size()).c_str()) : 0.0f});
     const auto middle_width = buttons_width + ImGui::GetStyle().ItemSpacing.x * 2.0f;
     const auto min_wheels_width = Theme::Scaled(500.0f) + middle_width;
     /* the squad is next to the wheels if they still fit side by side then */
@@ -999,7 +1059,7 @@ void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const
     boss_wheel.Draw(radius);
     if (side_by_side)
     {
-        const auto button_count = is_squad_shown ? 2.0f : 1.0f;
+        const auto button_count = is_squad_shown ? 4.0f : 3.0f;
         const auto buttons_height = ImGui::GetFrameHeight() * button_count + ImGui::GetStyle().ItemSpacing.y * (button_count - 1.0f);
         /* the middle of a wheel is below the half of its pointer */
         render_spin_buttons(bosses, players, is_squad_shown, center_x, start.y + radius * 1.054f - buttons_height * 0.5f, wheels_width - wheel_space - radius * 2.0f);
@@ -1015,7 +1075,10 @@ void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const
     if (squad_beside)
         ImGui::SetCursorPos(ImVec2(start.x + available_width - squad_width, start.y));
     else
+    {
         ImGui::Spacing();
+        ImGui::SetCursorPosX(start.x + (available_width - squad_width) * 0.5f);
+    }
     if (is_squad_shown)
         render_squad(players, squad_hint, squad_width);
 

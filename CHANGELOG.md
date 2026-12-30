@@ -8,10 +8,18 @@ Changes of GW2 HelperBox++, `GW2HB.dll`.
 2. Replace `GW2HB.dll` in the folder XXX\GW2\addons with the new one.
 3. Start the game. Your settings stay.
 
+## 2.1.0
+
+- Roulette: roles are saved for all accounts.
+- Roulette: other players start without the base classes.
+- Roulette: in a narrow window, the wheels stay next to each other with the squad table centered below.
+- Roulette: the result card is always at the bottom.
+- Roulette: Evoker can no longer be rolled as Quick Heal.
+
 ## 2.0.0
 
 - There is only one version now, `GW2HB.dll`: delete `GW2HelperBoxPublic.dll`, and move the files from `addons\GW2HelperBoxPublic` to `addons\GW2HB` to keep your settings.
-- Plugins: DLLs next to `GW2HB.dll` add more, like the tab Squad Notes.
+- Plugins: DLLs next to `GW2HB.dll` add more tabs.
 - Settings: turn plugins off or on, and add others from a drop-down of the DLLs in the addons folder.
 - Popups: an X in the top right corner closes them.
 - New tab Raid Timer: times your raid and strike fights and keeps your best times per boss and wing. Needs the RealTime API addon.
