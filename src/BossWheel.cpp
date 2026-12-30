@@ -58,7 +58,7 @@ namespace
     std::optional<Result> solo_result;
     std::map<std::string, Result> squad_results; // by player
     std::vector<std::string> role_problems;
-    std::vector<std::string> added_players;      // by hand
+    std::vector<std::string> added_players; // by hand
     bool is_image_requested = false;
     bool is_card_outdated = false;
     std::string card_texture; // the same picture as for the clipboard, empty before the first result
@@ -249,7 +249,7 @@ namespace
         {
             const auto selection = selection_name(player);
             choices.push_back(specs_of(selection));
-            members.push_back(SquadRoles::Member{player.name, player.subgroup, wish_of(selection).slot, choices.back()});
+            members.push_back(SquadRoles::Member{player.name, player.subgroup, wish_of(player.name).slot, choices.back()});
         }
         const auto plan = Settings::WheelRoles ? SquadRoles::Draw(members, random_engine) : SquadRoles::Plan{};
         for (size_t index = 0; index < plan.assignments.size(); ++index)
@@ -694,7 +694,9 @@ namespace
         const auto is_all = specs.size() == Professions::Specializations().size();
         const auto position = ImGui::GetCursorScreenPos();
         ImGui::SetNextItemWidth(-FLT_MIN);
-        if (Theme::BeginCombo("##Specs", is_all ? "All" : specs.empty() ? "None" : "", ImGuiComboFlags_HeightLargest))
+        if (Theme::BeginCombo("##Specs", is_all ? "All" : specs.empty() ? "None"
+                                                                        : "",
+                              ImGuiComboFlags_HeightLargest))
         {
             render_player_choices(player.name, selection);
             ImGui::EndCombo();
@@ -729,7 +731,7 @@ namespace
     void render_role_choice(const BossWheel::Player &player)
     {
         const auto selection = selection_name(player);
-        const auto &chosen = wish_of(selection);
+        const auto &chosen = wish_of(player.name);
         const auto is_any = chosen.slot.role == SquadRoles::Role::Any;
         const auto can_play = [specs = specs_of(selection)](const SquadRoles::Wish &wish)
         { return std::ranges::any_of(specs, [&wish](const Specialization *spec)
@@ -762,9 +764,9 @@ namespace
             if (!is_clicked)
                 continue;
             if (wish.slot.role == SquadRoles::Role::Any)
-                Settings::WheelPlayerRoles.erase(selection);
+                Settings::WheelPlayerRoles.erase(player.name);
             else
-                Settings::WheelPlayerRoles[selection] = wish.name;
+                Settings::WheelPlayerRoles[player.name] = wish.name;
             Settings::Save(Globals::SettingsPath);
         }
         ImGui::EndCombo();
@@ -957,6 +959,17 @@ void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const
             boss_entries.push_back(Wheel::Entry{boss.name, boss.IsStrike() ? STRIKE_COLOR : RAID_COLOR});
     }
     boss_wheel.SetEntries(std::move(boss_entries));
+
+    /* older versions saved the own role with an empty name */
+    if (!own_account.empty())
+    {
+        if (auto role = Settings::WheelPlayerRoles.extract(""); !role.empty())
+        {
+            role.key() = own_account;
+            Settings::WheelPlayerRoles.insert(std::move(role));
+            Settings::Save(Globals::SettingsPath);
+        }
+    }
 
     auto players = squad;
     /* somebody who was added by hand can join later */

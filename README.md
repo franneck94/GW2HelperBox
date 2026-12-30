@@ -31,10 +31,6 @@ To update, close the game and replace the DLL. Your settings stay.
 
 If you used `GW2HelperBoxPublic.dll`: delete it, and move the files from `addons\GW2HelperBoxPublic` to `addons\GW2HB` to keep your settings. A keybind has to be set again.
 
-### Plugins
-
-Plugins add more to the addon, like the tab [Squad Notes](https://github.com/franneck94/GW2_SquadNotes). Put their DLL into the `addons` folder, next to `GW2HB.dll`. They do not show up in the addon list of Nexus. DLLs named `GW2HB_*.dll` are loaded on their own, add others in **Settings > Plugins**.
-
 ## Open the window
 
 - Click the GW2 HelperBox++ icon in the Nexus quick access bar at the top of the screen.
@@ -257,8 +253,6 @@ GW2 HelperBox++ is a fan project and not made or supported by ArenaNet. You use 
 ## Building
 
 The code that is shared with GW2 TraderBox is in the submodule [common](https://github.com/franneck94/GW2_AddonCommon). Get all of them with `git submodule update --init`.
-
-The Squad Notes plugin is only built if the repository `GW2_SquadNotes` is next to this one.
 
 ## Contributing
 

@@ -63,7 +63,7 @@ namespace Settings
     extern std::map<std::string, std::map<std::string, std::vector<std::string>>> TierLists; // names by tier, by kind of the list
     extern std::map<std::string, std::string> TierListHeaders;                               // custom ones by kind of the list
     extern bool WheelRoles;
-    extern std::map<std::string, std::string> WheelPlayerRoles; // a name of SquadRoles::WISHES, the own name is empty
+    extern std::map<std::string, std::string> WheelPlayerRoles; // a name of SquadRoles::WISHES, by account
     extern std::set<std::string> DisabledPlugins;               // file names, all others are loaded
     extern std::set<std::string> AddedPlugins;                  // file names not named GW2HB_*, chosen by the user
     extern std::map<std::string, int> RaidBestTimes;            // in milliseconds, by boss or wing
