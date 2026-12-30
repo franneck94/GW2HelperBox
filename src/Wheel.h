@@ -22,11 +22,11 @@ public:
     void SetEntries(std::vector<Entry> new_entries);
 
     bool IsEmpty() const { return entries.empty(); }
+    size_t Size() const { return entries.size(); }
     bool IsSpinning() const { return winner.has_value() && ImGui::GetTime() < start_time + duration; }
     /* nullptr until it has stopped */
     const Entry *Result() const { return winner.has_value() && !IsSpinning() ? &entries[*winner] : nullptr; }
 
-    size_t RandomIndex() const;
     const std::string &NameOf(const size_t index) const { return entries[index].name; }
 
     void SpinTo(size_t index, double seconds);

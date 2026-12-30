@@ -12,6 +12,7 @@ const char *FONT_SIZE_PERCENT = "FontSizePercent";
 const char *API_KEY = "APIKey";
 const char *SHOW_API_KEYS = "ShowAPIKeys";
 const char *SHOW_LOG_POPUPS = "ShowLogPopups";
+const char *SHOW_BEST_DIFFERENCE = "ShowBestDifference";
 const char *POPUP_SECONDS = "PopupSeconds";
 const char *START_TAB = "StartTab";
 const char *LAST_TAB = "LastTab";
@@ -45,6 +46,10 @@ const char *TIER_LISTS = "TierLists";
 const char *RAID_BEST_TIMES = "RaidBestTimes";
 const char *TIER_LIST_HEADERS = "TierListHeaders";
 const char *WHEEL_PLAYER_ROLES = "WheelPlayerRoles";
+const char *WHEEL_NO_REPEATS = "WheelNoRepeats";
+const char *WHEEL_RECENT_BOSSES = "WheelRecentBosses";
+const char *WHEEL_RECENT_SPECS = "WheelRecentSpecs";
+const char *WHEEL_HISTORY = "WheelHistory";
 const char *DISABLED_PLUGINS = "DisabledPlugins";
 const char *ADDED_PLUGINS = "AddedPlugins";
 const char *FINISHED_COLLECTIONS = "FinishedCollections";
@@ -99,6 +104,8 @@ namespace Settings
             Settings[START_TAB].get_to<std::string>(StartTab);
         if (!Settings[LAST_TAB].is_null())
             Settings[LAST_TAB].get_to<std::string>(LastTab);
+        if (!Settings[SHOW_BEST_DIFFERENCE].is_null())
+            Settings[SHOW_BEST_DIFFERENCE].get_to<bool>(ShowBestDifference);
         if (!Settings[SHOW_LOG_POPUPS].is_null())
             Settings[SHOW_LOG_POPUPS].get_to<bool>(ShowLogPopups);
         if (!Settings[HIDE_NOTIFICATIONS_IN_COMBAT].is_null())
@@ -160,6 +167,14 @@ namespace Settings
             Settings[WHEEL_ROLES].get_to<bool>(WheelRoles);
         if (!Settings[WHEEL_PLAYER_ROLES].is_null())
             Settings[WHEEL_PLAYER_ROLES].get_to<std::map<std::string, std::string>>(WheelPlayerRoles);
+        if (!Settings[WHEEL_NO_REPEATS].is_null())
+            Settings[WHEEL_NO_REPEATS].get_to<bool>(WheelNoRepeats);
+        if (!Settings[WHEEL_RECENT_BOSSES].is_null())
+            Settings[WHEEL_RECENT_BOSSES].get_to(WheelRecentBosses);
+        if (!Settings[WHEEL_RECENT_SPECS].is_null())
+            Settings[WHEEL_RECENT_SPECS].get_to(WheelRecentSpecs);
+        if (!Settings[WHEEL_HISTORY].is_null())
+            Settings[WHEEL_HISTORY].get_to<std::vector<std::string>>(WheelHistory);
         if (!Settings[DISABLED_PLUGINS].is_null())
             Settings[DISABLED_PLUGINS].get_to<std::set<std::string>>(DisabledPlugins);
         if (!Settings[ADDED_PLUGINS].is_null())
@@ -194,6 +209,7 @@ namespace Settings
             Settings[API_KEY] = APIKey;
             Settings[SHOW_API_KEYS] = ShowAPIKeys;
             Settings[SHOW_LOG_POPUPS] = ShowLogPopups;
+            Settings[SHOW_BEST_DIFFERENCE] = ShowBestDifference;
             Settings[POPUP_SECONDS] = PopupSeconds;
             Settings[START_TAB] = StartTab;
             Settings[LAST_TAB] = LastTab;
@@ -225,6 +241,10 @@ namespace Settings
             Settings[TIER_LISTS] = TierLists;
             Settings[TIER_LIST_HEADERS] = TierListHeaders;
             Settings[WHEEL_PLAYER_ROLES] = WheelPlayerRoles;
+            Settings[WHEEL_NO_REPEATS] = WheelNoRepeats;
+            Settings[WHEEL_RECENT_BOSSES] = WheelRecentBosses;
+            Settings[WHEEL_RECENT_SPECS] = WheelRecentSpecs;
+            Settings[WHEEL_HISTORY] = WheelHistory;
             Settings[DISABLED_PLUGINS] = DisabledPlugins;
             Settings[ADDED_PLUGINS] = AddedPlugins;
             Settings[RAID_BEST_TIMES] = RaidBestTimes;
@@ -256,6 +276,7 @@ namespace Settings
     std::string APIKey;
     bool ShowAPIKeys = false;
     bool ShowLogPopups = true;
+    bool ShowBestDifference = false;
     int PopupSeconds = 10;
     std::string StartTab;
     std::string LastTab;
@@ -287,6 +308,10 @@ namespace Settings
     std::map<std::string, std::string> TierListHeaders;
     bool WheelRoles = true;
     std::map<std::string, std::string> WheelPlayerRoles;
+    bool WheelNoRepeats = false;
+    std::map<std::string, std::int64_t> WheelRecentBosses;
+    std::map<std::string, std::map<std::string, std::int64_t>> WheelRecentSpecs;
+    std::vector<std::string> WheelHistory;
     std::set<std::string> DisabledPlugins;
     std::set<std::string> AddedPlugins;
     std::map<std::string, int> RaidBestTimes;

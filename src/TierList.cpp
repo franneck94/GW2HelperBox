@@ -17,6 +17,7 @@
 #include "SkinPictures.h"
 #include "Theme.h"
 #include "TierList.h"
+#include "TierText.h"
 #include "Wingman.h"
 #include "WingmanContent.h"
 
@@ -54,7 +55,8 @@ namespace
     char search[64]; // only for the ones that are not ranked yet
     bool is_image_requested = false;
     const char *copy_status = "";
-    std::string last_tier; // for shift-click
+    std::string last_tier;                  // for shift-click
+    std::map<std::string, Ranking> friends; // pasted lists to compare with, by kind of the list
 
     /* Fills all rows of a tier about evenly, without needing more rows */
     int columns(const size_t count, const int max)
@@ -215,7 +217,18 @@ namespace
         return !png.empty() && Picture::CopyToClipboard(png);
     }
 
-    void render_tier(const Tier &tier, const std::vector<std::string> &names, std::optional<Move> &move)
+    std::string tier_of(const Ranking &ranking, const std::string &name)
+    {
+        for (const auto &[tier, names] : ranking)
+        {
+            if (std::ranges::contains(names, name))
+                return tier;
+        }
+        return "not ranked";
+    }
+
+    /* A list with own ranking is the one of somebody else and cannot be changed. */
+    void render_tier(const Tier &tier, const std::vector<std::string> &names, std::optional<Move> &move, const Ranking *own = nullptr)
     {
         const auto tile = is_bosses    ? ImVec2(Theme::Scaled(56.0f), Theme::Scaled(71.0f))
                           : is_players ? ImVec2(Theme::Scaled(104.0f), Theme::Scaled(40.0f))
@@ -238,7 +251,8 @@ namespace
 
         /* the whole row takes drops, a tile in it has priority as it is smaller */
         ImGui::Dummy(ImVec2(width, height));
-        accept_drop(move, tier.name, "");
+        if (own == nullptr)
+            accept_drop(move, tier.name, "");
 
         for (size_t index = 0; index < names.size(); ++index)
         {
@@ -248,6 +262,14 @@ namespace
             ImGui::PushID(name.c_str());
             draw_tile(name, position, tile);
             ImGui::SetCursorScreenPos(position);
+            if (own != nullptr)
+            {
+                ImGui::InvisibleButton("##Tile", tile);
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("%s\nYours: %s", name.c_str(), tier_of(*own, name).c_str());
+                ImGui::PopID();
+                continue;
+            }
             if (ImGui::InvisibleButton("##Tile", tile) && ImGui::GetIO().KeyShift && !last_tier.empty() && last_tier != tier.name)
                 move = Move{name, last_tier, ""};
             if (ImGui::IsItemHovered())
@@ -353,6 +375,25 @@ void TierList::Render(const std::vector<std::string> &bosses)
         }
     }
     ImGui::SameLine();
+    if (Theme::Button("Compare"))
+    {
+        const auto *clipboard = ImGui::GetClipboardText();
+        auto pasted = TierText::Parse(clipboard != nullptr ? clipboard : "");
+        for (auto &[tier, names] : pasted)
+        {
+            std::erase_if(names, [&all](const std::string &name)
+                          { return is_players ? name.rfind('.') == std::string::npos : !std::ranges::contains(all, name); });
+        }
+        std::erase_if(pasted, [](const auto &entry)
+                      { return entry.second.empty(); });
+        copy_status = pasted.empty() ? "No fitting list in the clipboard." : "";
+        is_image_requested = false;
+        if (!pasted.empty())
+            friends[title] = std::move(pasted);
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Shows the list that a friend copied with Copy Text, below yours.");
+    ImGui::SameLine();
     if (Theme::Button("Reset"))
     {
         ranking.clear();
@@ -396,6 +437,26 @@ void TierList::Render(const std::vector<std::string> &bosses)
         }
         else
             render_tier(tier, ranking[tier.name], move);
+    }
+    if (const auto other = friends.find(title); other != friends.end())
+    {
+        ImGui::Separator();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(Theme::AccentColor(), "Friend's list");
+        ImGui::SameLine();
+        const auto is_closed = Theme::Button("Close");
+        ImGui::PushID("Friend");
+        for (const auto &tier : TIERS)
+        {
+            if (tier.name[0] == '\0')
+                continue;
+            ImGui::PushID(tier.name);
+            render_tier(tier, other->second[tier.name], move, &ranking);
+            ImGui::PopID();
+        }
+        ImGui::PopID();
+        if (is_closed)
+            friends.erase(other);
     }
     if (move.has_value())
         apply(ranking, *move);

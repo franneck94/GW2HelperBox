@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 
 /* Finds the start and the end of boss fights. Times are in milliseconds. */
@@ -35,6 +36,22 @@ struct FightTracker
             current->is_kill = true;
             current->end = now;
         }
+    }
+
+    /* The index of the log that ended with the fight, the clocks of the uploader and of this computer can differ a bit */
+    static std::optional<std::size_t> Closest(const std::span<const std::int64_t> ends, const std::int64_t end)
+    {
+        std::optional<std::size_t> closest;
+        auto best = std::int64_t{121}; // seconds
+        for (std::size_t index = 0; index < ends.size(); ++index)
+        {
+            if (const auto distance = ends[index] < end ? end - ends[index] : ends[index] - end; distance < best)
+            {
+                best = distance;
+                closest = index;
+            }
+        }
+        return closest;
     }
 
     /* Returns the fight once it is over. */

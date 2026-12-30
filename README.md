@@ -139,6 +139,8 @@ Good to know:
 - Other players start without the base classes. Change it under **Can play**.
 - With **Boons** turned on, a role is rolled too: heal, boon DPS, or DPS.
 - In a party or squad, you can roll for everybody. Each subgroup gets quickness and alacrity.
+- **No repeats** leaves out the bosses and specs of the last 2 hours, unless nothing else is left.
+- **History of rolls** below the card lists your last 30 rolls.
 - You can add players by hand, choose the specs and the role of each player, and reroll a single player.
 - **Copy Image** and **Copy Text** share the result. A double-click on the result card copies the image, too.
 
@@ -151,6 +153,7 @@ Rank the specs, the bosses, or the best players of Wingman in the tiers S to D.
 - Type in **Search a name** to find one among those that are not ranked yet.
 - Shift-click an icon to put it into the tier that you used last.
 - Type in the field below the buttons to set your own header title. Leave it empty for the default one.
+- **Compare** shows the list that a friend copied with **Copy Text** below yours. Hover an icon to see your tier for it.
 - **Copy Image** and **Copy Text** share the list, **Reset** empties it. Both lists are saved.
 
 ### Raid Timer
@@ -159,6 +162,8 @@ Times your fights in raids and strikes. It needs the **RealTime API** addon.
 
 - The timer starts and stops with your combat. A detected death of the boss counts as a kill.
 - If a kill or the boss was not detected, choose the boss and click **Mark as Kill**.
+- Turn on **Show the Difference to Your Best Time After a Kill** in the settings to see it as a popup and in the fight list.
+- **Copy Session Image** shares the kills, wipes and fight times since you started the game, with your spec and DPS from Wingman for uploaded logs.
 - Best times are saved per boss, and per wing if you kill all its bosses in one visit. Right-click a best to remove it.
 
 ### Wingman

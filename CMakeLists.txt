@@ -18,6 +18,7 @@ set(FIRST_PARTY_SOURCES
     "src/SquadRoles.cpp"
     "src/TierList.cpp"
     "src/FightTimer.cpp"
+    "src/SessionCard.cpp"
     "src/Wheel.cpp"
     "src/KillProof.cpp"
     "src/Wingman.cpp"

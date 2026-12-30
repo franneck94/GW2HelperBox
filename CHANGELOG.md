@@ -15,6 +15,10 @@ Changes of GW2 HelperBox++, `GW2HB.dll`.
 - Roulette: better alignign of UI elements
 - Roulette: "Spin" is now "Spin for Me", and "Respin" in the middle of a wheel spins only that wheel again.
 - Roulette: Evoker can no longer be rolled as Quick Heal.
+- Roulette: a history of the last 30 rolls, and "No repeats" leaves out bosses and specs of the last 2 hours.
+- Raid Timer: a new setting shows the difference to your best time after a kill, as a popup and in the fight list.
+- Raid Timer: "Copy Session Image" shares the kills, wipes, fight times and your Wingman logs of tonight.
+- Tier List: "Compare" shows the list that a friend copied with "Copy Text" below yours.
 
 ## 2.0.0
 

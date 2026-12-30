@@ -1,4 +1,7 @@
 #include <algorithm>
+#include <cstdint>
+#include <ctime>
+#include <iterator>
 #include <cfloat>
 #include <format>
 #include <functional>
@@ -63,6 +66,14 @@ namespace
     bool is_card_outdated = false;
     std::string card_texture; // the same picture as for the clipboard, empty before the first result
     const char *copy_status = "";
+    enum class Unsaved
+    {
+        Nothing,
+        NewRoll,
+        ChangedRoll // a respin or reroll of the last one
+    };
+    auto unsaved_roll = Unsaved::Nothing; // for the history, once everything is revealed
+    constexpr auto MAX_HISTORY = size_t{30};
 
     /* The own specs are the ones at the top, their name is empty. */
     std::string selection_name(const BossWheel::Player &player)
@@ -214,6 +225,40 @@ namespace
         spec_wheel.SetEntries(std::move(entries));
     }
 
+    /* Without repeats, what was rolled in the last 2 hours is left out, unless nothing else is left. */
+    constexpr auto NO_REPEAT_SECONDS = std::int64_t{2 * 60 * 60};
+
+    bool is_recent(const std::int64_t time)
+    {
+        return std::time(nullptr) - time < NO_REPEAT_SECONDS;
+    }
+
+    template <typename T, typename NameOf>
+    std::vector<T> without_recent(const std::vector<T> &candidates, const std::map<std::string, std::int64_t> &rolled, const NameOf name_of)
+    {
+        if (!Settings::WheelNoRepeats)
+            return candidates;
+        std::vector<T> left;
+        std::ranges::copy_if(candidates, std::back_inserter(left), [&](const T &candidate)
+                             {
+            const auto time = rolled.find(name_of(candidate));
+            return time == rolled.end() || !is_recent(time->second); });
+        return left.empty() ? candidates : left;
+    }
+
+    void mark_rolled(std::map<std::string, std::int64_t> &rolled, const std::string &name)
+    {
+        std::erase_if(rolled, [](const auto &entry)
+                      { return !is_recent(entry.second); });
+        rolled[name] = std::time(nullptr);
+    }
+
+    Specs fresh_specs(const Specs &specs, const std::string &player)
+    {
+        return without_recent(specs, Settings::WheelRecentSpecs[player], [](const Specialization *spec)
+                              { return std::string{spec->name}; });
+    }
+
     void reset_card()
     {
         card_texture.clear();
@@ -223,8 +268,14 @@ namespace
 
     void spin_boss(const std::vector<BossWheel::Boss> &bosses)
     {
-        const auto index = boss_wheel.RandomIndex();
+        std::vector<size_t> indices(boss_wheel.Size());
+        std::iota(indices.begin(), indices.end(), size_t{0});
+        indices = without_recent(indices, Settings::WheelRecentBosses, [](const size_t index)
+                                 { return boss_wheel.NameOf(index); });
+        const auto index = indices[std::uniform_int_distribution<size_t>{0, indices.size() - 1}(random_engine)];
+        mark_rolled(Settings::WheelRecentBosses, boss_wheel.NameOf(index));
         boss_wheel.SpinTo(index, BOSS_SPIN_SECONDS);
+        unsaved_roll = Unsaved::ChangedRoll;
         rolled_boss = *std::ranges::find(bosses, boss_wheel.NameOf(index), &BossWheel::Boss::name);
         rolled_mode = roll_mode(rolled_boss);
         auto picture = BossPictures::Boss{rolled_boss.name};
@@ -251,8 +302,10 @@ namespace
     void spin_for_one(const std::vector<BossWheel::Boss> &bosses)
     {
         wheel_player.clear();
-        const auto *spec = draw_specs({specs_of(wheel_player)}).front();
+        const auto *spec = draw_specs({fresh_specs(specs_of(wheel_player), wheel_player)}).front();
+        mark_rolled(Settings::WheelRecentSpecs[wheel_player], spec->name);
         spin_wheels(bosses, *spec);
+        unsaved_roll = Unsaved::NewRoll;
         solo_result = Result{spec, ImGui::GetTime() + SPEC_SPIN_SECONDS};
         if (Settings::WheelRoles)
             solo_result->role = SquadRoles::Assignment{SquadRoles::DrawSlot(*spec, random_engine)};
@@ -278,11 +331,16 @@ namespace
         const auto plan = Settings::WheelRoles ? SquadRoles::Draw(members, random_engine) : SquadRoles::Plan{};
         for (size_t index = 0; index < plan.assignments.size(); ++index)
             remove_other_roles(choices[index], plan.assignments[index].slot);
+        for (size_t index = 0; index < players.size(); ++index)
+            choices[index] = fresh_specs(choices[index], selection_name(players[index]));
         const auto specs = draw_specs(std::move(choices));
         const auto self = std::ranges::find(players, true, &BossWheel::Player::is_self);
         const auto wheel_index = self != players.end() ? static_cast<size_t>(self - players.begin()) : 0;
         wheel_player = selection_name(players[wheel_index]);
+        for (size_t index = 0; index < players.size(); ++index)
+            mark_rolled(Settings::WheelRecentSpecs[selection_name(players[index])], specs[index]->name);
         spin_wheels(bosses, *specs[wheel_index]);
+        unsaved_roll = Unsaved::NewRoll;
         role_problems = plan.problems;
 
         const auto now = ImGui::GetTime();
@@ -308,12 +366,15 @@ namespace
             remove_other_roles(specs, result.role->slot);
         if (specs.empty())
             return;
+        specs = fresh_specs(specs, selection_name(player));
         std::ranges::shuffle(specs, random_engine);
         std::ranges::stable_partition(specs, [previous = result.spec](const Specialization *spec)
                                       { return spec != previous; });
         std::ranges::stable_partition(specs, [&is_taken](const Specialization *spec)
                                       { return !is_taken(spec); });
         result = Result{specs.front(), ImGui::GetTime() + REROLL_SECONDS, result.role};
+        mark_rolled(Settings::WheelRecentSpecs[selection_name(player)], specs.front()->name);
+        unsaved_roll = Unsaved::ChangedRoll;
         is_card_outdated = true;
         reset_copy();
     }
@@ -333,7 +394,9 @@ namespace
                 std::erase(specs, solo_result->spec);
             if (specs.empty())
                 return;
-            const auto *spec = draw_specs({specs}).front();
+            const auto *spec = draw_specs({fresh_specs(specs, "")}).front();
+            mark_rolled(Settings::WheelRecentSpecs[""], spec->name);
+            unsaved_roll = Unsaved::ChangedRoll;
             spin_spec(*spec);
             solo_result = Result{spec, ImGui::GetTime() + SPEC_SPIN_SECONDS};
             if (Settings::WheelRoles)
@@ -400,6 +463,55 @@ namespace
             text += lines;
         }
         return text;
+    }
+
+    void save_to_history(const std::vector<BossWheel::Player> &players)
+    {
+        if (unsaved_roll == Unsaved::Nothing || is_rolling())
+            return;
+
+        const auto now = std::time(nullptr);
+        std::tm local{};
+        localtime_s(&local, &now);
+        char date[32] = {};
+        std::strftime(date, sizeof(date), "%d.%m. %H:%M", &local);
+
+        auto line = std::string{date} + "  " + boss_text();
+        auto separator = ": ";
+        const auto add = [&line, &separator](const std::string &name, const Result &result)
+        {
+            line += separator + (name.empty() ? "" : name + " ") + result.spec->name;
+            if (result.role.has_value())
+                line += std::string{" ("} + SquadRoles::NameOf(result.role->slot) + ")";
+            separator = ", ";
+        };
+        if (solo_result.has_value())
+            add("", *solo_result);
+        for (const auto &[player, result, subgroup] : squad_rows(players))
+            add(player->name, *result);
+
+        auto &history = Settings::WheelHistory;
+        if (unsaved_roll == Unsaved::ChangedRoll && !history.empty())
+            history.front() = line;
+        else
+            history.insert(history.begin(), line);
+        if (history.size() > MAX_HISTORY)
+            history.resize(MAX_HISTORY);
+        unsaved_roll = Unsaved::Nothing;
+        Settings::Save(Globals::SettingsPath);
+    }
+
+    void render_history()
+    {
+        if (Settings::WheelHistory.empty() || !ImGui::CollapsingHeader("History of rolls"))
+            return;
+        for (const auto &line : Settings::WheelHistory)
+            ImGui::TextWrapped("%s", line.c_str());
+        if (Theme::Button("Clear History"))
+        {
+            Settings::WheelHistory.clear();
+            Settings::Save(Globals::SettingsPath);
+        }
     }
 
     /* Returns false as long as the artwork or an icon is loading. */
@@ -571,6 +683,10 @@ namespace
         if (ImGui::GetItemRectMax().x + spacing + open_width <= line_end)
             ImGui::SameLine(0.0f, spacing);
         checkbox(open_label, Settings::WheelOpenBossesOnly);
+        ImGui::SameLine(0.0f, spacing);
+        checkbox("No repeats", Settings::WheelNoRepeats);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Bosses and specs of the last 2 hours do not come again, unless nothing else is left.\nThe specs count for each player.");
         if (Settings::WheelOpenBossesOnly && !done_hint.empty())
         {
             ImGui::SameLine(0.0f, spacing);
@@ -1090,6 +1206,9 @@ void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const
     ImGui::BeginGroup();
     render_card(players, available_width);
     ImGui::EndGroup();
+
+    save_to_history(players);
+    render_history();
 
     content_height = ImGui::GetCursorPosY() - content_start;
     Theme::EndCard();

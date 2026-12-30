@@ -3094,6 +3094,7 @@ void Render::settings_child()
         ImGui::EndCombo();
     }
     checkbox("Show a Popup for New Raid and Strike Logs", Settings::ShowLogPopups);
+    checkbox("Show the Difference to Your Best Time After a Kill", Settings::ShowBestDifference);
     if (begin_choice("Start Tab", Settings::StartTab.empty() ? "Last Used" : Settings::StartTab))
     {
         const auto choice = [](const char *label, const std::string &tab)
@@ -3179,6 +3180,7 @@ void Render::render()
     auto popup_offset_y = POPUP_START_Y;
     LogPopup::Update(popup_offset_y);
     FightTimer::Update();
+    FightTimer::RenderPopup(popup_offset_y);
     PluginHost::Update(popup_offset_y);
 
     if (!show_window)

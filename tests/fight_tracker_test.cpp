@@ -2,9 +2,19 @@
 #include <cassert>
 
 #include "FightTracker.h"
+#include "TierText.h"
 
 int main()
 {
+    /* a copied tier list, also without the stars */
+    const auto pasted = TierText::Parse("**Spec Tier List**\n**S:** Reaper, Old Lion's Court\r\nB: Weaver, Reaper\nnonsense");
+    assert(pasted.size() == 2 && pasted.at("S").size() == 2 && pasted.at("S")[1] == "Old Lion's Court");
+    assert(pasted.at("B").size() == 1 && pasted.at("B")[0] == "Weaver");
+
+    const std::int64_t ends[] = {1000, 1300, 1400};
+    assert(FightTracker::Closest(ends, 1310) == 1 && FightTracker::Closest(ends, 1390) == 2);
+    assert(!FightTracker::Closest(ends, 1121) && !FightTracker::Closest({}, 1000));
+
     FightTracker tracker;
     /* a wipe with a short break out of combat is one fight */
     assert(!tracker.Update(0, true));

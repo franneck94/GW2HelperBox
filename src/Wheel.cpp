@@ -32,11 +32,6 @@ void Wheel::SetEntries(std::vector<Entry> new_entries)
     start_angle = end_angle = 0.0f;
 }
 
-size_t Wheel::RandomIndex() const
-{
-    return std::uniform_int_distribution<size_t>{0, entries.size() - 1}(random_engine);
-}
-
 void Wheel::SpinTo(const size_t index, const double seconds)
 {
     winner = index;

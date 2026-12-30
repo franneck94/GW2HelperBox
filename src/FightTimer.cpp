@@ -2,21 +2,27 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <ctime>
 #include <deque>
 #include <format>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "imgui.h"
 
+#include "Popup.h"
+
 #include "FightTimer.h"
 #include "FightTracker.h"
+#include "SessionCard.h"
 #include "Settings.h"
 #include "Shared.h"
 #include "Theme.h"
+#include "Wingman.h"
 #include "WingmanContent.h"
 
 namespace
@@ -39,7 +45,7 @@ namespace
         {"Greer", "Decima", "Ura"},
     }};
 
-    constexpr auto MAX_RECENT = size_t{30};
+    constexpr auto MAX_RECENT = size_t{200}; // a whole night with its wipes
 
     struct Visit
     {
@@ -51,8 +57,23 @@ namespace
     struct Recent
     {
         FightTracker::Fight fight;
-        Visit visit; // as it was at the end of the fight
+        Visit visit;                            // as it was at the end of the fight
+        std::optional<std::int64_t> difference; // to the best before it, only for kills
+        std::string compared_boss;
+        std::time_t ended_at = 0;
     };
+
+    struct Comparison
+    {
+        std::string boss;
+        std::int64_t ms = 0;
+        std::int64_t difference = 0;
+        float shown_seconds = 0.0f;
+    };
+    std::optional<Comparison> comparison; // for the popup
+
+    bool is_copying = false; // waits for the logs of Wingman
+    std::string copy_status;
 
     std::mutex mutex; // the events come from other threads
     FightTracker tracker;
@@ -139,12 +160,31 @@ namespace
         return true;
     }
 
+    std::string difference_text(const std::int64_t difference)
+    {
+        return (difference < 0 ? "-" : "+") + time_text(difference < 0 ? -difference : difference);
+    }
+
+    ImVec4 difference_color(const std::int64_t difference)
+    {
+        return difference < 0 ? ImVec4(0.45f, 0.87f, 0.55f, 1.0f) : Theme::WARNING_TEXT_COLOR;
+    }
+
     /* Saves the bests of a killed boss and of its wing. */
     void count_kill(Recent &entry)
     {
         const auto &fight = entry.fight;
         if (fight.boss.empty())
             return;
+        /* not again for the same boss, the best may already be this fight */
+        if (entry.compared_boss != fight.boss)
+        {
+            const auto best = Settings::RaidBestTimes.find(fight.boss);
+            entry.compared_boss = fight.boss;
+            entry.difference.reset();
+            if (best != Settings::RaidBestTimes.end())
+                entry.difference = fight.end - fight.start - best->second;
+        }
         auto is_new = keep_best(fight.boss, fight.end - fight.start);
         entry.visit.killed.insert(fight.boss);
         if (visit.map_id == entry.visit.map_id && visit.start == entry.visit.start)
@@ -175,6 +215,55 @@ namespace
     {
         const auto best = Settings::RaidBestTimes.find(key);
         return best == Settings::RaidBestTimes.end() ? "-" : time_text(best->second);
+    }
+
+    std::string own_account()
+    {
+        /* like ":Name.1234" for some */
+        auto account = std::string{Globals::RTAPIData->AccountName};
+        if (account.starts_with(':'))
+            account.erase(0, 1);
+        return account;
+    }
+
+    /* Returns false as long as Wingman is loading. Without its logs the picture only has the fights of the timer. */
+    bool copy_session(const std::string &account)
+    {
+        const auto *stats = account.empty() ? nullptr : &Wingman::StatsOf(account);
+        const auto &bosses = Wingman::AllBosses();
+        if (bosses.is_loading || (stats != nullptr && (stats->is_loading || stats->is_updating)))
+            return false;
+
+        std::vector<std::int64_t> ends;
+        if (stats != nullptr)
+        {
+            for (const auto &log : stats->logs)
+                ends.push_back(log.end);
+        }
+
+        std::vector<SessionCard::Fight> fights;
+        for (auto entry = recent.rbegin(); entry != recent.rend(); ++entry)
+        {
+            const auto &fight = entry->fight;
+            auto row = SessionCard::Fight{fight.boss, fight.is_kill, fight.end - fight.start, entry->difference};
+            if (const auto index = FightTracker::Closest(ends, entry->ended_at); index.has_value())
+            {
+                const auto &log = stats->logs[*index];
+                if (row.boss.empty())
+                    row.boss = WingmanContent::NameOf(bosses, log.boss.id) + WingmanContent::ModeSuffix(log.boss.mode);
+                row.is_kill = row.is_kill || log.is_kill;
+                row.log = std::format("{} {} DPS", log.spec == nullptr ? "" : log.spec->name, log.dps);
+            }
+            if (row.boss.empty())
+                row.boss = "Unknown boss";
+            fights.push_back(std::move(row));
+        }
+
+        const auto is_copied = SessionCard::Copy(fights);
+        copy_status = !is_copied                                  ? "The image could not be copied."
+                      : stats == nullptr || !stats->error.empty() ? "Copied without Wingman logs. Paste it with Ctrl+V."
+                                                                  : "Copied! Paste it with Ctrl+V.";
+        return true;
     }
 
     /* A best that was detected wrongly can be removed. */
@@ -238,10 +327,39 @@ void FightTimer::Update()
                                       fight->is_kill ? "killed" : "ended", time_text(fight->end - fight->start))
                               .c_str());
     recent.push_front(Recent{*fight, visit});
+    recent.front().ended_at = std::time(nullptr) - (now - fight->end) / 1000;
     if (recent.size() > MAX_RECENT)
         recent.pop_back();
-    if (fight->is_kill)
-        count_kill(recent.front());
+    if (!fight->is_kill)
+        return;
+    count_kill(recent.front());
+    if (const auto &difference = recent.front().difference; difference.has_value())
+        comparison = Comparison{fight->boss, fight->end - fight->start, *difference};
+}
+
+void FightTimer::RenderPopup(float &offset_y)
+{
+    const auto lock = std::scoped_lock{mutex};
+    if (!Settings::ShowBestDifference)
+        comparison.reset();
+    if (!comparison.has_value())
+        return;
+    const auto popup = Popup{
+        .id = "##RaidTimerPopup",
+        .title = comparison->boss,
+        .color = difference_color(comparison->difference),
+        .icon_letter = 'T',
+        .age = comparison->shown_seconds,
+        .duration = static_cast<float>(Settings::PopupSeconds),
+    };
+    const auto is_shown = popup.Render(offset_y, []
+                                       {
+                                           ImGui::Text("Kill in %s", time_text(comparison->ms).c_str());
+                                           ImGui::TextColored(difference_color(comparison->difference), "%s %s", difference_text(comparison->difference).c_str(),
+                                                              comparison->difference < 0 ? "new best" : "to your best"); });
+    comparison->shown_seconds += (std::min)(ImGui::GetIO().DeltaTime, 0.1f);
+    if (!is_shown)
+        comparison.reset();
 }
 
 void FightTimer::Render()
@@ -261,6 +379,18 @@ void FightTimer::Render()
 
     if (!recent.empty() && ImGui::CollapsingHeader("Fights of this session", ImGuiTreeNodeFlags_DefaultOpen))
     {
+        if (Theme::Button("Copy Session Image") && !is_copying)
+        {
+            is_copying = true;
+            copy_status = "Loading the logs of Wingman...";
+            if (const auto account = own_account(); !account.empty())
+                Wingman::UpdateStats(account);
+        }
+        if (is_copying)
+            is_copying = !copy_session(own_account());
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", copy_status.c_str());
+
         for (size_t index = 0; index < recent.size(); ++index)
         {
             auto &entry = recent[index];
@@ -288,7 +418,14 @@ void FightTimer::Render()
             }
             ImGui::SameLine();
             if (fight.is_kill)
+            {
                 ImGui::TextDisabled("Kill");
+                if (Settings::ShowBestDifference && entry.difference.has_value())
+                {
+                    ImGui::SameLine();
+                    ImGui::TextColored(difference_color(*entry.difference), "%s", difference_text(*entry.difference).c_str());
+                }
+            }
             else if (!fight.boss.empty() && Theme::Button("Mark as Kill"))
             {
                 fight.is_kill = true;

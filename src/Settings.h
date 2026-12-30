@@ -32,6 +32,7 @@ namespace Settings
     extern int FontSizePercent;
     extern std::string APIKey;
     extern bool ShowAPIKeys;
+    extern bool ShowBestDifference;
     extern bool ShowLogPopups;
     extern int PopupSeconds;     // how long a popup stays
     extern std::string StartTab; // empty for the one that was used last
@@ -63,10 +64,14 @@ namespace Settings
     extern std::map<std::string, std::map<std::string, std::vector<std::string>>> TierLists; // names by tier, by kind of the list
     extern std::map<std::string, std::string> TierListHeaders;                               // custom ones by kind of the list
     extern bool WheelRoles;
-    extern std::map<std::string, std::string> WheelPlayerRoles; // a name of SquadRoles::WISHES, by account
-    extern std::set<std::string> DisabledPlugins;               // file names, all others are loaded
-    extern std::set<std::string> AddedPlugins;                  // file names not named GW2HB_*, chosen by the user
-    extern std::map<std::string, int> RaidBestTimes;            // in milliseconds, by boss or wing
+    extern bool WheelNoRepeats;
+    extern std::map<std::string, std::int64_t> WheelRecentBosses;                       // when they were rolled
+    extern std::map<std::string, std::map<std::string, std::int64_t>> WheelRecentSpecs; // by player, the own name is empty
+    extern std::vector<std::string> WheelHistory;                                       // newest first
+    extern std::map<std::string, std::string> WheelPlayerRoles;                         // a name of SquadRoles::WISHES, by account
+    extern std::set<std::string> DisabledPlugins;                                       // file names, all others are loaded
+    extern std::set<std::string> AddedPlugins;                                          // file names not named GW2HB_*, chosen by the user
+    extern std::map<std::string, int> RaidBestTimes;                                    // in milliseconds, by boss or wing
     extern std::set<std::string> FinishedCollections;
     extern std::set<std::string> SkippedCollections;
     extern std::vector<SecondaryAccount> SecondaryAPIKeys;
