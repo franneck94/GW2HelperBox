@@ -6,6 +6,8 @@
 /* Picks a raid or strike boss and a specialization, for one player or for the whole squad. */
 namespace BossWheel
 {
+    constexpr auto MAX_SQUAD_SIZE = 10;
+
     enum class Category
     {
         Raid,

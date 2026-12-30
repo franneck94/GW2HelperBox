@@ -10,6 +10,7 @@ Changes of GW2 HelperBox++, `GW2HB.dll`.
 
 ## 2.1.0
 
+- Roulette: rolling for the squad is only offered for up to 10 players.
 - Roulette: roles are saved for all accounts.
 - Roulette: other players start without the base classes.
 - Roulette: better alignign of UI elements

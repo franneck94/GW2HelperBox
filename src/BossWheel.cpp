@@ -1103,7 +1103,7 @@ namespace
         ImGui::SetNextItemWidth(width - button_width - ImGui::GetStyle().ItemSpacing.x);
         const auto submitted = ImGui::InputTextWithHint("##NewWheelPlayer", "Add a player", new_player, sizeof(new_player), ImGuiInputTextFlags_EnterReturnsTrue);
         ImGui::SameLine();
-        if ((Theme::Button("Add", ImVec2(button_width, 0.0f)) || submitted) && new_player[0] != '\0')
+        if ((Theme::Button("Add", ImVec2(button_width, 0.0f)) || submitted) && new_player[0] != '\0' && players.size() < BossWheel::MAX_SQUAD_SIZE)
         {
             if (std::ranges::find(players, new_player, &BossWheel::Player::name) == players.end())
                 added_players.push_back(new_player);
@@ -1148,7 +1148,7 @@ void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const
     /* somebody who was added by hand can join later */
     for (const auto &name : added_players)
     {
-        if (std::ranges::find(players, name, &Player::name) == players.end())
+        if (players.size() < MAX_SQUAD_SIZE && std::ranges::find(players, name, &Player::name) == players.end())
             players.push_back(Player{name, 0, name == own_account});
     }
     update_spec_wheel();
