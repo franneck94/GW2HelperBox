@@ -50,7 +50,8 @@ namespace
         std::vector<std::string> missing_accounts;
         std::string drawn_account;
         json drawn_card;
-        json cards = json::array(); // only the saved ones
+        json cards = json::array();     // only the saved ones
+        json dps_cards = json::array(); // while the boon DPS players are exported
         std::future<bool> is_saved;
         std::jthread worker; // draws one card at a time, as it would take too long for a frame
     };
@@ -96,7 +97,7 @@ namespace
 
     json metadata_of(const RaiderCard::Content &content, const std::filesystem::path &file)
     {
-        const auto name = file.u8string();
+        const auto name = file.generic_u8string();
         json category_ranks = json::object();
         for (const auto &rank : content.category_ranks)
             category_ranks[rank.label] = rank.value;
@@ -194,9 +195,11 @@ namespace
 
     void write_metadata()
     {
-        const auto text = json{{"content", running->type.label}, {"boon_dps", running->is_boon}, {"cards", running->cards}}
+        const auto &dps = running->is_boon ? running->dps_cards : running->cards;
+        const auto boon_dps = running->is_boon ? running->cards : json::array();
+        const auto text = json{{"content", running->type.label}, {"dps", dps}, {"boon_dps", boon_dps}}
                               .dump(2, ' ', false, json::error_handler_t::replace);
-        std::ofstream file(running->folder / "cards.json", std::ios::binary);
+        std::ofstream file(running->root / "cards.json", std::ios::binary);
         file << text;
         file.close();
         if (!file.good())
@@ -221,7 +224,7 @@ namespace
         running->saved += running->cards.size();
         if (!running->is_boon && !running->boon_accounts.empty())
         {
-            write_metadata();
+            running->dps_cards = std::move(running->cards);
             running->cards = json::array();
             running->accounts = std::move(running->boon_accounts);
             running->next = 0;
@@ -288,7 +291,7 @@ void WingmanDeck::Update()
         content.place = Wingman::PlaceOf(Wingman::CurrentPatch(), boon_board(running->type), account);
     content.code = code_of(running->next, false);
     const auto name = file_name(running->next, account, content.boss);
-    running->drawn_card = metadata_of(content, name);
+    running->drawn_card = metadata_of(content, running->folder.filename() / name);
     auto path = running->folder / name;
     auto task = std::packaged_task<bool()>([content = std::move(content), path = std::move(path)]
                                            { return save(content, path); });

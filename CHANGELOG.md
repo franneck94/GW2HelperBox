@@ -10,6 +10,7 @@ Changes of GW2 HelperBox++, `GW2HB.dll`.
 
 ## 2.1.0
 
+- Wingman: the Top 100 export saves one "cards.json" for all cards instead of one in each folder.
 - Wingman: player cards and the squad picture pick bosses of wing 4 again, only the Top 100 export leaves them out.
 - Plugins are only loaded if you tick them in the settings. After the update, tick the ones that you use.
 - Tier List: rank the fractals with their challenge modes, and the raid wings, with pictures from the wiki.

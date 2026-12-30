@@ -200,7 +200,7 @@ Shows public statistics from [GW2 Wingman](https://gw2wingman.nevermindcreations
 
   ![Player card for raids with the Boss list and the Copy Picture button](docs/images/wingman_cards.png)
 
-- **Export Top 100:** saves the cards of the 100 best DPS and the 100 best boon DPS players as pictures, for a card game with 25 quartets. This takes some minutes. The cards do not show bosses of wing 4. Each of the two groups has its own folder. The file "cards.json" in each folder has the data of each card.
+- **Export Top 100:** saves the cards of the 100 best DPS and the 100 best boon DPS players as pictures, for a card game with 25 quartets. This takes some minutes. The cards do not show bosses of wing 4. Each of the two groups has its own folder. The file "cards.json" next to the two folders has the data of all cards.
 - **Refresh** loads the player and the Top 10 again.
 
 ### Fashion
