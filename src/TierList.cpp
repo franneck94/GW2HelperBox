@@ -12,6 +12,7 @@
 #include "BossPictures.h"
 #include "Picture.h"
 #include "Professions.h"
+#include "RaidWings.h"
 #include "Settings.h"
 #include "Shared.h"
 #include "SkinPictures.h"
@@ -49,8 +50,29 @@ namespace
         std::string before; // empty for the end
     };
 
-    bool is_bosses = false;
-    bool is_players = false; // the Top 100 of Wingman, never together with is_bosses
+    enum class Kind
+    {
+        Specs,
+        Bosses,
+        Fractals,
+        Wings,
+        Players // the Top 100 of Wingman
+    };
+    auto kind = Kind::Specs;
+
+    /* Those with a challenge mode are there a second time. */
+    constexpr auto FRACTAL_NAMES = std::array{
+        "Aetherblade", "Aquatic Ruins", "Captain Mai Trin Boss", "Chaos", "Cliffside", "Deepstone", "Kinfall", "Kinfall CM",
+        "Lonely Tower", "Lonely Tower CM", "Molten Boss", "Molten Furnace", "Nightmare", "Nightmare CM", "Shattered Observatory",
+        "Shattered Observatory CM", "Silent Surf", "Silent Surf CM", "Siren's Reef", "Snowblind", "Solid Ocean", "Sunqua Peak",
+        "Sunqua Peak CM", "Swampland", "Thaumanova Reactor", "Twilight Oasis", "Uncategorized", "Underground Facility",
+        "Urban Battleground", "Volcanic"};
+
+    /* Without pictures, the names are shown instead. */
+    bool is_text_only()
+    {
+        return kind == Kind::Fractals || kind == Kind::Wings || kind == Kind::Players;
+    }
     int player_content = 0;
     char search[64]; // only for the ones that are not ranked yet
     bool is_image_requested = false;
@@ -93,13 +115,13 @@ namespace
     /* Accounts are shown without their number. */
     std::string label_of(const std::string &name)
     {
-        return is_players ? name.substr(0, name.rfind('.')) : name;
+        return kind == Kind::Players ? name.substr(0, name.rfind('.')) : name;
     }
 
     void draw_tile(const std::string &name, const ImVec2 &position, const ImVec2 &size)
     {
         ImGui::SetCursorScreenPos(position);
-        if (!is_bosses && !is_players)
+        if (kind == Kind::Specs)
         {
             const auto specs = Professions::Specializations();
             const auto spec = std::ranges::find(specs, name, [](const Specialization &entry)
@@ -108,7 +130,7 @@ namespace
                 Professions::RenderIcon(*spec, size.x);
             return;
         }
-        const auto *texture = is_players ? nullptr : BossPictures::CardTexture(name);
+        const auto *texture = is_text_only() ? nullptr : BossPictures::CardTexture(name);
         if (texture != nullptr && texture->Resource != nullptr)
         {
             ImGui::Image(texture->Resource, size);
@@ -117,7 +139,7 @@ namespace
         /* without artwork, or while it is loading */
         auto *draw_list = ImGui::GetWindowDrawList();
         const auto end = ImVec2(position.x + size.x, position.y + size.y);
-        draw_list->AddRect(position, end, ImGui::GetColorU32(ImGuiCol_Border));
+        draw_list->AddRect(position, end, kind == Kind::Wings ? ImGui::GetColorU32(RaidWings::ColorOf(name)) : ImGui::GetColorU32(ImGuiCol_Border));
         draw_list->PushClipRect(position, end, true);
         draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(position.x + 2.0f, position.y + 2.0f), ImGui::GetColorU32(ImGuiCol_Text), label_of(name).c_str(), nullptr, size.x - 4.0f);
         draw_list->PopClipRect();
@@ -127,13 +149,13 @@ namespace
     bool load_pictures(const Ranking &ranking, std::map<std::string, std::filesystem::path> &files)
     {
         auto is_complete = true;
-        if (is_players)
+        if (is_text_only())
             return is_complete;
         for (const auto &[tier, names] : ranking)
         {
             for (const auto &name : names)
             {
-                if (is_bosses)
+                if (kind == Kind::Bosses)
                 {
                     auto boss = BossPictures::Boss{name};
                     is_complete = BossPictures::LoadArt(boss) && is_complete;
@@ -160,8 +182,9 @@ namespace
         constexpr auto LABEL_WIDTH = 80;
         constexpr auto TITLE_HEIGHT = 48;
         constexpr auto FOOTER_HEIGHT = 28;
-        const auto tile_width = is_bosses ? 104 : (is_players ? 150 : 80);
-        const auto tile_height = is_bosses ? 132 : (is_players ? 36 : 80);
+        const auto is_bosses = kind == Kind::Bosses;
+        const auto tile_width = is_bosses ? 104 : (is_text_only() ? 220 : 80);
+        const auto tile_height = is_bosses ? 132 : (is_text_only() ? 36 : 80);
         const auto row_height = [&](const Tier &tier)
         {
             const auto rows = (std::max)(1, (static_cast<int>(ranking[tier.name].size()) + PER_ROW - 1) / PER_ROW);
@@ -230,9 +253,9 @@ namespace
     /* A list with own ranking is the one of somebody else and cannot be changed. */
     void render_tier(const Tier &tier, const std::vector<std::string> &names, std::optional<Move> &move, const Ranking *own = nullptr)
     {
-        const auto tile = is_bosses    ? ImVec2(Theme::Scaled(56.0f), Theme::Scaled(71.0f))
-                          : is_players ? ImVec2(Theme::Scaled(104.0f), Theme::Scaled(40.0f))
-                                       : ImVec2(Theme::Scaled(40.0f), Theme::Scaled(40.0f));
+        const auto tile = kind == Kind::Bosses ? ImVec2(Theme::Scaled(56.0f), Theme::Scaled(71.0f))
+                          : is_text_only()     ? ImVec2(Theme::Scaled(104.0f), Theme::Scaled(40.0f))
+                                               : ImVec2(Theme::Scaled(40.0f), Theme::Scaled(40.0f));
         const auto spacing = Theme::Scaled(4.0f);
         const auto label_width = Theme::Scaled(48.0f);
         const auto width = ImGui::GetContentRegionAvail().x;
@@ -293,29 +316,23 @@ namespace
 
 void TierList::Render(const std::vector<std::string> &bosses)
 {
-    if (Theme::RadioButton("Classes and Specs", !is_bosses && !is_players))
-        is_bosses = is_players = false;
-    ImGui::SameLine();
-    if (Theme::RadioButton("Bosses", is_bosses))
+    for (const auto &[label, choice] : {std::pair{"Classes and Specs", Kind::Specs}, std::pair{"Bosses", Kind::Bosses}, std::pair{"Fractals", Kind::Fractals},
+                                        std::pair{"Wings", Kind::Wings}, std::pair{"Wingman Top 100", Kind::Players}})
     {
-        is_bosses = true;
-        is_players = false;
-    }
-    ImGui::SameLine();
-    if (Theme::RadioButton("Wingman Top 100", is_players))
-    {
-        is_players = true;
-        is_bosses = false;
+        if (choice != Kind::Specs)
+            ImGui::SameLine();
+        if (Theme::RadioButton(label, kind == choice))
+            kind = choice;
     }
 
     const auto contents = std::array{WingmanContent::RAIDS, WingmanContent::STRIKES, WingmanContent::FRACTALS};
     const auto &content = contents[player_content];
 
     std::vector<std::string> all;
-    std::string title = is_bosses ? "Bosses" : "Specs";
-    std::string default_header = is_bosses ? "Boss Tier List" : "Spec Tier List";
+    std::string title = "Specs";
+    std::string default_header = "Spec Tier List";
     const Wingman::Patch *patch = nullptr;
-    if (is_players)
+    if (kind == Kind::Players)
     {
         for (auto index = 0; index < static_cast<int>(contents.size()); ++index)
         {
@@ -333,8 +350,25 @@ void TierList::Render(const std::vector<std::string> &bosses)
         title = std::string{"Players "} + content.label;
         default_header = std::string{"Top 100 "} + content.label + " Tier List";
     }
-    else if (is_bosses)
+    else if (kind == Kind::Bosses)
+    {
         all = bosses;
+        title = "Bosses";
+        default_header = "Boss Tier List";
+    }
+    else if (kind == Kind::Fractals)
+    {
+        all.assign(FRACTAL_NAMES.begin(), FRACTAL_NAMES.end());
+        title = "Fractals";
+        default_header = "Fractal Tier List";
+    }
+    else if (kind == Kind::Wings)
+    {
+        for (const auto &wing : RaidWings::WINGS)
+            all.emplace_back(wing.name);
+        title = "Wings";
+        default_header = "Raid Wing Tier List";
+    }
     else
     {
         for (const auto &spec : Professions::Specializations())
@@ -382,7 +416,7 @@ void TierList::Render(const std::vector<std::string> &bosses)
         for (auto &[tier, names] : pasted)
         {
             std::erase_if(names, [&all](const std::string &name)
-                          { return is_players ? name.rfind('.') == std::string::npos : !std::ranges::contains(all, name); });
+                          { return kind == Kind::Players ? name.rfind('.') == std::string::npos : !std::ranges::contains(all, name); });
         }
         std::erase_if(pasted, [](const auto &entry)
                       { return entry.second.empty(); });

@@ -146,9 +146,9 @@ Good to know:
 
 ### Tier List
 
-Rank the specs, the bosses, or the best players of Wingman in the tiers S to D.
+Rank the specs, bosses, fractals, raid wings, or the best players of Wingman in the tiers S to D.
 
-- Choose **Classes and Specs**, **Bosses**, or **Wingman Top 100** (the players of Raids, Strikes, or Fractals).
+- Choose **Classes and Specs**, **Bosses**, **Fractals** (with their challenge modes), **Wings**, or **Wingman Top 100** (the players of Raids, Strikes, or Fractals).
 - Drag an icon into a tier, or onto another icon to place it in front of that one. Right-click to remove it.
 - Type in **Search a name** to find one among those that are not ranked yet.
 - Shift-click an icon to put it into the tier that you used last.
