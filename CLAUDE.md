@@ -10,7 +10,7 @@ An addon for Guild Wars 2: C++23, Dear ImGui 1.80, loaded by Nexus. Windows and 
 - Squad Notes is a plugin: `GW2HB_SquadNotes.dll` with its sources in the repository `../GW2_SquadNotes`, loaded by `src/PluginHost.cpp` from the folder of `GW2HB.dll`. Files named `GW2HB_*.dll` are loaded, others only if the user added them in the settings. The interface is `src/PluginApi.h`, raise `PLUGIN_API_VERSION` whenever it changes. A plugin has its own globals and its own copy of `Theme` and ImGui.
 - Each plugin builds on its own into its own `bin/release`. `../build_gw2hb_plugins.bat`, outside of the repositories, builds all of them, the target `GW2HB` runs it if it is there. Add a new plugin to it, not to `CMakeLists.txt`.
 - The tab Builds is the plugin in `../GW2_BuildLibrary`. Its test is the target `build_code_tests` in its own `build` folder.
-- Gear Check and Free Cam are plugins in `../GW2_GearCheck` and `../GW2_FreeCam`, they need `GW2_RE`.
+- Gear Check, Free Cam, and Item Log are plugins in `../GW2_GearCheck`, `../GW2_FreeCam`, and `../GW2_EctoLog`, they need `GW2_RE`.
 - `GW2_RE` is a private submodule of `../GW2_SquadNotes`. Never mention it, or anything that needs it, in `CHANGELOG.md` or the readmes of this repository.
 
 ## Changelogs and readmes

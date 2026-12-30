@@ -796,6 +796,77 @@ namespace
         }
     }
 
+    void apply_preset(const std::set<std::string> &included)
+    {
+        for (const auto &spec : Professions::Specializations())
+            set_included(spec, "", included.contains(spec.name));
+        Settings::Save(Globals::SettingsPath);
+    }
+
+    /* The own specs under a name, a click on it brings them back */
+    void render_spec_presets()
+    {
+        static char name[32] = {};
+        static std::string confirmed_deletion;
+        const auto line_end = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+        const auto continue_line = [line_end](const float width)
+        {
+            if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + width <= line_end)
+                ImGui::SameLine();
+        };
+        const auto button_width = [](const char *label)
+        { return ImGui::CalcTextSize(label, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f; };
+
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Presets");
+        const auto name_width = Theme::Scaled(150.0f);
+        if (!Settings::WheelSpecPresets.empty())
+        {
+            continue_line(name_width);
+            ImGui::SetNextItemWidth(name_width);
+            if (Theme::BeginCombo("##WheelPresets", Settings::WheelSpecPresets.contains(name) ? name : "Choose"))
+            {
+                for (const auto &[preset, included] : Settings::WheelSpecPresets)
+                {
+                    if (!ImGui::Selectable(preset.c_str(), preset == name))
+                        continue;
+                    apply_preset(included);
+                    name[preset.copy(name, sizeof(name) - 1)] = '\0';
+                }
+                ImGui::EndCombo();
+            }
+        }
+
+        continue_line(name_width);
+        ImGui::SetNextItemWidth(name_width);
+        ImGui::InputTextWithHint("##WheelPresetName", "e.g. Power DPS", name, sizeof(name));
+        if (name[0] == '\0')
+            return;
+        const auto is_saved = Settings::WheelSpecPresets.contains(name);
+        continue_line(button_width("Replace"));
+        if (Theme::Button(is_saved ? "Replace###SavePreset" : "Save###SavePreset"))
+        {
+            auto &included = Settings::WheelSpecPresets[name];
+            included.clear();
+            for (const auto *spec : specs_of(""))
+                included.insert(spec->name);
+            Settings::Save(Globals::SettingsPath);
+        }
+        if (!is_saved)
+            return;
+        const auto is_confirmed = confirmed_deletion == name;
+        continue_line(button_width("Really Delete?"));
+        if (Theme::Button(is_confirmed ? "Really Delete?###DeletePreset" : "Delete###DeletePreset") && is_confirmed)
+        {
+            Settings::WheelSpecPresets.erase(name);
+            Settings::Save(Globals::SettingsPath);
+            confirmed_deletion.clear();
+            name[0] = '\0';
+        }
+        else if (ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+            confirmed_deletion = ImGui::IsItemHovered() ? name : "";
+    }
+
     /* One group of icons per profession, as many in a row as there is space for */
     void render_spec_filters()
     {
@@ -825,6 +896,7 @@ namespace
                 ImGui::SameLine(0.0f, group_spacing);
             render_profession_filters(profession, "", size, icon_spacing);
         }
+        render_spec_presets();
     }
 
     /* One line per profession, a click on its name switches all of its specs. */

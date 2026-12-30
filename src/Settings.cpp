@@ -42,6 +42,7 @@ const char *WINGMAN_TOP_PLAYERS = "WingmanTopPlayers";
 const char *WHEEL_EXCLUDED_SPECS = "WheelExcludedSpecs";
 const char *WHEEL_PLAYER_EXCLUDED_SPECS = "WheelPlayerExcludedSpecs";
 const char *WHEEL_ROLES = "WheelRoles";
+const char *WHEEL_SPEC_PRESETS = "WheelSpecPresets";
 const char *TIER_LISTS = "TierLists";
 const char *RAID_BEST_TIMES = "RaidBestTimes";
 const char *TIER_LIST_HEADERS = "TierListHeaders";
@@ -50,7 +51,7 @@ const char *WHEEL_NO_REPEATS = "WheelNoRepeats";
 const char *WHEEL_RECENT_BOSSES = "WheelRecentBosses";
 const char *WHEEL_RECENT_SPECS = "WheelRecentSpecs";
 const char *WHEEL_HISTORY = "WheelHistory";
-const char *DISABLED_PLUGINS = "DisabledPlugins";
+const char *ENABLED_PLUGINS = "EnabledPlugins";
 const char *ADDED_PLUGINS = "AddedPlugins";
 const char *FINISHED_COLLECTIONS = "FinishedCollections";
 const char *SKIPPED_COLLECTIONS = "SkippedCollections";
@@ -163,6 +164,8 @@ namespace Settings
             Settings[WHEEL_EXCLUDED_SPECS].get_to<std::set<std::string>>(WheelExcludedSpecs);
         if (!Settings[WHEEL_PLAYER_EXCLUDED_SPECS].is_null())
             Settings[WHEEL_PLAYER_EXCLUDED_SPECS].get_to<std::map<std::string, std::set<std::string>>>(WheelPlayerExcludedSpecs);
+        if (!Settings[WHEEL_SPEC_PRESETS].is_null())
+            Settings[WHEEL_SPEC_PRESETS].get_to(WheelSpecPresets);
         if (!Settings[WHEEL_ROLES].is_null())
             Settings[WHEEL_ROLES].get_to<bool>(WheelRoles);
         if (!Settings[WHEEL_PLAYER_ROLES].is_null())
@@ -175,10 +178,11 @@ namespace Settings
             Settings[WHEEL_RECENT_SPECS].get_to(WheelRecentSpecs);
         if (!Settings[WHEEL_HISTORY].is_null())
             Settings[WHEEL_HISTORY].get_to<std::vector<std::string>>(WheelHistory);
-        if (!Settings[DISABLED_PLUGINS].is_null())
-            Settings[DISABLED_PLUGINS].get_to<std::set<std::string>>(DisabledPlugins);
-        if (!Settings[ADDED_PLUGINS].is_null())
-            Settings[ADDED_PLUGINS].get_to<std::set<std::string>>(AddedPlugins);
+        if (!Settings[ENABLED_PLUGINS].is_null())
+            Settings[ENABLED_PLUGINS].get_to<std::set<std::string>>(EnabledPlugins);
+        /* older versions saved the added ones separately, the user chose them */
+        else if (!Settings[ADDED_PLUGINS].is_null())
+            Settings[ADDED_PLUGINS].get_to<std::set<std::string>>(EnabledPlugins);
         if (!Settings[RAID_BEST_TIMES].is_null())
             Settings[RAID_BEST_TIMES].get_to(RaidBestTimes);
         if (!Settings[FINISHED_COLLECTIONS].is_null())
@@ -238,6 +242,7 @@ namespace Settings
             Settings[WHEEL_EXCLUDED_SPECS] = WheelExcludedSpecs;
             Settings[WHEEL_PLAYER_EXCLUDED_SPECS] = WheelPlayerExcludedSpecs;
             Settings[WHEEL_ROLES] = WheelRoles;
+            Settings[WHEEL_SPEC_PRESETS] = WheelSpecPresets;
             Settings[TIER_LISTS] = TierLists;
             Settings[TIER_LIST_HEADERS] = TierListHeaders;
             Settings[WHEEL_PLAYER_ROLES] = WheelPlayerRoles;
@@ -245,8 +250,7 @@ namespace Settings
             Settings[WHEEL_RECENT_BOSSES] = WheelRecentBosses;
             Settings[WHEEL_RECENT_SPECS] = WheelRecentSpecs;
             Settings[WHEEL_HISTORY] = WheelHistory;
-            Settings[DISABLED_PLUGINS] = DisabledPlugins;
-            Settings[ADDED_PLUGINS] = AddedPlugins;
+            Settings[ENABLED_PLUGINS] = EnabledPlugins;
             Settings[RAID_BEST_TIMES] = RaidBestTimes;
             Settings[FINISHED_COLLECTIONS] = FinishedCollections;
             Settings[SKIPPED_COLLECTIONS] = SkippedCollections;
@@ -307,13 +311,13 @@ namespace Settings
     std::map<std::string, std::map<std::string, std::vector<std::string>>> TierLists;
     std::map<std::string, std::string> TierListHeaders;
     bool WheelRoles = true;
+    std::map<std::string, std::set<std::string>> WheelSpecPresets;
     std::map<std::string, std::string> WheelPlayerRoles;
     bool WheelNoRepeats = false;
     std::map<std::string, std::int64_t> WheelRecentBosses;
     std::map<std::string, std::map<std::string, std::int64_t>> WheelRecentSpecs;
     std::vector<std::string> WheelHistory;
-    std::set<std::string> DisabledPlugins;
-    std::set<std::string> AddedPlugins;
+    std::set<std::string> EnabledPlugins;
     std::map<std::string, int> RaidBestTimes;
     std::set<std::string> FinishedCollections;
     std::set<std::string> SkippedCollections;

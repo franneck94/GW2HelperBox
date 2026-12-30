@@ -89,11 +89,12 @@ void PluginHost::Load(const std::filesystem::path &folder, AddonAPI_t *nexus)
     /* the folder also has other addons, which are only loaded if the user added them */
     for (const auto &name : dll_names())
     {
-        if (!is_own_plugin(name) && !Settings::AddedPlugins.contains(name))
+        const auto is_enabled = Settings::EnabledPlugins.contains(name);
+        if (!is_own_plugin(name) && !is_enabled)
             continue;
 
         auto &file = remember(name);
-        if (!Settings::DisabledPlugins.contains(file.name))
+        if (is_enabled)
             load(file);
     }
 }
@@ -109,8 +110,7 @@ std::vector<std::string> PluginHost::OtherFiles()
 
 void PluginHost::Add(const std::string &name)
 {
-    Settings::AddedPlugins.insert(name);
-    Settings::DisabledPlugins.erase(name);
+    Settings::EnabledPlugins.insert(name);
     Settings::Save(Globals::SettingsPath);
     load(remember(name));
 }
@@ -126,7 +126,7 @@ std::vector<PluginHost::File> PluginHost::Files()
 {
     std::vector<File> files;
     for (const auto &file : found)
-        files.push_back(File{file.name, !Settings::DisabledPlugins.contains(file.name), file.plugin != nullptr});
+        files.push_back(File{file.name, Settings::EnabledPlugins.contains(file.name), file.plugin != nullptr});
     return files;
 }
 
@@ -142,13 +142,12 @@ void PluginHost::SetEnabled(const std::string &name, const bool is_enabled)
         load(*file);
 
     if (is_enabled)
-        Settings::DisabledPlugins.erase(name);
-    else if (is_own_plugin(name))
-        Settings::DisabledPlugins.insert(name);
+        Settings::EnabledPlugins.insert(name);
     else
     {
-        Settings::AddedPlugins.erase(name);
-        found.erase(file);
+        Settings::EnabledPlugins.erase(name);
+        if (!is_own_plugin(name))
+            found.erase(file);
     }
     Settings::Save(Globals::SettingsPath);
 }

@@ -10,7 +10,9 @@ Changes of GW2 HelperBox++, `GW2HB.dll`.
 
 ## 2.1.0
 
+- Plugins are only loaded if you tick them in the settings. After the update, tick the ones that you use.
 - Tier List: rank the fractals with their challenge modes, and the raid wings, with pictures from the wiki.
+- Roulette: save your chosen specs as presets, for example "Power DPS" or "Quick DPS".
 - Roulette: rolling for the squad is only offered for up to 10 players.
 - Roulette: roles are saved for all accounts.
 - Roulette: other players start without the base classes.

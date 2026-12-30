@@ -139,6 +139,7 @@ Good to know:
 - Other players start without the base classes. Change it under **Can play**.
 - With **Boons** turned on, a role is rolled too: heal, boon DPS, or DPS.
 - In a party or squad of up to 10 players, you can roll for everybody. Each subgroup gets quickness and alacrity.
+- **Presets:** choose your specs, type a name such as "Quick DPS" below the icons, and click **Save**. Pick the preset in the drop-down to choose these specs again.
 - **No repeats** leaves out the bosses and specs of the last 2 hours, unless nothing else is left.
 - **History of rolls** below the card lists your last 30 rolls.
 - You can add players by hand, choose the specs and the role of each player, and reroll a single player.
@@ -233,7 +234,7 @@ Put together an outfit from all skins.
 - **Popup Duration** and **Hide Notifications While In Combat** for the log popup.
 - **Start Tab:** the tab that the window opens with.
 - **Tabs:** hide the groups that you do not need.
-- **Plugins:** turn plugins on or off, and add others.
+- **Plugins:** tick the plugins that you want, none are on by default. You can also add others.
 - **Collections:** show silver and copper in prices, and more collections.
 - **Completions:** show or hide dungeons, world bosses, and raid events that are not bosses.
 

@@ -61,6 +61,7 @@ namespace Settings
     extern std::map<std::string, std::vector<std::string>> WingmanTopPlayers;           // the last known ones by type of the content, best first
     extern std::set<std::string> WheelExcludedSpecs;
     extern std::map<std::string, std::set<std::string>> WheelPlayerExcludedSpecs;            // of the other players
+    extern std::map<std::string, std::set<std::string>> WheelSpecPresets;                    // own included specs, by name of the preset
     extern std::map<std::string, std::map<std::string, std::vector<std::string>>> TierLists; // names by tier, by kind of the list
     extern std::map<std::string, std::string> TierListHeaders;                               // custom ones by kind of the list
     extern bool WheelRoles;
@@ -69,8 +70,7 @@ namespace Settings
     extern std::map<std::string, std::map<std::string, std::int64_t>> WheelRecentSpecs; // by player, the own name is empty
     extern std::vector<std::string> WheelHistory;                                       // newest first
     extern std::map<std::string, std::string> WheelPlayerRoles;                         // a name of SquadRoles::WISHES, by account
-    extern std::set<std::string> DisabledPlugins;                                       // file names, all others are loaded
-    extern std::set<std::string> AddedPlugins;                                          // file names not named GW2HB_*, chosen by the user
+    extern std::set<std::string> EnabledPlugins;                                        // file names, ticked by the user
     extern std::map<std::string, int> RaidBestTimes;                                    // in milliseconds, by boss or wing
     extern std::set<std::string> FinishedCollections;
     extern std::set<std::string> SkippedCollections;
