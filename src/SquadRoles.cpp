@@ -29,13 +29,13 @@ namespace
     /* From the raid builds of snowcrows.com and metabattle.com, December 2026. All others are only DPS. */
     const std::map<std::string_view, int> ABILITIES = {
         {"Firebrand", QUICK_HEAL | QUICK_DPS},
-        {"Willbender", ALAC_DPS},
+        {"Willbender", ALAC_HEAL | ALAC_DPS},
         {"Luminary", ALAC_HEAL | ALAC_DPS},
         {"Berserker", QUICK_HEAL | QUICK_DPS},
         {"Bladesworn", ALAC_HEAL | ALAC_DPS},
         {"Paragon", ALAC_HEAL | ALAC_DPS},
         {"Scrapper", QUICK_HEAL | QUICK_DPS},
-        {"Mechanist", ALAC_DPS},
+        {"Mechanist", ALAC_HEAL | ALAC_DPS},
         {"Amalgam", ALAC_DPS},
         {"Druid", ALAC_HEAL | ALAC_DPS},
         {"Untamed", QUICK_DPS},
@@ -54,7 +54,7 @@ namespace
         {"Ritualist", QUICK_HEAL | QUICK_DPS},
         {"Herald", QUICK_HEAL | QUICK_DPS},
         {"Renegade", ALAC_HEAL | ALAC_DPS},
-        {"Vindicator", ALAC_HEAL},
+        {"Vindicator", ALAC_HEAL | ALAC_DPS},
         {"Conduit", QUICK_DPS},
     };
 
