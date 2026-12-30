@@ -1,0 +1,14 @@
+# The style that the code already has, the same as "Visual Studio" in the C++ extension of VS Code.
+BasedOnStyle: LLVM
+UseTab: Never
+IndentWidth: 4
+TabWidth: 4
+AccessModifierOffset: -4
+BreakBeforeBraces: Allman
+AllowShortIfStatementsOnASingleLine: false
+IndentCaseLabels: false
+ColumnLimit: 0
+NamespaceIndentation: All
+FixNamespaceComments: false
+# windows.h has to come before other headers of Windows
+SortIncludes: Never
