@@ -487,8 +487,14 @@ namespace
 
         /* also without a card, the text can be copied before the pictures are loaded */
         render_copy_buttons(players, width);
+        /* the space stays while a new card is loading, the tab would scroll up otherwise */
+        static auto shown_height = 0.0f;
         if (!is_loaded)
+        {
+            ImGui::Dummy(ImVec2(card_width, shown_height));
             return;
+        }
+        shown_height = card_height;
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (width - card_width) * 0.5f);
         ImGui::Image(texture->Resource, ImVec2(card_width, card_height));
 
