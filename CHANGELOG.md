@@ -12,8 +12,7 @@ Changes of GW2 HelperBox++, `GW2HB.dll`.
 
 - Roulette: roles are saved for all accounts.
 - Roulette: other players start without the base classes.
-- Roulette: in a narrow window, the wheels stay next to each other with the squad table centered below.
-- Roulette: the result card is always at the bottom.
+- Roulette: better alignign of UI elements
 - Roulette: "Spin" is now "Spin for Me", and "Respin" in the middle of a wheel spins only that wheel again.
 - Roulette: Evoker can no longer be rolled as Quick Heal.
 
