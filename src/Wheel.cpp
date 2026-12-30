@@ -51,7 +51,7 @@ void Wheel::SpinTo(const size_t index, const double seconds)
     duration = seconds;
 }
 
-void Wheel::Draw(const float radius) const
+bool Wheel::Draw(const float radius, const bool can_respin) const
 {
     const auto position = ImGui::GetCursorScreenPos();
     const auto pointer_size = radius * 0.09f;
@@ -65,10 +65,34 @@ void Wheel::Draw(const float radius) const
 
     const auto rim_color = ImGui::GetColorU32(Theme::AccentColor());
     draw_list->AddCircle(center, radius, rim_color, 96, 2.5f);
-    draw_list->AddCircleFilled(center, radius * HUB_SHARE, ImGui::GetColorU32(ImGuiCol_PopupBg), 32);
-    draw_list->AddCircle(center, radius * HUB_SHARE, rim_color, 32, 2.0f);
+    const auto hub_radius = radius * HUB_SHARE;
+    auto is_clicked = false;
+    auto is_hovered = false;
+    if (can_respin)
+    {
+        const auto cursor = ImGui::GetCursorScreenPos();
+        ImGui::SetCursorScreenPos(ImVec2(center.x - hub_radius, center.y - hub_radius));
+        ImGui::PushID(this);
+        is_clicked = ImGui::InvisibleButton("##Respin", ImVec2(hub_radius * 2.0f, hub_radius * 2.0f));
+        is_hovered = ImGui::IsItemHovered();
+        ImGui::PopID();
+        ImGui::SetCursorScreenPos(cursor);
+    }
+    draw_list->AddCircleFilled(center, hub_radius, ImGui::GetColorU32(is_hovered ? ImGuiCol_ButtonHovered : ImGuiCol_PopupBg), 32);
+    draw_list->AddCircle(center, hub_radius, rim_color, 32, 2.0f);
+    if (can_respin)
+    {
+        if (is_hovered)
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        constexpr auto label = "Respin";
+        const auto full_size = ImGui::CalcTextSize(label);
+        const auto scale = (std::min)(1.0f, hub_radius * 1.7f / full_size.x);
+        draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * scale, ImVec2(center.x - full_size.x * scale * 0.5f, center.y - full_size.y * scale * 0.5f),
+                           ImGui::GetColorU32(ImGuiCol_Text), label);
+    }
     draw_list->AddTriangleFilled(ImVec2(center.x - pointer_size * 0.7f, position.y), ImVec2(center.x + pointer_size * 0.7f, position.y),
                                  ImVec2(center.x, position.y + pointer_size * 1.8f), rim_color);
+    return is_clicked;
 }
 
 float Wheel::segment_angle() const

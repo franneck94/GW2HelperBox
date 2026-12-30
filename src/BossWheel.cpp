@@ -856,13 +856,6 @@ namespace
             if (Theme::Button(squad_label.c_str()) && can_spin && have_all_specs && !players.empty())
                 spin_for_squad(bosses, players);
         }
-        const auto has_rolled = !rolled_boss.name.empty() && !is_rolling();
-        center_next_item(button_width("Respin Boss"));
-        if (Theme::Button("Respin Boss") && has_rolled && can_spin)
-            spin_boss(bosses);
-        center_next_item(button_width("Respin Spec"));
-        if (Theme::Button("Respin Spec") && has_rolled)
-            respin_spec(players);
 
         const auto *hint = "";
         if (is_rolling())
@@ -1042,7 +1035,7 @@ void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const
 
     const auto available_width = ImGui::GetContentRegionAvail().x;
     /* the spin buttons are between the wheels */
-    const auto buttons_width = (std::max)({button_width("Spin for Me"), button_width("Respin Boss"), button_width("Respin Spec"), is_squad_shown ? button_width(squad_spin_label(players.size()).c_str()) : 0.0f});
+    const auto buttons_width = (std::max)({button_width("Spin for Me"), is_squad_shown ? button_width(squad_spin_label(players.size()).c_str()) : 0.0f});
     const auto middle_width = buttons_width + ImGui::GetStyle().ItemSpacing.x * 2.0f;
     const auto min_wheels_width = Theme::Scaled(500.0f) + middle_width;
     /* the squad is next to the wheels if they still fit side by side then */
@@ -1056,10 +1049,12 @@ void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const
     const auto start = ImGui::GetCursorPos();
     const auto center_x = start.x + wheels_width * 0.5f;
     ImGui::SetCursorPosX(start.x + wheel_space * 0.5f - radius);
-    boss_wheel.Draw(radius);
+    const auto has_rolled = !rolled_boss.name.empty() && !is_rolling();
+    if (boss_wheel.Draw(radius, has_rolled && !boss_wheel.IsEmpty()))
+        spin_boss(bosses);
     if (side_by_side)
     {
-        const auto button_count = is_squad_shown ? 4.0f : 3.0f;
+        const auto button_count = is_squad_shown ? 2.0f : 1.0f;
         const auto buttons_height = ImGui::GetFrameHeight() * button_count + ImGui::GetStyle().ItemSpacing.y * (button_count - 1.0f);
         /* the middle of a wheel is below the half of its pointer */
         render_spin_buttons(bosses, players, is_squad_shown, center_x, start.y + radius * 1.054f - buttons_height * 0.5f, wheels_width - wheel_space - radius * 2.0f);
@@ -1070,7 +1065,8 @@ void BossWheel::Render(const float width, const std::vector<Boss> &bosses, const
         render_spin_buttons(bosses, players, is_squad_shown, center_x, ImGui::GetCursorPosY(), wheels_width);
         ImGui::SetCursorPosX(start.x + wheel_space * 0.5f - radius);
     }
-    spec_wheel.Draw(radius);
+    if (spec_wheel.Draw(radius, has_rolled))
+        respin_spec(players);
     const auto row_end = ImGui::GetCursorPosY();
     if (squad_beside)
         ImGui::SetCursorPos(ImVec2(start.x + available_width - squad_width, start.y));

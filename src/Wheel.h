@@ -30,7 +30,8 @@ public:
     const std::string &NameOf(const size_t index) const { return entries[index].name; }
 
     void SpinTo(size_t index, double seconds);
-    void Draw(float radius) const;
+    /* true if the respin button in the middle was clicked */
+    bool Draw(float radius, bool can_respin) const;
 
 private:
     float segment_angle() const;

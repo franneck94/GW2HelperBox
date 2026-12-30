@@ -115,7 +115,7 @@ Rolls a random boss and spec if you cannot decide what to play.
 
 1. Choose the bosses: raids, strikes by expansion, normal mode (NM) or challenge mode (CM), or only bosses that are still open this week.
 2. Click the spec icons to add or remove specs. A right-click changes all specs of the profession.
-3. Click **Spin for Me**. **Respin Boss** and **Respin Spec** roll only one of both again.
+3. Click **Spin for Me**. **Respin** in the middle of a wheel rolls only that wheel again.
 
 ![Roulette tab with the boss wheel and the spec wheel](docs/images/roulette.png)
 
