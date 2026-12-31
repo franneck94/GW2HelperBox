@@ -362,12 +362,17 @@ void TierList::Render(const std::vector<std::string> &bosses)
     const Wingman::Patch *patch = nullptr;
     if (kind == Kind::Players)
     {
-        for (auto index = 0; index < static_cast<int>(contents.size()); ++index)
+        /* directly behind "Wingman Top 100", which it belongs to */
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(Theme::Scaled(110.0f));
+        if (Theme::BeginCombo("##TopPlayers", content.label))
         {
-            if (index > 0)
-                ImGui::SameLine();
-            if (Theme::RadioButton(contents[index].label, player_content == index))
-                player_content = index;
+            for (auto index = 0; index < static_cast<int>(contents.size()); ++index)
+            {
+                if (ImGui::Selectable(contents[index].label, player_content == index))
+                    player_content = index;
+            }
+            ImGui::EndCombo();
         }
         patch = &Wingman::CurrentPatch();
         if (const auto players = patch->by_type.find(std::string{content.type}); players != patch->by_type.end())
