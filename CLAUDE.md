@@ -35,6 +35,11 @@ An addon for Guild Wars 2: C++23, Dear ImGui 1.80, loaded by Nexus. Windows and 
 - `src/Render.cpp` has more than 5000 lines. Search in it, and put new features into their own files.
 - Nothing may block the render thread. Requests go through `HTTPClient`, slow work into its own thread that ends before the DLL is unloaded.
 
+## No reverse engineering or memory reading
+
+- This repository, `common` included, never reads the memory of the game, hooks its functions or uses anything else that was reverse engineered. Only the official interfaces: the GW2 API, Nexus, RealTime API, MumbleLink, arcdps logs, and public websites.
+- If a feature would need it, say so before writing code, with what it needs and why. Only after the user agrees, build it as a plugin with its own repository, never in this one.
+
 ## How to work
 
 - Requests are short. If one can be read in two ways, ask one short question before changing code.
