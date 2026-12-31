@@ -49,6 +49,7 @@
 #include "Fashion.h"
 #include "GearDoctor.h"
 #include "Icons.h"
+#include "AccountUnlocks.h"
 #include "LogPopup.h"
 #include "Popup.h"
 #include "Professions.h"
@@ -2000,6 +2001,7 @@ void Render::characters_child()
         characters_table_width = table->ColumnsAutoFitWidth + ImGui::GetStyle().ScrollbarSize;
     }
 
+    AccountUnlocks::Render(selected_key);
     GearDoctor::Render(selected_key);
 
     ImGui::Spacing();

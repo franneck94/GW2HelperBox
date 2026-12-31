@@ -48,8 +48,8 @@ Most of the tabs that show your own account need an API key.
 | Permission | Needed for |
 | --- | --- |
 | account | Everything, it is always included |
-| progression | Completions, and the open bosses in Roulette |
-| unlocks | Collections, and "Roll Only Unlocked" in Fashion |
+| progression | Completions, the open bosses in Roulette, and the fractal level in Characters |
+| unlocks | Collections, "Roll Only Unlocked" in Fashion, and mounts in Characters |
 | characters | Characters |
 | builds, inventories | Gear Doctor and infinite gathering tools in Characters |
 
@@ -106,6 +106,7 @@ Shows what you have done this week and today.
 4. The crafting disciplines of each character.
 
 - All characters of an account with level, playtime, age, and deaths. Click a column to sort.
+- **Fractal Level** and **Mounts** show the level of the account and which mounts it has unlocked.
 - The crafting disciplines, and which character has an infinite gathering tool.
 - **Gear Doctor:** click **Check Gear** to find missing runes, sigils, and infusions.
 
