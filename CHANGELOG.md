@@ -11,6 +11,10 @@ Changes of GW2 HelperBox++, `GW2HB.dll`.
 ## 2.2.0
 
 - Raid Timer
+  - Personal bests show the Wingman record of the patch and how far you are from it.
+  - "Show Your Pace During Raid, Strike, and Fractal Fights" in the settings: a small window counts down to your best and the record.
+  - Kill history: a small graph per boss shows your last 30 kill times in the selected group.
+  - Night summary: kills, wipes, new bests, fight time, downtime, and the longest break.
   - Strikes and Fractal fights are timed too.
   - Strikes and fractals have their own sections of personal bests, closed at first.
   - Events such as Escort and Spirit Woods are listed in their wing instead of under the strikes.

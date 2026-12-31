@@ -3095,6 +3095,7 @@ void Render::settings_child()
     }
     checkbox("Show a Popup for New Raid and Strike Logs", Settings::ShowLogPopups);
     checkbox("Show the Difference to Your Best Time After a Kill", Settings::ShowBestDifference);
+    checkbox("Show Your Pace During Raid, Strike, and Fractal Fights", Settings::ShowLivePace);
     if (begin_choice("Start Tab", Settings::StartTab.empty() ? "Last Used" : Settings::StartTab))
     {
         const auto choice = [](const char *label, const std::string &tab)

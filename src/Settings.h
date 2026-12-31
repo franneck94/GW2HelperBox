@@ -33,6 +33,8 @@ namespace Settings
     extern std::string APIKey;
     extern bool ShowAPIKeys;
     extern bool ShowBestDifference;
+    extern bool ShowLivePace;
+    extern std::map<std::string, std::map<std::string, std::vector<int>>> RaidKillHistory; // latest last, by group and boss
     extern bool ShowLogPopups;
     extern int PopupSeconds;     // how long a popup stays
     extern std::string StartTab; // empty for the one that was used last

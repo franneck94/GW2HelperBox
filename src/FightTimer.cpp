@@ -113,6 +113,7 @@ namespace
     constexpr auto WING_EVENTS = std::array<std::string_view, 6>{"Spirit Woods", "Bandit Trio", "Escort", "Twisted Castle", "River of Souls", "Statues of Grenth"};
 
     const auto KILL_COLOR = ImVec4(0.45f, 0.87f, 0.55f, 1.0f);
+    constexpr auto MAX_HISTORY = size_t{30};
     constexpr auto MAX_RECENT = size_t{200}; // a whole night with its wipes
 
     struct Visit
@@ -129,6 +130,7 @@ namespace
         Visit visit;                            // as it was at the end of the fight
         std::optional<std::int64_t> difference; // to the best before it, only for kills
         std::string compared_boss;
+        std::string history_boss; // the history that has this kill
         std::time_t ended_at = 0;
     };
 
@@ -263,7 +265,29 @@ namespace
         return difference < 0 ? KILL_COLOR : Theme::WARNING_TEXT_COLOR;
     }
 
-    /* Saves the bests of a killed boss and of its wing. */
+    /* A kill that gets another boss moves to its history. Returns whether something changed. */
+    bool add_to_history(Recent &entry)
+    {
+        const auto &fight = entry.fight;
+        if (entry.history_boss == fight.boss)
+            return false;
+        const auto ms = static_cast<int>(fight.end - fight.start);
+        auto &history = Settings::RaidKillHistory[entry.visit.group];
+        if (!entry.history_boss.empty())
+        {
+            auto &wrong = history[entry.history_boss];
+            if (const auto kill = std::ranges::find(wrong, ms); kill != wrong.end())
+                wrong.erase(kill);
+        }
+        auto &kills = history[fight.boss];
+        kills.push_back(ms);
+        if (kills.size() > MAX_HISTORY)
+            kills.erase(kills.begin());
+        entry.history_boss = fight.boss;
+        return true;
+    }
+
+    /* Saves the bests of a killed boss and of its wing, and the time in the history. */
     void count_kill(Recent &entry)
     {
         const auto &fight = entry.fight;
@@ -279,6 +303,7 @@ namespace
             if (best != bests->end())
                 entry.difference = fight.end - fight.start - best->second;
         }
+        const auto is_added = add_to_history(entry);
         auto is_new = keep_best(*bests, fight.boss, fight.end - fight.start);
         entry.visit.killed.insert(fight.boss);
         if (visit.map_id == entry.visit.map_id && visit.start == entry.visit.start && visit.group == entry.visit.group)
@@ -290,7 +315,7 @@ namespace
                                                                                  { return std::ranges::contains(WING_EVENTS, boss) || entry.visit.killed.contains(boss); }))
                 is_new = keep_best(*bests, std::format("Wing {}", wing + 1), fight.end - entry.visit.start) || is_new;
         }
-        if (is_new)
+        if (is_new || is_added)
             Settings::Save(Globals::SettingsPath);
     }
 
@@ -407,6 +432,117 @@ namespace
         return ImGui::BeginTable(id, columns, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_BordersOuter | ImGuiTableFlags_PadOuterX);
     }
 
+    struct Record
+    {
+        int ms = 0;
+        Wingman::Mode mode = Wingman::Mode::Normal;
+    };
+
+    /* The fastest kill on Wingman in the current patch, of the easiest mode that has one */
+    std::optional<Record> record_of(const BossIds &ids, const std::string &name, const Wingman::Mode from = Wingman::Mode::Normal)
+    {
+        const auto id = ids.find(name);
+        if (id == ids.end())
+            return std::nullopt;
+        const auto &tops = Wingman::CurrentPatch().tops;
+        for (const auto mode : {Wingman::Mode::Normal, Wingman::Mode::Challenge, Wingman::Mode::Legendary})
+        {
+            if (mode < from)
+                continue;
+            if (const auto boss = tops.find(Wingman::BossKey{id->second, mode}); boss != tops.end() && boss->second.duration_ms > 0)
+                return Record{boss->second.duration_ms, mode};
+        }
+        return std::nullopt;
+    }
+
+    void render_record(const BossIds &ids, const std::string &name, const std::map<std::string, int> &overall)
+    {
+        const auto record = record_of(ids, name);
+        if (!record.has_value())
+        {
+            ImGui::TextDisabled("-");
+            return;
+        }
+        ImGui::BeginGroup();
+        ImGui::Text("%s%s", time_text(record->ms).c_str(), WingmanContent::ModeSuffix(record->mode));
+        if (const auto best = overall.find(name); best != overall.end())
+        {
+            const auto gap = static_cast<std::int64_t>(best->second - record->ms);
+            ImGui::SameLine();
+            ImGui::TextColored(difference_color(gap), "%s", difference_text(gap).c_str());
+        }
+        ImGui::EndGroup();
+        if (!ImGui::IsItemHovered())
+            return;
+        const auto challenge = record_of(ids, name, Wingman::Mode::Challenge);
+        ImGui::BeginTooltip();
+        ImGui::TextUnformatted("Wingman record of this patch, and how far your overall best is from it");
+        if (challenge.has_value() && challenge->mode != record->mode)
+            ImGui::Text("%s record: %s", WingmanContent::ModeSuffix(challenge->mode) + 1, time_text(challenge->ms).c_str());
+        ImGui::EndTooltip();
+    }
+
+    /* The clock of the running fight against the times to beat */
+    void render_pace(const BossIds &ids)
+    {
+        const auto &current = *tracker.current;
+        const auto elapsed = now_ms() - current.start;
+        ImGui::TextColored(Theme::AccentColor(), "%s  %s", current.boss.empty() ? "Fight" : current.boss.c_str(), time_text(elapsed).c_str());
+
+        const auto render_target = [elapsed](const char *label, const std::int64_t ms)
+        {
+            const auto left = ms - elapsed;
+            ImGui::Text("%s %s", label, time_text(ms).c_str());
+            ImGui::SameLine();
+            ImGui::TextColored(difference_color(-left), "%s %s", time_text(left < 0 ? -left : left).c_str(), left < 0 ? "behind" : "left");
+        };
+        if (const auto *bests = bests_of(visit.group); bests != nullptr)
+        {
+            if (const auto best = bests->find(current.boss); best != bests->end())
+                render_target("Best", best->second);
+        }
+        if (const auto record = record_of(ids, current.boss); record.has_value())
+            render_target("Record", record->ms);
+    }
+
+    void render_summary()
+    {
+        auto fighting = std::int64_t{0};
+        auto longest_break = std::int64_t{0};
+        auto kills = 0;
+        auto wipes = 0;
+        auto new_bests = 0;
+        auto previous_end = std::optional<std::time_t>{};
+        /* oldest first */
+        for (auto entry = recent.rbegin(); entry != recent.rend(); ++entry)
+        {
+            const auto ms = entry->fight.end - entry->fight.start;
+            fighting += ms;
+            if (previous_end.has_value())
+                longest_break = (std::max)(longest_break, static_cast<std::int64_t>(entry->ended_at - *previous_end) * 1000 - ms);
+            previous_end = entry->ended_at;
+            if (entry->fight.is_kill)
+                ++kills;
+            else if (!entry->fight.boss.empty())
+                ++wipes;
+            if (entry->difference.has_value() && *entry->difference < 0)
+                ++new_bests;
+        }
+        const auto &first = recent.back();
+        const auto night = static_cast<std::int64_t>(recent.front().ended_at - first.ended_at) * 1000 + first.fight.end - first.fight.start;
+        const auto clock = [](const std::int64_t ms)
+        { return std::format("{}:{:02}", ms / 60000, ms / 1000 % 60); };
+
+        WingmanTab::RenderTiles({
+            {"Kills", std::to_string(kills), KILL_COLOR},
+            {"Wipes", std::to_string(wipes), Theme::WARNING_TEXT_COLOR},
+            {"New Bests", std::to_string(new_bests), Theme::GOLD_COLOR},
+            {"Fighting", clock(fighting), Theme::SILVER_COLOR},
+            {"Downtime", clock((std::max)(night - fighting, std::int64_t{0})), Theme::COPPER_COLOR},
+            {"Longest Break", clock(longest_break), Theme::COPPER_COLOR},
+        });
+    }
+
     /* The fastest of each boss and wing in the default and all groups */
     std::map<std::string, int> overall_bests()
     {
@@ -422,6 +558,49 @@ namespace
         return overall;
     }
 
+    /* The last kills of the selected group as a line, a falling one means that it gets faster */
+    void render_history(const std::string &name)
+    {
+        auto &history = Settings::RaidKillHistory[Settings::RaidGroup];
+        const auto found = history.find(name);
+        if (found == history.end() || found->second.empty())
+        {
+            ImGui::TextDisabled("-");
+            return;
+        }
+        const auto &kills = found->second;
+        const auto position = ImGui::GetCursorScreenPos();
+        const auto size = ImVec2(ImGui::GetContentRegionAvail().x, ImGui::GetTextLineHeight());
+        ImGui::Dummy(size);
+
+        const auto [fastest, slowest] = std::ranges::minmax(kills);
+        const auto range = static_cast<float>((std::max)(slowest - fastest, 1));
+        const auto step = size.x / static_cast<float>((std::max)(kills.size() - 1, size_t{1}));
+        const auto point = [&](const size_t index)
+        {
+            const auto height = static_cast<float>(kills[index] - fastest) / range;
+            return ImVec2(position.x + step * static_cast<float>(index), position.y + size.y * (1.0f - height));
+        };
+        auto *draw_list = ImGui::GetWindowDrawList();
+        const auto color = ImGui::GetColorU32(Theme::AccentColor());
+        for (size_t index = 1; index < kills.size(); ++index)
+            draw_list->AddLine(point(index - 1), point(index), color, Theme::Scaled(1.5f));
+        draw_list->AddCircleFilled(point(kills.size() - 1), Theme::Scaled(2.5f), color);
+
+        if (!ImGui::IsItemHovered())
+            return;
+        ImGui::BeginTooltip();
+        ImGui::TextUnformatted("Latest kills first. Right-click to remove this history.");
+        for (size_t index = 0; index < (std::min)(kills.size(), size_t{10}); ++index)
+            ImGui::TextUnformatted(time_text(kills[kills.size() - 1 - index]).c_str());
+        ImGui::EndTooltip();
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Right))
+        {
+            history.erase(found);
+            Settings::Save(Globals::SettingsPath);
+        }
+    }
+
     /* A table of bests for each kind of content, only the one of the raids is open at first */
     void render_bests(std::map<std::string, int> &bests, const BossIds &ids)
     {
@@ -435,12 +614,14 @@ namespace
         };
         const auto begin_bests = [](const char *id)
         {
-            if (!begin_table(id, 3))
+            if (!begin_table(id, 5))
                 return false;
             ImGui::TableSetupColumn("Boss", ImGuiTableColumnFlags_WidthStretch);
             ImGui::TableSetupColumn("Overall", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(80.0f));
             const auto *group = Settings::RaidGroup.empty() ? "Default" : Settings::RaidGroup.c_str();
             ImGui::TableSetupColumn(group, ImGuiTableColumnFlags_WidthFixed, (std::max)(Theme::Scaled(80.0f), ImGui::CalcTextSize(group).x));
+            ImGui::TableSetupColumn("Record", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(150.0f));
+            ImGui::TableSetupColumn("History", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(110.0f));
             ImGui::TableHeadersRow();
             return true;
         };
@@ -454,6 +635,10 @@ namespace
             render_overall(name);
             ImGui::TableNextColumn();
             render_best(bests, name);
+            ImGui::TableNextColumn();
+            render_record(ids, name, overall);
+            ImGui::TableNextColumn();
+            render_history(name);
             ImGui::PopID();
         };
 
@@ -551,6 +736,7 @@ namespace
         if (Theme::Button(is_confirmed ? "Really Delete?###DeleteGroup" : "Delete###DeleteGroup") && is_confirmed)
         {
             Settings::RaidGroupBestTimes.erase(Settings::RaidGroup);
+            Settings::RaidKillHistory.erase(Settings::RaidGroup);
             confirmed_deletion.clear();
             select_group("");
         }
@@ -617,6 +803,13 @@ void FightTimer::Update()
 void FightTimer::RenderPopup(float &offset_y)
 {
     const auto lock = std::scoped_lock{mutex};
+    if (Settings::ShowLivePace && tracker.current.has_value())
+    {
+        constexpr auto flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
+        if (ImGui::Begin("##RaidTimerPace", nullptr, flags))
+            render_pace(boss_ids());
+        ImGui::End();
+    }
     if (!Settings::ShowBestDifference)
         comparison.reset();
     if (!comparison.has_value())
@@ -648,15 +841,17 @@ void FightTimer::Render()
     }
 
     const auto lock = std::scoped_lock{mutex};
+    const auto ids = boss_ids();
     if (tracker.current.has_value())
-        ImGui::TextColored(Theme::AccentColor(), "%s  %s", tracker.current->boss.empty() ? "Fight" : tracker.current->boss.c_str(),
-                           time_text(now_ms() - tracker.current->start).c_str());
+        render_pace(ids);
     else
         ImGui::TextDisabled("The timer starts with the next fight in a raid, strike, or fractal.");
 
     render_groups();
 
-    const auto ids = boss_ids();
+    if (!recent.empty() && Theme::CollapsingHeader("Night summary", ImGuiTreeNodeFlags_DefaultOpen))
+        render_summary();
+
     if (!recent.empty() && Theme::CollapsingHeader("Fights of this session", ImGuiTreeNodeFlags_DefaultOpen))
     {
         if (Theme::Button("Copy Session Image") && !is_copying)

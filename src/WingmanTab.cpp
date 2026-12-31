@@ -50,6 +50,37 @@ void WingmanTab::BeginGroupRow(const ImVec4 &color, const float background_alpha
     ImGui::GetWindowDrawList()->AddRectFilled(start, end, ImGui::GetColorU32(color));
 }
 
+/* As many next to each other as there is space for. */
+void WingmanTab::RenderTiles(const std::vector<Tile> &tiles)
+{
+    const auto spacing = Theme::Scaled(6.0f);
+    const auto available_width = ImGui::GetContentRegionAvail().x;
+    const auto columns = std::clamp(static_cast<int>((available_width + spacing) / (Theme::Scaled(84.0f) + spacing)), 1, static_cast<int>(tiles.size()));
+    const auto font_size = ImGui::GetFontSize();
+    const auto value_size = font_size * 1.45f;
+    const auto padding = Theme::Scaled(5.0f);
+    const auto size = ImVec2((available_width - spacing * static_cast<float>(columns - 1)) / static_cast<float>(columns), font_size + value_size + padding * 2.0f);
+
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing, spacing));
+    for (auto index = 0; index < static_cast<int>(tiles.size()); ++index)
+    {
+        const auto &[label, value, color] = tiles[index];
+        if (index % columns != 0)
+            ImGui::SameLine();
+        const auto position = ImGui::GetCursorScreenPos();
+        const auto end = ImVec2(position.x + size.x, position.y + size.y);
+        ImGui::Dummy(size);
+
+        auto *draw_list = ImGui::GetWindowDrawList();
+        draw_list->AddRectFilled(position, end, ImGui::GetColorU32(ImVec4(color.x, color.y, color.z, 0.12f)), Theme::Scaled(4.0f));
+        const auto value_width = ImGui::GetFont()->CalcTextSizeA(value_size, FLT_MAX, 0.0f, value.c_str()).x;
+        draw_list->AddText(ImGui::GetFont(), value_size, ImVec2(position.x + (size.x - value_width) * 0.5f, position.y + padding), ImGui::GetColorU32(color), value.c_str());
+        draw_list->AddText(ImVec2(position.x + (size.x - ImGui::CalcTextSize(label.c_str()).x) * 0.5f, position.y + padding + value_size),
+                           ImGui::GetColorU32(Theme::MUTED_TEXT_COLOR), label.c_str());
+    }
+    ImGui::PopStyleVar();
+}
+
 namespace
 {
     using WingmanContent::ALL;
@@ -64,6 +95,7 @@ namespace
     using WingmanContent::STRIKES;
     using WingmanContent::TotalOf;
     using WingmanContent::WithSeparators;
+    using WingmanTab::Tile;
 
     constexpr auto SHOWN_SPECS = 10;
     constexpr auto TOP_PLAYERS = 10;
@@ -82,13 +114,6 @@ namespace
         Area{"PARTY OF 5", {FRACTALS}},
         Area{"TRAINING", {GOLEMS}},
         Area{"OTHER", {Content{"Other Bosses", "", Theme::SILVER_COLOR}}}, // Wingman does not describe them
-    };
-
-    struct Tile
-    {
-        std::string label;
-        std::string value;
-        ImVec4 color;
     };
 
     struct BossRow
@@ -177,37 +202,6 @@ namespace
         ImGui::TextColored(Professions::Find(spec.profession)->color, "%s", spec.name);
     }
 
-    /* As many next to each other as there is space for. */
-    void render_tiles(const std::vector<Tile> &tiles)
-    {
-        const auto spacing = Theme::Scaled(6.0f);
-        const auto available_width = ImGui::GetContentRegionAvail().x;
-        const auto columns = std::clamp(static_cast<int>((available_width + spacing) / (Theme::Scaled(84.0f) + spacing)), 1, static_cast<int>(tiles.size()));
-        const auto font_size = ImGui::GetFontSize();
-        const auto value_size = font_size * 1.45f;
-        const auto padding = Theme::Scaled(5.0f);
-        const auto size = ImVec2((available_width - spacing * static_cast<float>(columns - 1)) / static_cast<float>(columns), font_size + value_size + padding * 2.0f);
-
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing, spacing));
-        for (auto index = 0; index < static_cast<int>(tiles.size()); ++index)
-        {
-            const auto &[label, value, color] = tiles[index];
-            if (index % columns != 0)
-                ImGui::SameLine();
-            const auto position = ImGui::GetCursorScreenPos();
-            const auto end = ImVec2(position.x + size.x, position.y + size.y);
-            ImGui::Dummy(size);
-
-            auto *draw_list = ImGui::GetWindowDrawList();
-            draw_list->AddRectFilled(position, end, ImGui::GetColorU32(ImVec4(color.x, color.y, color.z, 0.12f)), Theme::Scaled(4.0f));
-            const auto value_width = ImGui::GetFont()->CalcTextSizeA(value_size, FLT_MAX, 0.0f, value.c_str()).x;
-            draw_list->AddText(ImGui::GetFont(), value_size, ImVec2(position.x + (size.x - value_width) * 0.5f, position.y + padding), ImGui::GetColorU32(color), value.c_str());
-            draw_list->AddText(ImVec2(position.x + (size.x - ImGui::CalcTextSize(label.c_str()).x) * 0.5f, position.y + padding + value_size),
-                               ImGui::GetColorU32(Theme::MUTED_TEXT_COLOR), label.c_str());
-        }
-        ImGui::PopStyleVar();
-    }
-
     /* The ranks of the chosen content */
     void render_ranks(const Wingman::PlayerRanks &ranks, const Wingman::Bosses &bosses)
     {
@@ -241,7 +235,7 @@ namespace
             ImGui::TextColored(content.color, "Ranks in %s", content.label);
         if (ImGui::IsItemHovered() && !content.type.empty())
             ImGui::SetTooltip("In the current patch, from the ten best bosses of each category");
-        render_tiles(tiles);
+        WingmanTab::RenderTiles(tiles);
     }
 
     void render_summary(const Wingman::PlayerKills &player, const Wingman::Bosses &bosses)
@@ -260,7 +254,7 @@ namespace
         if (!tiles.empty())
         {
             ImGui::TextDisabled("Kills of all time");
-            render_tiles(tiles);
+            WingmanTab::RenderTiles(tiles);
         }
 
         if (!player.groups.empty())

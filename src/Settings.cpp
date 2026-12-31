@@ -13,6 +13,8 @@ const char *API_KEY = "APIKey";
 const char *SHOW_API_KEYS = "ShowAPIKeys";
 const char *SHOW_LOG_POPUPS = "ShowLogPopups";
 const char *SHOW_BEST_DIFFERENCE = "ShowBestDifference";
+const char *SHOW_LIVE_PACE = "ShowLivePace";
+const char *RAID_KILL_HISTORY = "RaidKillHistory";
 const char *POPUP_SECONDS = "PopupSeconds";
 const char *START_TAB = "StartTab";
 const char *LAST_TAB = "LastTab";
@@ -109,6 +111,8 @@ namespace Settings
             Settings[LAST_TAB].get_to<std::string>(LastTab);
         if (!Settings[SHOW_BEST_DIFFERENCE].is_null())
             Settings[SHOW_BEST_DIFFERENCE].get_to<bool>(ShowBestDifference);
+        if (!Settings[SHOW_LIVE_PACE].is_null())
+            Settings[SHOW_LIVE_PACE].get_to<bool>(ShowLivePace);
         if (!Settings[SHOW_LOG_POPUPS].is_null())
             Settings[SHOW_LOG_POPUPS].get_to<bool>(ShowLogPopups);
         if (!Settings[HIDE_NOTIFICATIONS_IN_COMBAT].is_null())
@@ -189,6 +193,8 @@ namespace Settings
             Settings[RAID_BEST_TIMES].get_to(RaidBestTimes);
         if (!Settings[RAID_GROUP_BEST_TIMES].is_null())
             Settings[RAID_GROUP_BEST_TIMES].get_to(RaidGroupBestTimes);
+        if (!Settings[RAID_KILL_HISTORY].is_null())
+            Settings[RAID_KILL_HISTORY].get_to(RaidKillHistory);
         if (!Settings[RAID_GROUP].is_null())
             Settings[RAID_GROUP].get_to<std::string>(RaidGroup);
         if (!Settings[FINISHED_COLLECTIONS].is_null())
@@ -220,6 +226,7 @@ namespace Settings
             Settings[SHOW_API_KEYS] = ShowAPIKeys;
             Settings[SHOW_LOG_POPUPS] = ShowLogPopups;
             Settings[SHOW_BEST_DIFFERENCE] = ShowBestDifference;
+            Settings[SHOW_LIVE_PACE] = ShowLivePace;
             Settings[POPUP_SECONDS] = PopupSeconds;
             Settings[START_TAB] = StartTab;
             Settings[LAST_TAB] = LastTab;
@@ -260,6 +267,7 @@ namespace Settings
             Settings[RAID_BEST_TIMES] = RaidBestTimes;
             Settings[RAID_GROUP_BEST_TIMES] = RaidGroupBestTimes;
             Settings[RAID_GROUP] = RaidGroup;
+            Settings[RAID_KILL_HISTORY] = RaidKillHistory;
             Settings[FINISHED_COLLECTIONS] = FinishedCollections;
             Settings[SKIPPED_COLLECTIONS] = SkippedCollections;
             Settings[SECONDARY_API_KEYS] = SecondaryAPIKeys;
@@ -289,6 +297,8 @@ namespace Settings
     bool ShowAPIKeys = false;
     bool ShowLogPopups = true;
     bool ShowBestDifference = false;
+    bool ShowLivePace = false;
+    std::map<std::string, std::map<std::string, std::vector<int>>> RaidKillHistory;
     int PopupSeconds = 10;
     std::string StartTab;
     std::string LastTab;
