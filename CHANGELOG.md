@@ -6,25 +6,22 @@ Changes of GW2 HelperBox++, `GW2HB.dll`.
 
 1. Close the game.
 2. Replace `GW2HB.dll` in the folder XXX\GW2\addons with the new one.
-3. Start the game. Your settings stay.
+3. Re-Start the game.
 
 ## 2.1.0
 
-- Wingman: the Top 100 export saves one "cards.json" for all cards instead of one in each folder.
-- Wingman: player cards and the squad picture pick bosses of wing 4 again, only the Top 100 export leaves them out.
-- Plugins are only loaded if you tick them in the settings. After the update, tick the ones that you use.
-- Tier List: rank the fractals with their challenge modes, and the raid wings, with pictures from the wiki.
-- Roulette: save your chosen specs as presets, for example "Power DPS" or "Quick DPS".
-- Roulette: rolling for the squad is only offered for up to 10 players.
-- Roulette: roles are saved for all accounts.
-- Roulette: other players start without the base classes.
-- Roulette: better alignign of UI elements
-- Roulette: "Spin" is now "Spin for Me", and "Respin" in the middle of a wheel spins only that wheel again.
-- Roulette: Evoker can no longer be rolled as Quick Heal.
-- Roulette: a history of the last 30 rolls, and "No repeats" leaves out bosses and specs of the last 2 hours.
-- Raid Timer: a new setting shows the difference to your best time after a kill, as a popup and in the fight list.
-- Raid Timer: "Copy Session Image" shares the kills, wipes, fight times and your Wingman logs of tonight.
-- Tier List: "Compare" shows the list that a friend copied with "Copy Text" below yours.
+- Plugins
+  - Plugins only load if you tick them in the settings. After updating, tick the ones you use.
+- Tier List
+  - New lists for fractals (including challenge modes) and raid wings, with pictures from the wiki.
+- Roulette
+  - Presets: save your chosen specs under a name, such as "Power DPS" or "Quick DPS".
+  - The "Spin" button is now "Spin for Me". "Respin" in the middle of a wheel spins only that wheel again.
+  - New history of your last 30 rolls.
+  - "No repeats": skips bosses and specs you rolled in the last 2 hours.
+- Raid Timer
+  - New setting: after a kill, see how far you were from your best time, as a popup and in the fight list.
+  - "Copy Session Image": share a picture of tonight's kills, wipes, fight times, and Wingman logs.
 
 ## 2.0.0
 
