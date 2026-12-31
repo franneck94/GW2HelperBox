@@ -162,16 +162,30 @@ Rank the specs, bosses, fractals, raid wings, or the best players of Wingman in 
 
 Times your fights in raids, strikes, and fractals. It needs the **RealTime API** addon.
 
+**Fights**
+
 - The timer starts and stops with your combat. A detected death of the boss counts as a kill.
 - If a kill or the boss was not detected, choose the boss and click **Mark as Kill**.
-- Turn on **Show the Difference to Your Best Time After a Kill** in the settings to see it as a popup and in the fight list.
-- **Record** is the fastest Wingman kill of the current patch, with the gap to your overall best. The timer does not know whether you fought in CM.
-- Turn on **Show Your Pace During Raid, Strike, and Fractal Fights** in the settings for a small window with the time left to your best and the record.
-- **History** draws the last 30 kill times of the selected group, a falling line means faster kills. Hover it for the times, right-click to remove it.
-- **Night summary** counts kills, wipes and new bests, and shows fight time and downtime since your first fight.
+- **Night summary** counts kills, wipes and new bests, and shows fight time, downtime, and the longest break since your first fight.
 - **Copy Session Image** shares the kills, wipes and fight times since you started the game, with your spec and DPS from Wingman for uploaded logs.
-- **Group:** type a name such as "Static" and click **Add Group** to keep separate best times. **Overall** is the fastest of all groups. A kill counts for the group that is selected during the fight. For a wing time, keep the same group for all its bosses.
-- Best times are saved per boss, and per wing if you kill all its bosses in one visit. Right-click a best to remove it.
+
+**Personal bests**
+
+- **Raid bests** has each wing with its bosses and events. **Strike bests** (by expansion) and **Fractal bests** are closed at first.
+- Best times are saved per boss, and per wing if you kill all its bosses in one visit. Events are not needed for a wing time. Right-click a best to remove it.
+- **Overall** is your fastest time of all groups, the column next to it has the best of the selected group.
+- **Record** is the fastest Wingman kill of the current patch, with the gap to your overall best. The timer does not know whether you fought in CM.
+- **History** draws the last 30 kill times of the selected group, a falling line means faster kills. Hover it for the times, right-click to remove it.
+
+**Groups**
+
+- Type a name such as "Static" and click **Add Group** to keep separate best times.
+- A kill counts for the group that is selected during the fight. For a wing time, keep the same group for all its bosses.
+
+**Settings**
+
+- **Show the Difference to Your Best Time After a Kill:** a popup, and the difference in the fight list.
+- **Show Your Pace During Raid, Strike, and Fractal Fights:** a small window with the time left to your best and the record.
 
 ### Wingman
 
