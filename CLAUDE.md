@@ -34,3 +34,18 @@ An addon for Guild Wars 2: C++23, Dear ImGui 1.80, loaded by Nexus. Windows and 
 - Do not edit or read these generated headers as a whole, they are large: `src/SkinItemData.h`, `src/SkinPictureData.h`, `src/CollectionSkinIDs.h`, `resources/*_data.h`. Scripts in `scripts/` write them.
 - `src/Render.cpp` has more than 5000 lines. Search in it, and put new features into their own files.
 - Nothing may block the render thread. Requests go through `HTTPClient`, slow work into its own thread that ends before the DLL is unloaded.
+
+## How to work
+
+- Requests are short. If one can be read in two ways, ask one short question before changing code.
+- Reply in English and short.
+- After a change, give two or three things to try in the game and what should happen.
+- If the game runs and the DLL was not copied, say so in one line.
+- New UI looks like the Wingman tab, see the `ui-from-screenshot` skill. Build it directly, without a mockup.
+- Commit only when asked: `common` first, then each repository that changed. Tags and releases are made by the user.
+- Ask before sending the name of an account to a website, also for a test.
+
+## Plugin repositories
+
+- They are `../GW2_SquadNotes`, `../GW2_BuildLibrary`, `../GW2_GearCheck`, `../GW2_FreeCam` and `../GW2_EctoLog`. Read the `CLAUDE.md` of one before changing it, if it has one.
+- Each has its own `build` folder and git repository, the target is `GW2HB_<name>`.
