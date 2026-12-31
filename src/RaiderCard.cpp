@@ -32,8 +32,8 @@ namespace
     using Picture::Align;
     using Picture::FillGradient;
     using Picture::MUTED;
-    using Picture::Painter;
     using Picture::PaintClipped;
+    using Picture::Painter;
     using Picture::Shade;
     using Picture::WHITE;
 
@@ -64,17 +64,15 @@ namespace
         return layout;
     }
 
-    /* The border shows how good the player is. */
-    const ImVec4 &border_color(const RaiderCard::Content &content)
-    {
-        if (content.frame.has_value())
-            return *content.frame;
-        return content.rank.value.empty() ? content.color : content.rank.color;
-    }
-
     const ImVec4 &background_color(const RaiderCard::Content &content)
     {
         return content.cutout != nullptr ? content.cutout->color : content.color;
+    }
+
+    /* The same for all cards of a boss, like the frame of a prepared card */
+    const ImVec4 &border_color(const RaiderCard::Content &content)
+    {
+        return content.frame.has_value() ? *content.frame : background_color(content);
     }
 
     /* The background color of the card with another hue (0 to 1) and brightness */
