@@ -186,7 +186,7 @@ Shows public statistics from [GW2 Wingman](https://gw2wingman.nevermindcreations
 6. Choose the content.
 7. Switch between the current patch and all time.
 
-- **Choose a player:** enter an account name like `Name.1234`, or click yourself, somebody in your squad, or one of the Top 10. Capital letters matter. A number like `#42` is their place in the Top 100, which is also on their player cards.
+- **Choose a player:** your own account is selected at first. Enter an account name like `Name.1234`, or click yourself, somebody in your squad, or one of the Top 10. Capital letters matter. A number like `#42` is their place in the Top 100, which is also on their player cards.
 - **Bosses:** kills, kill proofs from KillProof.me, best DPS, rank, and fastest kill, for the current patch or all time.
 - **Boss tables:** switch between **DPS** and **Boon DPS** to see your best logs with quickness or alacrity. There is no rank column for boon DPS. Choose a spec in the list next to it to see your best and fastest logs with this spec.
 - **Latest Logs:** the latest 50 logs of the chosen content, with your DPS in percent of the top log. With quickness or alacrity, your boon DPS (DPS times boon uptime) is compared with the top boon logs. These logs are marked with **bDPS**. Click a boss to open the log, and a day to close or open it. **Fails** also shows the failed tries. A golden percentage is the best of your spec, a purple one the best of all specs.

@@ -182,8 +182,11 @@ namespace
         return account;
     }
 
+    bool is_player_chosen = false; // until then the own account is shown
+
     void show_player(const std::string &account)
     {
+        is_player_chosen = true;
         if (!Wingman::KillsOf(account).error.empty())
             Wingman::Forget(account);
         Settings::WingmanPlayer = account;
@@ -995,7 +998,16 @@ void WingmanTab::Render(const std::string &own_account, const std::vector<std::s
     static auto card_height = 0.0f;
 
     const auto &account = Settings::WingmanPlayer;
-    const auto &own_player = own_account.empty() ? account_of_key() : own_account;
+    auto own_player = own_account.empty() ? account_of_key() : own_account;
+    /* like ":Name.1234" for some */
+    if (own_player.starts_with(':'))
+        own_player.erase(0, 1);
+    /* the name of the own account may only be known after some frames */
+    if (!is_player_chosen && !own_player.empty())
+    {
+        is_player_chosen = true;
+        Settings::WingmanPlayer = own_player;
+    }
     const auto available = ImGui::GetContentRegionAvail();
     const auto side_by_side = available.x >= Theme::Scaled(900.0f);
     const auto width = side_by_side ? std::floor(available.x * 0.34f) : available.x;

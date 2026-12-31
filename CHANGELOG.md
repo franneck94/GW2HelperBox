@@ -10,6 +10,7 @@ Changes of GW2 HelperBox++, `GW2HB.dll`.
 
 ## 2.2.0
 
+- Wingman: your own account is selected when you open the tab after starting the game.
 - Raid Timer
   - Personal bests show the Wingman record of the patch and how far you are from it.
   - "Show Your Pace During Raid, Strike, and Fractal Fights" in the settings: a small window counts down to your best and the record.
