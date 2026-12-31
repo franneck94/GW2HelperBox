@@ -36,6 +36,20 @@
 #include "WingmanLogs.h"
 #include "WingmanTab.h"
 
+/* Starts a row with a stripe at the left side, both in the color of the group. */
+void WingmanTab::BeginGroupRow(const ImVec4 &color, const float background_alpha)
+{
+    ImGui::TableNextRow();
+    ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, ImGui::GetColorU32(ImVec4(color.x, color.y, color.z, background_alpha)));
+    ImGui::TableNextColumn();
+
+    const auto &padding = ImGui::GetStyle().CellPadding;
+    const auto position = ImGui::GetCursorScreenPos();
+    const auto start = ImVec2(position.x - padding.x, position.y - padding.y);
+    const auto end = ImVec2(start.x + Theme::Scaled(3.0f), position.y + ImGui::GetTextLineHeight() + padding.y);
+    ImGui::GetWindowDrawList()->AddRectFilled(start, end, ImGui::GetColorU32(color));
+}
+
 namespace
 {
     using WingmanContent::ALL;
@@ -443,23 +457,9 @@ namespace
         ImGui::EndTooltip();
     }
 
-    /* Starts a row with a stripe at the left side, both in the color of the group. */
-    void begin_group_row(const ImVec4 &color, const float background_alpha)
-    {
-        ImGui::TableNextRow();
-        ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, ImGui::GetColorU32(ImVec4(color.x, color.y, color.z, background_alpha)));
-        ImGui::TableNextColumn();
-
-        const auto &padding = ImGui::GetStyle().CellPadding;
-        const auto position = ImGui::GetCursorScreenPos();
-        const auto start = ImVec2(position.x - padding.x, position.y - padding.y);
-        const auto end = ImVec2(start.x + Theme::Scaled(3.0f), position.y + ImGui::GetTextLineHeight() + padding.y);
-        ImGui::GetWindowDrawList()->AddRectFilled(start, end, ImGui::GetColorU32(color));
-    }
-
     void render_group_header(const Group &group, const int kills)
     {
-        begin_group_row(group.color, 0.26f);
+        WingmanTab::BeginGroupRow(group.color, 0.26f);
         ImGui::TextUnformatted(group.name.c_str());
         ImGui::TableNextColumn();
         ImGui::TextUnformatted(WithSeparators(kills).c_str());
@@ -474,7 +474,7 @@ namespace
             ImGui::TableNextColumn();
         }
         else
-            begin_group_row(row.group.color, 0.06f);
+            WingmanTab::BeginGroupRow(row.group.color, 0.06f);
         ImGui::PushID(row.key.id);
         ImGui::PushID(static_cast<int>(row.key.mode));
 

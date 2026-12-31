@@ -165,6 +165,7 @@ Times your fights in raids and strikes. It needs the **RealTime API** addon.
 - If a kill or the boss was not detected, choose the boss and click **Mark as Kill**.
 - Turn on **Show the Difference to Your Best Time After a Kill** in the settings to see it as a popup and in the fight list.
 - **Copy Session Image** shares the kills, wipes and fight times since you started the game, with your spec and DPS from Wingman for uploaded logs.
+- **Group:** type a name such as "Static" and click **Add Group** to keep separate best times. **Overall** is the fastest of all groups. A kill counts for the group that is selected during the fight. For a wing time, keep the same group for all its bosses.
 - Best times are saved per boss, and per wing if you kill all its bosses in one visit. Right-click a best to remove it.
 
 ### Wingman

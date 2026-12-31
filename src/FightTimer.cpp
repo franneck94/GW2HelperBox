@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <cfloat>
 #include <chrono>
 #include <cstdint>
 #include <ctime>
@@ -10,20 +11,24 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "imgui.h"
 
+#include "Icons.h"
 #include "Popup.h"
 
 #include "FightTimer.h"
 #include "FightTracker.h"
+#include "RaidWings.h"
 #include "SessionCard.h"
 #include "Settings.h"
 #include "Shared.h"
 #include "Theme.h"
 #include "Wingman.h"
 #include "WingmanContent.h"
+#include "WingmanTab.h"
 
 namespace
 {
@@ -33,18 +38,22 @@ namespace
         1332, 1339, 1341, 1346, 1359, 1368, 1374, 1432, 1437, 1450, 1451, 1485, 1515, 1520, // strikes
     };
 
-    /* without the events of the wings */
+    /* bosses and events in the order of the wing */
     const auto WINGS = std::array<std::vector<std::string>, 8>{{
-        {"Vale Guardian", "Gorseval", "Sabetha"},
-        {"Slothasor", "Matthias"},
-        {"Keep Construct", "Xera"},
+        {"Vale Guardian", "Spirit Woods", "Gorseval", "Sabetha"},
+        {"Slothasor", "Bandit Trio", "Matthias"},
+        {"Escort", "Keep Construct", "Twisted Castle", "Xera"},
         {"Cairn", "Mursaat Overseer", "Samarog", "Deimos"},
-        {"Soulless Horror", "Dhuum"},
+        {"Soulless Horror", "River of Souls", "Statues of Grenth", "Dhuum"},
         {"Conjured Amalgamate", "Twin Largos", "Qadim"},
         {"Cardinal Sabir", "Cardinal Adina", "Qadim the Peerless"},
         {"Greer", "Decima", "Ura"},
     }};
 
+    /* not needed for the time of a wing */
+    constexpr auto WING_EVENTS = std::array<std::string_view, 6>{"Spirit Woods", "Bandit Trio", "Escort", "Twisted Castle", "River of Souls", "Statues of Grenth"};
+
+    const auto KILL_COLOR = ImVec4(0.45f, 0.87f, 0.55f, 1.0f);
     constexpr auto MAX_RECENT = size_t{200}; // a whole night with its wipes
 
     struct Visit
@@ -52,6 +61,7 @@ namespace
         int map_id = 0;
         std::int64_t start = 0; // of the first fight
         std::set<std::string> killed;
+        std::string group; // of the bests that its kills count for
     };
 
     struct Recent
@@ -151,12 +161,21 @@ namespace
         {EV_RTAPI_COMBAT_DEATH, on_death},
     }};
 
-    bool keep_best(const std::string &key, const std::int64_t ms)
+    /* Null for a group that was deleted */
+    std::map<std::string, int> *bests_of(const std::string &group)
     {
-        const auto best = Settings::RaidBestTimes.find(key);
-        if (best != Settings::RaidBestTimes.end() && best->second <= ms)
+        if (group.empty())
+            return &Settings::RaidBestTimes;
+        const auto found = Settings::RaidGroupBestTimes.find(group);
+        return found == Settings::RaidGroupBestTimes.end() ? nullptr : &found->second;
+    }
+
+    bool keep_best(std::map<std::string, int> &bests, const std::string &key, const std::int64_t ms)
+    {
+        const auto best = bests.find(key);
+        if (best != bests.end() && best->second <= ms)
             return false;
-        Settings::RaidBestTimes[key] = static_cast<int>(ms);
+        bests[key] = static_cast<int>(ms);
         return true;
     }
 
@@ -167,34 +186,35 @@ namespace
 
     ImVec4 difference_color(const std::int64_t difference)
     {
-        return difference < 0 ? ImVec4(0.45f, 0.87f, 0.55f, 1.0f) : Theme::WARNING_TEXT_COLOR;
+        return difference < 0 ? KILL_COLOR : Theme::WARNING_TEXT_COLOR;
     }
 
     /* Saves the bests of a killed boss and of its wing. */
     void count_kill(Recent &entry)
     {
         const auto &fight = entry.fight;
-        if (fight.boss.empty())
+        auto *bests = bests_of(entry.visit.group);
+        if (fight.boss.empty() || bests == nullptr)
             return;
         /* not again for the same boss, the best may already be this fight */
         if (entry.compared_boss != fight.boss)
         {
-            const auto best = Settings::RaidBestTimes.find(fight.boss);
+            const auto best = bests->find(fight.boss);
             entry.compared_boss = fight.boss;
             entry.difference.reset();
-            if (best != Settings::RaidBestTimes.end())
+            if (best != bests->end())
                 entry.difference = fight.end - fight.start - best->second;
         }
-        auto is_new = keep_best(fight.boss, fight.end - fight.start);
+        auto is_new = keep_best(*bests, fight.boss, fight.end - fight.start);
         entry.visit.killed.insert(fight.boss);
-        if (visit.map_id == entry.visit.map_id && visit.start == entry.visit.start)
+        if (visit.map_id == entry.visit.map_id && visit.start == entry.visit.start && visit.group == entry.visit.group)
             visit.killed.insert(fight.boss);
         for (size_t wing = 0; wing < WINGS.size(); ++wing)
         {
             const auto &bosses = WINGS[wing];
             if (std::ranges::contains(bosses, fight.boss) && std::ranges::all_of(bosses, [&entry](const std::string &boss)
-                                                                                 { return entry.visit.killed.contains(boss); }))
-                is_new = keep_best(std::format("Wing {}", wing + 1), fight.end - entry.visit.start) || is_new;
+                                                                                 { return std::ranges::contains(WING_EVENTS, boss) || entry.visit.killed.contains(boss); }))
+                is_new = keep_best(*bests, std::format("Wing {}", wing + 1), fight.end - entry.visit.start) || is_new;
         }
         if (is_new)
             Settings::Save(Globals::SettingsPath);
@@ -209,12 +229,6 @@ namespace
         last_flags = flags;
         Globals::APIDefs->Log(LOGL_INFO, Globals::ADDON_NAME,
                               std::format("Raid Timer: map {}, combat RTAPI={} MumbleLink={}", map_id, flags / 2, flags % 2).c_str());
-    }
-
-    std::string best_text(const std::string &key)
-    {
-        const auto best = Settings::RaidBestTimes.find(key);
-        return best == Settings::RaidBestTimes.end() ? "-" : time_text(best->second);
     }
 
     std::string own_account()
@@ -267,18 +281,191 @@ namespace
     }
 
     /* A best that was detected wrongly can be removed. */
-    void render_best(const std::string &key)
+    void render_best(std::map<std::string, int> &bests, const std::string &key)
     {
-        ImGui::TextUnformatted(best_text(key).c_str());
-        if (Settings::RaidBestTimes.contains(key) && ImGui::IsItemHovered())
+        const auto best = bests.find(key);
+        if (best == bests.end())
+        {
+            ImGui::TextDisabled("-");
+            return;
+        }
+        ImGui::TextUnformatted(time_text(best->second).c_str());
+        if (ImGui::IsItemHovered())
         {
             ImGui::SetTooltip("Right-click to remove this best");
             if (ImGui::IsMouseClicked(ImGuiMouseButton_Right))
             {
-                Settings::RaidBestTimes.erase(key);
+                bests.erase(best);
                 Settings::Save(Globals::SettingsPath);
             }
         }
+    }
+
+    /* The icons of Wingman, by the name of the boss in the timer */
+    using BossIds = std::map<std::string, int>;
+
+    BossIds boss_ids()
+    {
+        BossIds ids;
+        for (const auto &[id, boss] : Wingman::AllBosses().by_id)
+        {
+            if (const auto name = WingmanContent::ArtOf(id); !name.empty() && !boss.icon_url.empty())
+                ids.try_emplace(name, id);
+        }
+        return ids;
+    }
+
+    void render_boss_icon(const BossIds &ids, const std::string &name)
+    {
+        const auto size = ImVec2(ImGui::GetTextLineHeight(), ImGui::GetTextLineHeight());
+        const Texture_t *icon = nullptr;
+        if (const auto id = ids.find(name); id != ids.end())
+            icon = Icons::FromUrl(std::format("wingman_{}", id->second), Wingman::AllBosses().by_id.at(id->second).icon_url);
+        if (icon != nullptr && icon->Resource != nullptr)
+            ImGui::Image(icon->Resource, size);
+        else
+            ImGui::Dummy(size);
+        ImGui::SameLine(0.0f, Theme::Scaled(4.0f));
+    }
+
+    bool begin_table(const char *id, const int columns)
+    {
+        return ImGui::BeginTable(id, columns, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_BordersOuter | ImGuiTableFlags_PadOuterX);
+    }
+
+    /* The fastest of each boss and wing in the default and all groups */
+    std::map<std::string, int> overall_bests()
+    {
+        auto overall = Settings::RaidBestTimes;
+        for (const auto &[group, bests] : Settings::RaidGroupBestTimes)
+        {
+            for (const auto &[key, ms] : bests)
+            {
+                const auto [best, is_new] = overall.try_emplace(key, ms);
+                best->second = (std::min)(best->second, ms);
+            }
+        }
+        return overall;
+    }
+
+    void render_bests(std::map<std::string, int> &bests, const BossIds &ids)
+    {
+        const auto overall = overall_bests();
+        const auto render_overall = [&overall](const std::string &key)
+        {
+            if (const auto best = overall.find(key); best != overall.end())
+                ImGui::TextUnformatted(time_text(best->second).c_str());
+            else
+                ImGui::TextDisabled("-");
+        };
+        if (!begin_table("RaidBests", 3))
+            return;
+        ImGui::TableSetupColumn("Boss", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("Overall", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(80.0f));
+        const auto *group = Settings::RaidGroup.empty() ? "Default" : Settings::RaidGroup.c_str();
+        ImGui::TableSetupColumn(group, ImGuiTableColumnFlags_WidthFixed, (std::max)(Theme::Scaled(80.0f), ImGui::CalcTextSize(group).x));
+        ImGui::TableHeadersRow();
+
+        const auto boss_row = [&](const std::string &name, const ImVec4 &color)
+        {
+            WingmanTab::BeginGroupRow(color, 0.06f);
+            ImGui::PushID(name.c_str());
+            render_boss_icon(ids, name);
+            ImGui::TextUnformatted(name.c_str());
+            ImGui::TableNextColumn();
+            render_overall(name);
+            ImGui::TableNextColumn();
+            render_best(bests, name);
+            ImGui::PopID();
+        };
+
+        for (size_t wing = 0; wing < WINGS.size(); ++wing)
+        {
+            const auto key = std::format("Wing {}", wing + 1);
+            const auto &[wing_name, color] = RaidWings::WINGS[wing];
+            WingmanTab::BeginGroupRow(color, 0.26f);
+            ImGui::Text("W%d  %s", static_cast<int>(wing + 1), std::string{wing_name}.c_str());
+            ImGui::TableNextColumn();
+            render_overall(key);
+            ImGui::TableNextColumn();
+            ImGui::PushID(key.c_str());
+            render_best(bests, key);
+            ImGui::PopID();
+            for (const auto &boss : WINGS[wing])
+                boss_row(boss, color);
+        }
+
+        /* strikes, and whatever else has a best */
+        std::vector<std::string> others;
+        for (const auto &[key, ms] : overall)
+        {
+            if (!key.starts_with("Wing ") && !std::ranges::any_of(WINGS, [&key](const auto &bosses)
+                                                                  { return std::ranges::contains(bosses, key); }))
+                others.push_back(key);
+        }
+        if (!others.empty())
+        {
+            WingmanTab::BeginGroupRow(BossPictures::STRIKE_COLOR, 0.26f);
+            ImGui::TextUnformatted("Strikes and Others");
+            for (const auto &name : others)
+                boss_row(name, BossPictures::STRIKE_COLOR);
+        }
+        ImGui::EndTable();
+    }
+
+    void select_group(const std::string &group)
+    {
+        Settings::RaidGroup = group;
+        Settings::Save(Globals::SettingsPath);
+    }
+
+    /* Own groups such as a static, each with its own bests */
+    void render_groups()
+    {
+        static char name[32] = {};
+        static std::string confirmed_deletion;
+        if (bests_of(Settings::RaidGroup) == nullptr)
+            Settings::RaidGroup.clear();
+
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Group");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(Theme::Scaled(150.0f));
+        if (Theme::BeginCombo("##Group", Settings::RaidGroup.empty() ? "Default" : Settings::RaidGroup.c_str()))
+        {
+            if (ImGui::Selectable("Default", Settings::RaidGroup.empty()))
+                select_group("");
+            for (const auto &[group, bests] : Settings::RaidGroupBestTimes)
+            {
+                if (ImGui::Selectable(group.c_str(), group == Settings::RaidGroup))
+                    select_group(group);
+            }
+            ImGui::EndCombo();
+        }
+
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(Theme::Scaled(150.0f));
+        ImGui::InputTextWithHint("##GroupName", "e.g. Static", name, sizeof(name));
+        ImGui::SameLine();
+        if (Theme::Button("Add Group") && name[0] != '\0' && std::string_view{name} != "Default")
+        {
+            Settings::RaidGroupBestTimes.try_emplace(name);
+            select_group(name);
+            name[0] = '\0';
+        }
+
+        if (Settings::RaidGroup.empty())
+            return;
+        ImGui::SameLine();
+        const auto is_confirmed = confirmed_deletion == Settings::RaidGroup;
+        if (Theme::Button(is_confirmed ? "Really Delete?###DeleteGroup" : "Delete###DeleteGroup") && is_confirmed)
+        {
+            Settings::RaidGroupBestTimes.erase(Settings::RaidGroup);
+            confirmed_deletion.clear();
+            select_group("");
+        }
+        else if (ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+            confirmed_deletion = ImGui::IsItemHovered() ? Settings::RaidGroup : "";
     }
 }
 
@@ -315,8 +502,8 @@ void FightTimer::Update()
     const auto lock = std::scoped_lock{mutex};
     const auto now = now_ms();
     const auto fight = tracker.Update(now, is_watched && Globals::IsInCombat());
-    if (tracker.current.has_value() && visit.map_id != map_id && is_watched)
-        visit = Visit{map_id, tracker.current->start};
+    if (tracker.current.has_value() && is_watched && (visit.map_id != map_id || visit.group != Settings::RaidGroup))
+        visit = Visit{.map_id = map_id, .start = tracker.current->start, .group = Settings::RaidGroup};
     else if (!is_watched && map_id != 0 && !fight.has_value() && !tracker.current.has_value())
         visit = {};
     if (!fight.has_value())
@@ -377,7 +564,10 @@ void FightTimer::Render()
     else
         ImGui::TextDisabled("The timer starts with the next fight in a raid or strike.");
 
-    if (!recent.empty() && ImGui::CollapsingHeader("Fights of this session", ImGuiTreeNodeFlags_DefaultOpen))
+    render_groups();
+
+    const auto ids = boss_ids();
+    if (!recent.empty() && Theme::CollapsingHeader("Fights of this session", ImGuiTreeNodeFlags_DefaultOpen))
     {
         if (Theme::Button("Copy Session Image") && !is_copying)
         {
@@ -391,79 +581,62 @@ void FightTimer::Render()
         ImGui::SameLine();
         ImGui::TextDisabled("%s", copy_status.c_str());
 
-        for (size_t index = 0; index < recent.size(); ++index)
+        if (begin_table("RaidFights", 3))
         {
-            auto &entry = recent[index];
-            auto &fight = entry.fight;
-            ImGui::PushID(static_cast<int>(index));
-            ImGui::TextUnformatted(time_text(fight.end - fight.start).c_str());
-            ImGui::SameLine(Theme::Scaled(80.0f));
-            /* for a fight without a known boss */
-            ImGui::SetNextItemWidth(Theme::Scaled(220.0f));
-            if (ImGui::BeginCombo("##Boss", fight.boss.empty() ? "Unknown boss" : fight.boss.c_str()))
+            ImGui::TableSetupColumn("Time", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(70.0f));
+            ImGui::TableSetupColumn("Boss", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableSetupColumn("Result", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableHeadersRow();
+            for (size_t index = 0; index < recent.size(); ++index)
             {
-                for (const auto &wing : WINGS)
+                auto &entry = recent[index];
+                auto &fight = entry.fight;
+                ImGui::PushID(static_cast<int>(index));
+                WingmanTab::BeginGroupRow(fight.is_kill ? KILL_COLOR : Theme::WARNING_TEXT_COLOR, 0.06f);
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextUnformatted(time_text(fight.end - fight.start).c_str());
+                ImGui::TableNextColumn();
+                render_boss_icon(ids, fight.boss);
+                /* for a fight without a known boss */
+                ImGui::SetNextItemWidth(-FLT_MIN);
+                if (Theme::BeginCombo("##Boss", fight.boss.empty() ? "Unknown boss" : fight.boss.c_str()))
                 {
-                    for (const auto &boss : wing)
+                    for (const auto &wing : WINGS)
                     {
-                        if (ImGui::Selectable(boss.c_str(), boss == fight.boss))
+                        for (const auto &boss : wing)
                         {
-                            fight.boss = boss;
-                            if (fight.is_kill)
-                                count_kill(entry);
+                            if (ImGui::Selectable(boss.c_str(), boss == fight.boss))
+                            {
+                                fight.boss = boss;
+                                if (fight.is_kill)
+                                    count_kill(entry);
+                            }
                         }
                     }
+                    ImGui::EndCombo();
                 }
-                ImGui::EndCombo();
-            }
-            ImGui::SameLine();
-            if (fight.is_kill)
-            {
-                ImGui::TextDisabled("Kill");
-                if (Settings::ShowBestDifference && entry.difference.has_value())
+                ImGui::TableNextColumn();
+                if (fight.is_kill)
                 {
-                    ImGui::SameLine();
-                    ImGui::TextColored(difference_color(*entry.difference), "%s", difference_text(*entry.difference).c_str());
+                    ImGui::AlignTextToFramePadding();
+                    ImGui::TextColored(KILL_COLOR, "Kill");
+                    if (Settings::ShowBestDifference && entry.difference.has_value())
+                    {
+                        ImGui::SameLine();
+                        ImGui::TextColored(difference_color(*entry.difference), "%s", difference_text(*entry.difference).c_str());
+                    }
                 }
+                else if (!fight.boss.empty() && Theme::Button("Mark as Kill"))
+                {
+                    fight.is_kill = true;
+                    count_kill(entry);
+                }
+                ImGui::PopID();
             }
-            else if (!fight.boss.empty() && Theme::Button("Mark as Kill"))
-            {
-                fight.is_kill = true;
-                count_kill(entry);
-            }
-            ImGui::PopID();
+            ImGui::EndTable();
         }
     }
 
-    if (ImGui::CollapsingHeader("Personal bests", ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        ImGui::Columns(2, "##Bests", false);
-        for (size_t wing = 0; wing < WINGS.size(); ++wing)
-        {
-            const auto key = std::format("Wing {}", wing + 1);
-            ImGui::TextColored(Theme::AccentColor(), "%s", key.c_str());
-            ImGui::NextColumn();
-            render_best(key);
-            ImGui::NextColumn();
-            for (const auto &boss : WINGS[wing])
-            {
-                ImGui::TextUnformatted(boss.c_str());
-                ImGui::NextColumn();
-                render_best(boss);
-                ImGui::NextColumn();
-            }
-        }
-        /* strikes, and whatever else has a best */
-        for (const auto &[key, ms] : Settings::RaidBestTimes)
-        {
-            if (key.starts_with("Wing ") || std::ranges::any_of(WINGS, [&key](const auto &bosses)
-                                                                { return std::ranges::contains(bosses, key); }))
-                continue;
-            ImGui::TextUnformatted(key.c_str());
-            ImGui::NextColumn();
-            ImGui::TextUnformatted(time_text(ms).c_str());
-            ImGui::NextColumn();
-        }
-        ImGui::Columns(1);
-    }
+    if (Theme::CollapsingHeader("Personal bests", ImGuiTreeNodeFlags_DefaultOpen))
+        render_bests(*bests_of(Settings::RaidGroup), ids);
 }

@@ -8,6 +8,14 @@ Changes of GW2 HelperBox++, `GW2HB.dll`.
 2. Replace `GW2HB.dll` in the folder XXX\GW2\addons with the new one.
 3. Re-Start the game.
 
+## 2.2.0
+
+- Raid Timer
+  - Events such as Escort and Spirit Woods are listed in their wing instead of under the strikes.
+  - New look like the Wingman tab: tables with wing colors and boss icons.
+  - Groups: add your own, such as "Static", to keep separate best times for each.
+  - Personal bests show your overall best next to the best of the selected group.
+
 ## 2.1.0
 
 - Plugins

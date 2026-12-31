@@ -45,6 +45,8 @@ const char *WHEEL_ROLES = "WheelRoles";
 const char *WHEEL_SPEC_PRESETS = "WheelSpecPresets";
 const char *TIER_LISTS = "TierLists";
 const char *RAID_BEST_TIMES = "RaidBestTimes";
+const char *RAID_GROUP_BEST_TIMES = "RaidGroupBestTimes";
+const char *RAID_GROUP = "RaidGroup";
 const char *TIER_LIST_HEADERS = "TierListHeaders";
 const char *WHEEL_PLAYER_ROLES = "WheelPlayerRoles";
 const char *WHEEL_NO_REPEATS = "WheelNoRepeats";
@@ -185,6 +187,10 @@ namespace Settings
             Settings[ADDED_PLUGINS].get_to<std::set<std::string>>(EnabledPlugins);
         if (!Settings[RAID_BEST_TIMES].is_null())
             Settings[RAID_BEST_TIMES].get_to(RaidBestTimes);
+        if (!Settings[RAID_GROUP_BEST_TIMES].is_null())
+            Settings[RAID_GROUP_BEST_TIMES].get_to(RaidGroupBestTimes);
+        if (!Settings[RAID_GROUP].is_null())
+            Settings[RAID_GROUP].get_to<std::string>(RaidGroup);
         if (!Settings[FINISHED_COLLECTIONS].is_null())
             Settings[FINISHED_COLLECTIONS].get_to<std::set<std::string>>(FinishedCollections);
         if (!Settings[SKIPPED_COLLECTIONS].is_null())
@@ -252,6 +258,8 @@ namespace Settings
             Settings[WHEEL_HISTORY] = WheelHistory;
             Settings[ENABLED_PLUGINS] = EnabledPlugins;
             Settings[RAID_BEST_TIMES] = RaidBestTimes;
+            Settings[RAID_GROUP_BEST_TIMES] = RaidGroupBestTimes;
+            Settings[RAID_GROUP] = RaidGroup;
             Settings[FINISHED_COLLECTIONS] = FinishedCollections;
             Settings[SKIPPED_COLLECTIONS] = SkippedCollections;
             Settings[SECONDARY_API_KEYS] = SecondaryAPIKeys;
@@ -319,6 +327,8 @@ namespace Settings
     std::vector<std::string> WheelHistory;
     std::set<std::string> EnabledPlugins;
     std::map<std::string, int> RaidBestTimes;
+    std::map<std::string, std::map<std::string, int>> RaidGroupBestTimes;
+    std::string RaidGroup;
     std::set<std::string> FinishedCollections;
     std::set<std::string> SkippedCollections;
     std::vector<SecondaryAccount> SecondaryAPIKeys;

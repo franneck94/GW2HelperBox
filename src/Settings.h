@@ -72,6 +72,8 @@ namespace Settings
     extern std::map<std::string, std::string> WheelPlayerRoles;                         // a name of SquadRoles::WISHES, by account
     extern std::set<std::string> EnabledPlugins;                                        // file names, ticked by the user
     extern std::map<std::string, int> RaidBestTimes;                                    // in milliseconds, by boss or wing
+    extern std::map<std::string, std::map<std::string, int>> RaidGroupBestTimes;        // the same for each own group
+    extern std::string RaidGroup;                                                       // the selected one, empty for the default
     extern std::set<std::string> FinishedCollections;
     extern std::set<std::string> SkippedCollections;
     extern std::vector<SecondaryAccount> SecondaryAPIKeys;
