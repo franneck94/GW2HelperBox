@@ -1,6 +1,6 @@
 #pragma once
 
-/* Times the fights in raids and strikes and keeps the personal bests. */
+/* Times the fights in raids, strikes, and fractals and keeps the personal bests. */
 namespace FightTimer
 {
     void Load();   // needs Globals::APIDefs

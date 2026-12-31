@@ -38,6 +38,65 @@ namespace
         1332, 1339, 1341, 1346, 1359, 1368, 1374, 1432, 1437, 1450, 1451, 1485, 1515, 1520, // strikes
     };
 
+    /* from /v2/maps, without the lobby */
+    constexpr auto FRACTAL_MAPS = std::array{
+        872,
+        947,
+        948,
+        949,
+        950,
+        951,
+        952,
+        953,
+        954,
+        955,
+        956,
+        957,
+        958,
+        959,
+        960,
+        1164,
+        1177,
+        1205,
+        1267,
+        1290,
+        1309,
+        1384,
+        1500,
+        1538,
+        1584,
+        1636,
+    };
+
+    struct StrikeGroup
+    {
+        const char *name;
+        ImVec4 color;
+        std::vector<std::string> bosses;
+    };
+    /* by expansion, colored as in the Wingman tab */
+    const auto STRIKE_GROUPS = std::array{
+        StrikeGroup{"IBS  The Icebrood Saga", ImVec4(0.50f, 0.76f, 0.95f, 1.0f), {"Shiverpeaks Pass", "Voice and Claw of the Fallen", "Fraenir of Jormag", "Boneskinner", "Whisper of Jormag"}},
+        StrikeGroup{"EoD  End of Dragons", ImVec4(0.36f, 0.78f, 0.66f, 1.0f), {"Aetherblade Hideout", "Xunlai Jade Junkyard", "Kaineng Overlook", "Harvest Temple"}},
+        StrikeGroup{"SotO  Secrets of the Obscure", ImVec4(0.88f, 0.76f, 0.42f, 1.0f), {"Cosmic Observatory", "Temple of Febe"}},
+        StrikeGroup{"VoE  Visions of Eternity", ImVec4(0.90f, 0.54f, 0.44f, 1.0f), {"Kela", "Vloxx"}},
+        StrikeGroup{"Core Game", ImVec4(0.76f, 0.79f, 0.84f, 1.0f), {"Old Lion's Court", "Freezie"}},
+    };
+
+    const auto FRACTAL_BOSSES = std::vector<std::string>{
+        "MAMA",
+        "Siax",
+        "Ensolyss",
+        "Skorvald",
+        "Artsariiv",
+        "Arkk",
+        "Elemental Ai",
+        "Dark Ai",
+        "Kanaxai",
+        "Eparch",
+        "Whispering Shadow",
+    };
+
     /* bosses and events in the order of the wing */
     const auto WINGS = std::array<std::vector<std::string>, 8>{{
         {"Vale Guardian", "Spirit Woods", "Gorseval", "Sabetha"},
@@ -168,6 +227,21 @@ namespace
             return &Settings::RaidBestTimes;
         const auto found = Settings::RaidGroupBestTimes.find(group);
         return found == Settings::RaidGroupBestTimes.end() ? nullptr : &found->second;
+    }
+
+    const std::vector<std::string> &all_bosses()
+    {
+        static const auto bosses = []
+        {
+            std::vector<std::string> all;
+            for (const auto &wing : WINGS)
+                all.insert(all.end(), wing.begin(), wing.end());
+            for (const auto &group : STRIKE_GROUPS)
+                all.insert(all.end(), group.bosses.begin(), group.bosses.end());
+            all.insert(all.end(), FRACTAL_BOSSES.begin(), FRACTAL_BOSSES.end());
+            return all;
+        }();
+        return bosses;
     }
 
     bool keep_best(std::map<std::string, int> &bests, const std::string &key, const std::int64_t ms)
@@ -348,6 +422,7 @@ namespace
         return overall;
     }
 
+    /* A table of bests for each kind of content, only the one of the raids is open at first */
     void render_bests(std::map<std::string, int> &bests, const BossIds &ids)
     {
         const auto overall = overall_bests();
@@ -358,14 +433,17 @@ namespace
             else
                 ImGui::TextDisabled("-");
         };
-        if (!begin_table("RaidBests", 3))
-            return;
-        ImGui::TableSetupColumn("Boss", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn("Overall", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(80.0f));
-        const auto *group = Settings::RaidGroup.empty() ? "Default" : Settings::RaidGroup.c_str();
-        ImGui::TableSetupColumn(group, ImGuiTableColumnFlags_WidthFixed, (std::max)(Theme::Scaled(80.0f), ImGui::CalcTextSize(group).x));
-        ImGui::TableHeadersRow();
-
+        const auto begin_bests = [](const char *id)
+        {
+            if (!begin_table(id, 3))
+                return false;
+            ImGui::TableSetupColumn("Boss", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableSetupColumn("Overall", ImGuiTableColumnFlags_WidthFixed, Theme::Scaled(80.0f));
+            const auto *group = Settings::RaidGroup.empty() ? "Default" : Settings::RaidGroup.c_str();
+            ImGui::TableSetupColumn(group, ImGuiTableColumnFlags_WidthFixed, (std::max)(Theme::Scaled(80.0f), ImGui::CalcTextSize(group).x));
+            ImGui::TableHeadersRow();
+            return true;
+        };
         const auto boss_row = [&](const std::string &name, const ImVec4 &color)
         {
             WingmanTab::BeginGroupRow(color, 0.06f);
@@ -379,38 +457,50 @@ namespace
             ImGui::PopID();
         };
 
-        for (size_t wing = 0; wing < WINGS.size(); ++wing)
+        if (Theme::CollapsingHeader("Raid bests", ImGuiTreeNodeFlags_DefaultOpen) && begin_bests("RaidBests"))
         {
-            const auto key = std::format("Wing {}", wing + 1);
-            const auto &[wing_name, color] = RaidWings::WINGS[wing];
-            WingmanTab::BeginGroupRow(color, 0.26f);
-            ImGui::Text("W%d  %s", static_cast<int>(wing + 1), std::string{wing_name}.c_str());
-            ImGui::TableNextColumn();
-            render_overall(key);
-            ImGui::TableNextColumn();
-            ImGui::PushID(key.c_str());
-            render_best(bests, key);
-            ImGui::PopID();
-            for (const auto &boss : WINGS[wing])
-                boss_row(boss, color);
+            for (size_t wing = 0; wing < WINGS.size(); ++wing)
+            {
+                const auto key = std::format("Wing {}", wing + 1);
+                const auto &[wing_name, color] = RaidWings::WINGS[wing];
+                WingmanTab::BeginGroupRow(color, 0.26f);
+                ImGui::Text("W%d  %s", static_cast<int>(wing + 1), std::string{wing_name}.c_str());
+                ImGui::TableNextColumn();
+                render_overall(key);
+                ImGui::TableNextColumn();
+                ImGui::PushID(key.c_str());
+                render_best(bests, key);
+                ImGui::PopID();
+                for (const auto &boss : WINGS[wing])
+                    boss_row(boss, color);
+            }
+            ImGui::EndTable();
         }
 
-        /* strikes, and whatever else has a best */
-        std::vector<std::string> others;
-        for (const auto &[key, ms] : overall)
+        if (Theme::CollapsingHeader("Strike bests") && begin_bests("StrikeBests"))
         {
-            if (!key.starts_with("Wing ") && !std::ranges::any_of(WINGS, [&key](const auto &bosses)
-                                                                  { return std::ranges::contains(bosses, key); }))
-                others.push_back(key);
+            for (const auto &[name, color, bosses] : STRIKE_GROUPS)
+            {
+                WingmanTab::BeginGroupRow(color, 0.26f);
+                ImGui::TextUnformatted(name);
+                for (const auto &boss : bosses)
+                    boss_row(boss, color);
+            }
+            /* whatever else has a best */
+            for (const auto &[key, ms] : overall)
+            {
+                if (!key.starts_with("Wing ") && !std::ranges::contains(all_bosses(), key))
+                    boss_row(key, BossPictures::STRIKE_COLOR);
+            }
+            ImGui::EndTable();
         }
-        if (!others.empty())
+
+        if (Theme::CollapsingHeader("Fractal bests") && begin_bests("FractalBests"))
         {
-            WingmanTab::BeginGroupRow(BossPictures::STRIKE_COLOR, 0.26f);
-            ImGui::TextUnformatted("Strikes and Others");
-            for (const auto &name : others)
-                boss_row(name, BossPictures::STRIKE_COLOR);
+            for (const auto &boss : FRACTAL_BOSSES)
+                boss_row(boss, WingmanContent::FRACTALS.color);
+            ImGui::EndTable();
         }
-        ImGui::EndTable();
     }
 
     void select_group(const std::string &group)
@@ -495,7 +585,7 @@ void FightTimer::Update()
         return;
 
     const auto map_id = static_cast<int>(rtapi->MapID);
-    const auto is_watched = IsRaidOrStrikeMap(map_id);
+    const auto is_watched = IsRaidOrStrikeMap(map_id) || std::ranges::contains(FRACTAL_MAPS, map_id);
     if (is_watched)
         log_combat_flags(map_id);
 
@@ -562,7 +652,7 @@ void FightTimer::Render()
         ImGui::TextColored(Theme::AccentColor(), "%s  %s", tracker.current->boss.empty() ? "Fight" : tracker.current->boss.c_str(),
                            time_text(now_ms() - tracker.current->start).c_str());
     else
-        ImGui::TextDisabled("The timer starts with the next fight in a raid or strike.");
+        ImGui::TextDisabled("The timer starts with the next fight in a raid, strike, or fractal.");
 
     render_groups();
 
@@ -601,16 +691,13 @@ void FightTimer::Render()
                 ImGui::SetNextItemWidth(-FLT_MIN);
                 if (Theme::BeginCombo("##Boss", fight.boss.empty() ? "Unknown boss" : fight.boss.c_str()))
                 {
-                    for (const auto &wing : WINGS)
+                    for (const auto &boss : all_bosses())
                     {
-                        for (const auto &boss : wing)
+                        if (ImGui::Selectable(boss.c_str(), boss == fight.boss))
                         {
-                            if (ImGui::Selectable(boss.c_str(), boss == fight.boss))
-                            {
-                                fight.boss = boss;
-                                if (fight.is_kill)
-                                    count_kill(entry);
-                            }
+                            fight.boss = boss;
+                            if (fight.is_kill)
+                                count_kill(entry);
                         }
                     }
                     ImGui::EndCombo();
@@ -637,6 +724,5 @@ void FightTimer::Render()
         }
     }
 
-    if (Theme::CollapsingHeader("Personal bests", ImGuiTreeNodeFlags_DefaultOpen))
-        render_bests(*bests_of(Settings::RaidGroup), ids);
+    render_bests(*bests_of(Settings::RaidGroup), ids);
 }

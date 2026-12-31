@@ -11,6 +11,8 @@ Changes of GW2 HelperBox++, `GW2HB.dll`.
 ## 2.2.0
 
 - Raid Timer
+  - Strikes and Fractal fights are timed too.
+  - Strikes and fractals have their own sections of personal bests, closed at first.
   - Events such as Escort and Spirit Woods are listed in their wing instead of under the strikes.
   - New look like the Wingman tab: tables with wing colors and boss icons.
   - Groups: add your own, such as "Static", to keep separate best times for each.

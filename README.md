@@ -159,7 +159,7 @@ Rank the specs, bosses, fractals, raid wings, or the best players of Wingman in 
 
 ### Raid Timer
 
-Times your fights in raids and strikes. It needs the **RealTime API** addon.
+Times your fights in raids, strikes, and fractals. It needs the **RealTime API** addon.
 
 - The timer starts and stops with your combat. A detected death of the boss counts as a kill.
 - If a kill or the boss was not detected, choose the boss and click **Mark as Kill**.
