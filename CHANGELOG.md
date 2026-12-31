@@ -10,7 +10,7 @@ Changes of GW2 HelperBox++, `GW2HB.dll`.
 
 ## 2.2.0
 
-- Wingman: with "GW2-Combat-Replayer-Portable.exe" in a folder of PATH, a button in the latest logs opens the log in it.
+- Wingman: with "GW2-Combat-Replayer-Portable.exe" in a folder of PATH, a button in the latest logs opens the log in it, with your arcdps log if you have it.
 - Characters: see the fractal level of the account and which mounts it has unlocked.
 - Tier List: choose Raids, Strikes, or Fractals of the Wingman Top 100 in a drop-down next to it. "Fractals" can be selected now.
 - Wingman: your own account is selected when you open the tab after starting the game.

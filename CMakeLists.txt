@@ -18,6 +18,7 @@ set(FIRST_PARTY_SOURCES
     "src/SquadRoles.cpp"
     "src/TierList.cpp"
     "src/FightTimer.cpp"
+    "src/Replayer.cpp"
     "src/AccountUnlocks.cpp"
     "src/SessionCard.cpp"
     "src/Wheel.cpp"

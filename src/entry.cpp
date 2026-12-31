@@ -19,6 +19,7 @@
 #include "GW2HB_Normal_data.h"
 #include "KeyboardCapture.h"
 #include "PluginHost.h"
+#include "Replayer.h"
 #include "Render.h"
 #include "RtapiMember.h"
 #include "Settings.h"
@@ -240,6 +241,7 @@ void AddonUnload()
     Globals::APIDefs->GUI_Deregister(AddonOptions);
     Globals::APIDefs->GUI_Deregister(AddonRender);
     FightTimer::Unload();
+    Replayer::Unload();
 
     PluginHost::Unload();
     WingmanDeck::Shutdown();

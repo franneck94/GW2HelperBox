@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <cctype>
 #include <cfloat>
 #include <chrono>
 #include <ctime>
@@ -17,6 +16,7 @@
 
 #include "Icons.h"
 #include "Professions.h"
+#include "Replayer.h"
 #include "Theme.h"
 #include "WingmanLogs.h"
 
@@ -34,30 +34,6 @@ namespace
     void open_log(const std::string &log)
     {
         ShellExecuteA(nullptr, "open", Wingman::LogUrl(log).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-    }
-
-    /* The full path of the combat replayer, empty if no folder of PATH has it */
-    const std::wstring &replayer_path()
-    {
-        static const auto path = []
-        {
-            auto folders = std::wstring(32767, L'\0');
-            folders.resize(GetEnvironmentVariableW(L"PATH", folders.data(), static_cast<DWORD>(folders.size())));
-            wchar_t found[MAX_PATH] = {};
-            const auto length = SearchPathW(folders.c_str(), L"GW2-Combat-Replayer-Portable.exe", nullptr, MAX_PATH, found, nullptr);
-            return length > 0 && length < MAX_PATH ? std::wstring{found, length} : std::wstring{};
-        }();
-        return path;
-    }
-
-    void open_replay(const std::string &log)
-    {
-        /* the name is from a website and becomes an argument */
-        if (!std::ranges::all_of(log, [](const char c)
-                                 { return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-'; }))
-            return;
-        const auto url = Wingman::LogUrl(log);
-        ShellExecuteW(nullptr, L"open", replayer_path().c_str(), std::wstring(url.begin(), url.end()).c_str(), nullptr, SW_SHOWNORMAL);
     }
 
     std::string format_time(const std::time_t time, const char *format)
@@ -197,11 +173,11 @@ namespace
             ImGui::Dummy(ImVec2(size, size));
         ImGui::SameLine(0.0f, Theme::Scaled(4.0f));
 
-        if (!replayer_path().empty())
+        if (Replayer::IsInstalled())
         {
             ImGui::PushID(log.id.c_str());
             if (Theme::SmallButton(">##Replay"))
-                open_replay(log.id);
+                Replayer::Open(log);
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("Watch this log in GW2 Combat Replayer");
             ImGui::PopID();
