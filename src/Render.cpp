@@ -3061,7 +3061,7 @@ void Render::settings_child()
     const auto side_by_side = available_width >= Theme::Scaled(688.0f);
     const auto card_width = side_by_side ? (available_width - ImGui::GetStyle().ItemSpacing.x) * 0.5f : available_width;
     const auto card_size = ImVec2(card_width, Theme::CardHeight(0, 3));
-    constexpr auto GENERAL_ROWS = 8;
+    constexpr auto GENERAL_ROWS = 9;
     /* a label and a list to choose from */
     const auto begin_choice = [](const char *label, const std::string &preview)
     {
@@ -3098,6 +3098,9 @@ void Render::settings_child()
     checkbox("Show a Popup for New Raid and Strike Logs", Settings::ShowLogPopups);
     checkbox("Show the Difference to Your Best Time After a Kill", Settings::ShowBestDifference);
     checkbox("Show Your Pace During Raid, Strike, and Fractal Fights", Settings::ShowLivePace);
+    checkbox("Connect to GW2 Combat Replayer", Settings::ConnectReplayer);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("A button in your own latest logs in Wingman opens the log in it.\nNeeds GW2-Combat-Replayer-Portable.exe in a folder of PATH.");
     if (begin_choice("Start Tab", Settings::StartTab.empty() ? "Last Used" : Settings::StartTab))
     {
         const auto choice = [](const char *label, const std::string &tab)

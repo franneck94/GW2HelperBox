@@ -17,6 +17,7 @@
 #include "Icons.h"
 #include "Professions.h"
 #include "Replayer.h"
+#include "Settings.h"
 #include "Theme.h"
 #include "WingmanLogs.h"
 
@@ -162,7 +163,7 @@ namespace
         ImGui::EndTooltip();
     }
 
-    void render_boss(const Wingman::PlayerLog &log, const Wingman::Bosses &bosses)
+    void render_boss(const Wingman::PlayerLog &log, const Wingman::Bosses &bosses, const bool is_own)
     {
         const auto size = ImGui::GetTextLineHeight();
         const auto boss = bosses.by_id.find(log.boss.id);
@@ -173,7 +174,7 @@ namespace
             ImGui::Dummy(ImVec2(size, size));
         ImGui::SameLine(0.0f, Theme::Scaled(4.0f));
 
-        if (Replayer::IsInstalled())
+        if (is_own && Settings::ConnectReplayer && Replayer::IsInstalled())
         {
             ImGui::PushID(log.id.c_str());
             if (Theme::SmallButton(">##Replay"))
@@ -227,11 +228,11 @@ namespace
             ImGui::SetTooltip("%s%s%s%s", log.character.c_str(), log.spec != nullptr ? "\n" : "", log.spec != nullptr ? log.spec->name : "", log.boon_dps > 0 ? ", gives quickness or alacrity (boon DPS log)" : "");
     }
 
-    void render_log(const Wingman::PlayerLog &log, const Wingman::Bosses &bosses)
+    void render_log(const Wingman::PlayerLog &log, const Wingman::Bosses &bosses, const bool is_own)
     {
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
-        render_boss(log, bosses);
+        render_boss(log, bosses, is_own);
         ImGui::TableNextColumn();
         render_character(log);
 
@@ -318,7 +319,7 @@ namespace
         return !is_closed;
     }
 
-    void render_table(const std::vector<const Wingman::PlayerLog *> &logs, const Wingman::Bosses &bosses)
+    void render_table(const std::vector<const Wingman::PlayerLog *> &logs, const Wingman::Bosses &bosses, const bool is_own)
     {
         constexpr ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY;
         if (!ImGui::BeginTable("WingmanLogs", 7, flags))
@@ -346,7 +347,7 @@ namespace
                 for (const auto *log : std::ranges::subrange(first, last))
                 {
                     ImGui::PushID(log->id.c_str());
-                    render_log(*log, bosses);
+                    render_log(*log, bosses, is_own);
                     ImGui::PopID();
                 }
             }
@@ -389,7 +390,7 @@ bool WingmanLogs::RenderSummary(const Wingman::PlayerLog &log)
     return true;
 }
 
-void WingmanLogs::Render(const std::string &account, const Wingman::Bosses &bosses, const WingmanContent::Content &content)
+void WingmanLogs::Render(const std::string &account, const Wingman::Bosses &bosses, const WingmanContent::Content &content, const bool is_own)
 {
     const auto &stats = Wingman::StatsOf(account);
     if (stats.is_loading || bosses.is_loading)
@@ -423,7 +424,7 @@ void WingmanLogs::Render(const std::string &account, const Wingman::Bosses &boss
             logs.push_back(&log);
     }
     if (!logs.empty())
-        render_table(logs, bosses);
+        render_table(logs, bosses, is_own);
     else if (stats.logs.empty() && !stats.error.empty())
         ImGui::TextDisabled("%s", stats.error.c_str());
     else

@@ -48,6 +48,7 @@ namespace Settings
     extern bool ShowCollectionPriceSilver;
     extern bool ShowCollectionPriceCopper;
     extern bool ShowOtherCollections;
+    extern bool ConnectReplayer;
     extern bool WheelRaids;
     extern bool WheelIbsStrikes;
     extern bool WheelEodStrikes;

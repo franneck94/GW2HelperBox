@@ -27,6 +27,7 @@ const char *SHOW_WORLD_BOSSES = "ShowWorldBosses";
 const char *SHOW_COLLECTION_PRICE_SILVER = "ShowCollectionPriceSilver";
 const char *SHOW_COLLECTION_PRICE_COPPER = "ShowCollectionPriceCopper";
 const char *SHOW_OTHER_COLLECTIONS = "ShowOtherWeaponCollections";
+const char *CONNECT_REPLAYER = "ConnectReplayer";
 const char *WHEEL_RAIDS = "WheelRaids";
 const char *WHEEL_STRIKES = "WheelStrikes"; // of older versions, for all strikes
 const char *WHEEL_IBS_STRIKES = "WheelIbsStrikes";
@@ -133,6 +134,8 @@ namespace Settings
             Settings[SHOW_COLLECTION_PRICE_COPPER].get_to<bool>(ShowCollectionPriceCopper);
         if (!Settings[SHOW_OTHER_COLLECTIONS].is_null())
             Settings[SHOW_OTHER_COLLECTIONS].get_to<bool>(ShowOtherCollections);
+        if (!Settings[CONNECT_REPLAYER].is_null())
+            Settings[CONNECT_REPLAYER].get_to<bool>(ConnectReplayer);
         if (!Settings[WHEEL_RAIDS].is_null())
             Settings[WHEEL_RAIDS].get_to<bool>(WheelRaids);
         if (!Settings[WHEEL_STRIKES].is_null())
@@ -239,6 +242,7 @@ namespace Settings
             Settings[SHOW_COLLECTION_PRICE_SILVER] = ShowCollectionPriceSilver;
             Settings[SHOW_COLLECTION_PRICE_COPPER] = ShowCollectionPriceCopper;
             Settings[SHOW_OTHER_COLLECTIONS] = ShowOtherCollections;
+            Settings[CONNECT_REPLAYER] = ConnectReplayer;
             Settings[WHEEL_RAIDS] = WheelRaids;
             Settings[WHEEL_IBS_STRIKES] = WheelIbsStrikes;
             Settings[WHEEL_EOD_STRIKES] = WheelEodStrikes;
@@ -311,6 +315,7 @@ namespace Settings
     bool ShowCollectionPriceSilver = false;
     bool ShowCollectionPriceCopper = false;
     bool ShowOtherCollections = false;
+    bool ConnectReplayer = true;
     bool WheelRaids = true;
     bool WheelIbsStrikes = true;
     bool WheelEodStrikes = true;

@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <format>
 #include <future>
+#include <mutex>
 #include <string>
 
 #include <Windows.h>
@@ -17,16 +18,40 @@ namespace
 {
     std::future<void> opening; // searching the logs takes a moment
 
-    const std::wstring &replayer_path()
+    /* the PATH of the game is the one of the program that started it, which can be older than the saved one */
+    std::wstring saved_path(const HKEY root, const wchar_t *key)
     {
-        static const auto path = []
+        auto value = std::wstring(32767, L'\0');
+        auto bytes = static_cast<DWORD>(value.size() * sizeof(wchar_t));
+        if (RegGetValueW(root, key, L"Path", RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ, nullptr, value.data(), &bytes) != ERROR_SUCCESS)
+            return {};
+        value.resize(wcslen(value.c_str()));
+        return value;
+    }
+
+    std::wstring find_replayer()
+    {
+        auto folders = std::wstring(32767, L'\0');
+        folders.resize(GetEnvironmentVariableW(L"PATH", folders.data(), static_cast<DWORD>(folders.size())));
+        folders += L";" + saved_path(HKEY_LOCAL_MACHINE, LR"(SYSTEM\CurrentControlSet\Control\Session Manager\Environment)");
+        folders += L";" + saved_path(HKEY_CURRENT_USER, L"Environment");
+        wchar_t found[MAX_PATH] = {};
+        const auto length = SearchPathW(folders.c_str(), L"GW2-Combat-Replayer-Portable.exe", nullptr, MAX_PATH, found, nullptr);
+        return length > 0 && length < MAX_PATH ? std::wstring{found, length} : std::wstring{};
+    }
+
+    /* looks again after some seconds, the exe can appear while the game runs */
+    std::wstring replayer_path()
+    {
+        static std::mutex mutex; // also used by the thread that opens a log
+        static std::wstring path;
+        static auto next_search = std::chrono::steady_clock::time_point{};
+        const auto lock = std::scoped_lock{mutex};
+        if (const auto now = std::chrono::steady_clock::now(); now >= next_search)
         {
-            auto folders = std::wstring(32767, L'\0');
-            folders.resize(GetEnvironmentVariableW(L"PATH", folders.data(), static_cast<DWORD>(folders.size())));
-            wchar_t found[MAX_PATH] = {};
-            const auto length = SearchPathW(folders.c_str(), L"GW2-Combat-Replayer-Portable.exe", nullptr, MAX_PATH, found, nullptr);
-            return length > 0 && length < MAX_PATH ? std::wstring{found, length} : std::wstring{};
-        }();
+            path = find_replayer();
+            next_search = now + std::chrono::seconds(10);
+        }
         return path;
     }
 

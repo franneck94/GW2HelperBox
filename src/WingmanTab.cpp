@@ -1072,7 +1072,7 @@ void WingmanTab::Render(const std::string &own_account, const std::vector<std::s
         }
         if (Theme::BeginTabItem("Latest Logs"))
         {
-            WingmanLogs::Render(account, bosses, CONTENTS[content_index]);
+            WingmanLogs::Render(account, bosses, CONTENTS[content_index], account == own_player);
             ImGui::EndTabItem();
         }
         ImGui::EndTabBar();
