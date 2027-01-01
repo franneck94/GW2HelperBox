@@ -103,7 +103,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
 
 extern "C" __declspec(dllexport) AddonDefinition_t *GetAddonDef()
 {
-    AddonDef.Signature = -1245534;
+    AddonDef.Signature = 85393018;
     AddonDef.APIVersion = NEXUS_API_VERSION;
     AddonDef.Name = "GW2HB";
     AddonDef.Version.Major = MAJOR;

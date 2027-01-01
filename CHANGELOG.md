@@ -32,6 +32,10 @@ Changes of GW2 HelperBox++, `GW2HB.dll`.
   - New setting: after a kill, see how far you were from your best time, as a popup and in the fight list.
   - "Copy Session Image": share a picture of tonight's kills, wipes, fight times, and Wingman logs.
 
+## 2.0.1
+
+- Correct DLL Signature Value for Nexus
+
 ## 2.0.0
 
 - There is only one version now, `GW2HB.dll`: delete `GW2HelperBoxPublic.dll`, and move the files from `addons\GW2HelperBoxPublic` to `addons\GW2HB` to keep your settings.
