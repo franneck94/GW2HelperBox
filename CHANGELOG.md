@@ -10,22 +10,12 @@ Changes of GW2 HelperBox++, `GW2HB.dll`.
 
 ## 2.2.0
 
-- Wingman: the border of a player card fits to its boss and no longer shows the rank.
-- Wingman: with "GW2-Combat-Replayer-Portable.exe" in a folder of PATH, a button in the latest logs of your own account opens the log in it, with your arcdps log if you have it. "Connect to GW2 Combat Replayer" in the settings turns it off.
-- Characters: see the fractal level of the account and which mounts it has unlocked.
-- Tier List: choose Raids, Strikes, or Fractals of the Wingman Top 100 in a drop-down next to it. "Fractals" can be selected now.
-- Wingman: your own account is selected when you open the tab after starting the game.
-- Raid Timer
-  - Personal bests show the Wingman record of the patch and how far you are from it.
-  - "Show Your Pace During Raid, Strike, and Fractal Fights" in the settings: a small window counts down to your best and the record.
-  - Kill history: a small graph per boss shows your last 30 kill times in the selected group.
-  - Night summary: kills, wipes, new bests, fight time, downtime, and the longest break.
-  - Strikes and Fractal fights are timed too.
-  - Strikes and fractals have their own sections of personal bests, closed at first.
-  - Events such as Escort and Spirit Woods are listed in their wing instead of under the strikes.
-  - New look like the Wingman tab: tables with wing colors and boss icons.
-  - Groups: add your own, such as "Static", to keep separate best times for each.
-  - Personal bests show your overall best next to the best of the selected group.
+- Wingman: watch your latest logs in GW2 Combat Replayer (can be turned off in the settings).
+- Wingman: your own account is selected at start, updated player card borders.
+- Characters: fractal level and unlocked mounts.
+- Tier List: Wingman Top 100 for Raids, Strikes, or Fractals.
+- Raid Timer: new look, and now with Strikes and Fractals.
+- Raid Timer: live pace, Wingman records, kill history graphs, night summary, and own groups.
 
 ## 2.1.0
 
